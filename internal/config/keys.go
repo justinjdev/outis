@@ -85,7 +85,7 @@ var Keys = []Key{
 
 	boolKey("options.no_local_law", "Keep the GDPR letter even for a profile in a country with its own privacy law", func(c *Config) *bool { return &c.Options.NoLocalLaw }),
 	boolKey("options.minimal_details", "Letters carry only name, email and country, no address, phone or date of birth", func(c *Config) *bool { return &c.Options.MinimalDetails }),
-	boolKey("options.full_details", "Give every company your whole profile; off, US letters to companies other than the people-search ones carry name, email, city, state and ZIP", func(c *Config) *bool { return &c.Options.FullDetails }),
+	boolKey("options.full_details", "Give every company your whole profile; off, US letters to companies other than the people-search ones carry name, email addresses, city, state and ZIP", func(c *Config) *bool { return &c.Options.FullDetails }),
 	englishCopyKey(),
 	boolKey("options.followup", "Send a short follow-up letter, not a repeat, to a broker that never replied once its legal deadline has passed", func(c *Config) *bool { return &c.Options.FollowUp }),
 

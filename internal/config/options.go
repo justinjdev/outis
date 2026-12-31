@@ -38,7 +38,7 @@ type Options struct {
 	// that needs more will say so.
 	MinimalDetails bool `yaml:"minimal_details,omitempty"`
 	// FullDetails gives every company the whole profile. Off, a US profile's
-	// letters carry only name, email, city, state and ZIP, except those to the
+	// letters carry only name, email addresses, city, state and ZIP, except those to the
 	// companies behind the people-search sites (broker.OperatorIDs).
 	FullDetails bool `yaml:"full_details,omitempty"`
 	// FollowUp sends a short follow-up letter, instead of repeating the request,

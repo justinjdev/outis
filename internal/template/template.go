@@ -496,6 +496,7 @@ func cutTo(d history.Details, p config.Profile) config.Profile {
 	cut := config.Profile{FirstName: p.FirstName, MiddleName: p.MiddleName, LastName: p.LastName, Email: p.Email, Country: p.Country}
 	if d == history.DetailsArea {
 		cut.City, cut.State, cut.ZipCode = p.City, p.State, p.ZipCode
+		cut.AdditionalEmails = p.AdditionalEmails // marketing companies file people by address
 	}
 	return cut
 }

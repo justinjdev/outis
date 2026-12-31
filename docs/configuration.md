@@ -61,7 +61,7 @@ The file is YAML. Unknown keys are ignored, so a newer config still loads on an 
 | `options.rate_limit_ms` | Pause between emails (default 2000) |
 | `options.daily_send_limit` | Emails per rolling 24 hours (default 450). Counted per mailbox: profiles that send through the same SMTP host and username share it, and account deletion emails count too |
 | `options.resend_after_days` | Days before re-sending to a broker that confirmed deletion or says it holds no data (0 or unset: 180). A broker that has not replied is asked again after 31 days; a bounce after 25. `--resend` ignores both |
-| `options.full_details` | Give every company the whole profile. Off by default: a US profile's letters carry name, email, city, state, ZIP and country, except to the people-search operators |
+| `options.full_details` | Give every company the whole profile. Off by default: a US profile's letters carry name, every email address you entered, city, state, ZIP and country, except to the people-search operators |
 | `options.broker_list` | `full` (default) or `verified` |
 | `options.broker_file` | Path to your own broker list |
 | `options.regions`, `excluded_brokers`, `excluded_categories` | Selection filters; `excluded_brokers` takes ids or names |

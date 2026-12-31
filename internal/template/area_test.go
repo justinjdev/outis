@@ -21,8 +21,8 @@ func TestOtherCompaniesGetNameEmailAndArea(t *testing.T) {
 		City: "Sampleville", State: "TX", ZipCode: "00000", DateOfBirth: "1990-01-02",
 		AdditionalEmails: []string{"old@example.com"}, NameVariants: []string{"J. Sample"}, PreviousAddresses: []string{"2 Past Road"},
 	}
-	area := []string{"Jane Sample", "jane@example.com", "Sampleville", "TX", "00000"}
-	rest := []string{"555-0100", "1 Test Street", "1990-01-02", "old@example.com", "J. Sample", "2 Past Road"}
+	area := []string{"Jane Sample", "jane@example.com", "Sampleville", "TX", "00000", "old@example.com"}
+	rest := []string{"555-0100", "1 Test Street", "1990-01-02", "J. Sample", "2 Past Road"}
 	other, operator := broker.Broker{ID: "acme", Name: "Acme"}, broker.Broker{ID: broker.OperatorIDs[0], Name: "Operator"}
 	render := func(cfg *config.Config, p config.Profile, b broker.Broker) string {
 		t.Helper()
@@ -62,7 +62,7 @@ func TestOtherCompaniesGetNameEmailAndArea(t *testing.T) {
 	check("other company", render(&config.Config{}, p, other), area, rest)
 	check("people-search operator", render(&config.Config{}, p, operator), all, nil)
 	check("full details chosen", render(&config.Config{Options: config.Options{FullDetails: true}}, p, other), all, nil)
-	check("minimal wins", render(&config.Config{Options: config.Options{MinimalDetails: true}}, p, other), area[:2], append([]string{"Sampleville", "00000"}, rest...))
+	check("minimal wins", render(&config.Config{Options: config.Options{MinimalDetails: true}}, p, other), area[:2], append([]string{"Sampleville", "00000", "old@example.com"}, rest...))
 	p.Country, p.State = "Germany", ""
 	check("outside the US", render(&config.Config{}, p, other), []string{"1 Test Street", "555-0100"}, nil)
 

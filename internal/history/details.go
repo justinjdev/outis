@@ -10,5 +10,5 @@ type Details int
 const (
 	DetailsFull    Details = 0
 	DetailsMinimal Details = 1 // name, email and country (options.minimal_details)
-	DetailsArea    Details = 2 // name, email, city, state, ZIP and country
+	DetailsArea    Details = 2 // name, every email address, city, state, ZIP and country
 )

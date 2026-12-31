@@ -16,7 +16,7 @@ It treats two groups differently:
 |---|---|---|
 | Companies | 11, running dozens of sites | About 800 |
 | What you approve | Each letter, one by one | One letter and the list of companies |
-| What the letter says about you | Your full details, so they can find your listing | Name, email, city, state and ZIP |
+| What the letter says about you | Your full details, so they can find your listing | Name, email addresses, city, state and ZIP |
 | How it is sent | At once, when you press Send | By itself, up to 50 a day |
 
 Nobody can tell which brokers have you, so many will answer that they hold nothing.
@@ -75,6 +75,16 @@ cd outis && go build -o delistd ./cmd/delistd && ./delistd serve
 ```
 
 Then open <http://localhost:8080>. The program and its data folder (`~/.delistd`) keep Delistd's name.
+
+## An address just for this
+
+Writing to 800 companies brings a few weeks of automatic replies, and every one of them sees the address you write from. So it is best to make a new mail account that does nothing else. A free Gmail account works: turn on 2-Step Verification, then create an [app password](https://myaccount.google.com/apppasswords) for Outis.
+
+- In your profile, put the new address under **Email Address**. The letters tell companies to reply there.
+- Put your real address and any older ones under **Other Email Addresses**. Every letter lists them, so companies can find you by the addresses they know. (Not if you turn on "Send only the details needed to find my records".)
+- Use the new account both for sending and for the mailbox Outis reads, so it never sees your personal mail.
+- A new account that suddenly writes a lot can be locked. Set the daily limit in Settings to about 10 at first and raise it over two weeks.
+- Keep the account. Companies answer weeks later, and Outis writes again when they stay silent.
 
 ## First use
 
