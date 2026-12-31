@@ -105,7 +105,7 @@ func TestExportErrorsAndDefaultPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := "delistd-evidence-default-" + time.Now().Format("2006-01-02") + ".html"
+	name := "outis-evidence-default-" + time.Now().Format("2006-01-02") + ".html"
 	if _, err := os.Stat(name); err != nil {
 		t.Errorf("default output %s not written: %v\n%s", name, err, out)
 	}

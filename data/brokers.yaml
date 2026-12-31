@@ -13451,7 +13451,7 @@ brokers:
       opt_out_url: https://privacy.openai.com/
       region: global
       category: ai-provider
-      notes: 'Its EU privacy policy says: "If you are unable to exercise your rights through your account, please submit your request through privacy.openai.com" or dsar@openai.com, and names dpo@openai.com as Data Protection Officer for matters related to personal data processing. Delistd sends to dsar@ only. Write from the email address of your ChatGPT account if you have one. No response deadline is stated; deletion is described as within 30 days (2026-12-20): https://openai.com/policies/eu-privacy-policy/'
+      notes: 'Its EU privacy policy says: "If you are unable to exercise your rights through your account, please submit your request through privacy.openai.com" or dsar@openai.com, and names dpo@openai.com as Data Protection Officer for matters related to personal data processing. Outis sends to dsar@ only. Write from the email address of your ChatGPT account if you have one. No response deadline is stated; deletion is described as within 30 days (2026-12-20): https://openai.com/policies/eu-privacy-policy/'
       parent: OpenAI, L.L.C.
       hq: Dublin, Ireland (EEA, UK and Switzerland); United States elsewhere
       holds: Account data, ChatGPT conversations and content you submitted
@@ -13522,7 +13522,7 @@ brokers:
       opt_out_url: https://www.facebook.com/help/contact/6359191084165019
       region: global
       category: ai-provider
-      notes: 'The controller is Meta Platforms Ireland Limited (FAO Privacy Operations, Merrion Road, Dublin 4). Its Data Protection Officer contact is a web form, not an email: https://help.meta.com/support/privacy/. The form to object to your data being used for generative AI needs a Facebook login, so Delistd cannot submit it. No response time was found (2026-12-20): https://www.facebook.com/privacy/policy/'
+      notes: 'The controller is Meta Platforms Ireland Limited (FAO Privacy Operations, Merrion Road, Dublin 4). Its Data Protection Officer contact is a web form, not an email: https://help.meta.com/support/privacy/. The form to object to your data being used for generative AI needs a Facebook login, so Outis cannot submit it. No response time was found (2026-12-20): https://www.facebook.com/privacy/policy/'
       parent: Meta Platforms, Inc.
       holds: Public posts and content used to train Meta AI
       verification: Login to a Meta account required

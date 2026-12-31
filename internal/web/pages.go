@@ -336,7 +336,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="delistd-evidence-%s-%s.%s"`, profile.ID, now.Format("2006-01-02"), format))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="outis-evidence-%s-%s.%s"`, profile.ID, now.Format("2006-01-02"), format))
 	_, _ = w.Write(body) //nolint:gosec // a generated report sent as an attachment
 }
 
@@ -435,7 +435,7 @@ func (s *Server) handleComplaintsZip(w http.ResponseWriter, r *http.Request) {
 		parts = append(parts, translateText(lang, w))
 	}
 	warning := strings.Join(parts, "\n\n")
-	serveZip(w, "delistd-complaints.zip", func(zw *zip.Writer) error {
+	serveZip(w, "outis-complaints.zip", func(zw *zip.Writer) error {
 		if warning != "" {
 			fw, err := zw.Create("READ-ME-FIRST.txt")
 			if err != nil {

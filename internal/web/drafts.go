@@ -47,7 +47,7 @@ func (s *Server) handleDraftsZip(w http.ResponseWriter, r *http.Request) {
 	}
 	// A broker that fails to render fails the download: a silently short zip
 	// would read as "all drafted".
-	serveZip(w, "delistd-drafts.zip", func(zw *zip.Writer) error {
+	serveZip(w, "outis-drafts.zip", func(zw *zip.Writer) error {
 		for _, b := range brokers {
 			if strings.TrimSpace(b.Email) == "" {
 				continue

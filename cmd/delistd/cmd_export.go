@@ -40,7 +40,7 @@ browser and prints to PDF; JSON is the same data unformatted.`,
 		},
 	}
 
-	cmd.Flags().StringVarP(&output, "output", "o", "", "output file (default: delistd-evidence-<profile>-<date>.<ext>)")
+	cmd.Flags().StringVarP(&output, "output", "o", "", "output file (default: outis-evidence-<profile>-<date>.<ext>)")
 	cmd.Flags().StringVar(&format, "format", "html", "output format: html or json")
 	cmd.Flags().StringVar(&since, "since", "", "only include requests sent on or after this date (YYYY-MM-DD)")
 
@@ -117,7 +117,7 @@ func runExport(opts exportOptions) error {
 	path := opts.output
 	if path == "" {
 		ext := opts.format
-		path = fmt.Sprintf("delistd-evidence-%s-%s.%s", activeProfile.ID, time.Now().Format("2006-01-02"), ext)
+		path = fmt.Sprintf("outis-evidence-%s-%s.%s", activeProfile.ID, time.Now().Format("2006-01-02"), ext)
 	}
 
 	var data []byte

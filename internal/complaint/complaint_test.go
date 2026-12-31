@@ -324,7 +324,7 @@ func TestJapanComplaintIsPhoneMemoNotLetter(t *testing.T) {
 	r.Brokers = []evidence.BrokerEvidence{{BrokerID: "jp1", BrokerName: "Co", PastDeadline: true, DeadlineDate: &past,
 		Requests: []evidence.RequestEvidence{{Template: "appi", Status: "sent", SentAt: sent}}}}
 	files, _, err := Generate(r, nil, "", past, false)
-	if err != nil || len(files) != 1 || !files[0].Phone || files[0].Name != "delistd-phone-memo-jp1-2026-02-10.txt" {
+	if err != nil || len(files) != 1 || !files[0].Phone || files[0].Name != "outis-phone-memo-jp1-2026-02-10.txt" {
 		t.Errorf("Japan file = %+v, %v", files, err)
 	}
 }

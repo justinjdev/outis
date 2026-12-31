@@ -276,7 +276,7 @@ func TestExportEndpoint(t *testing.T) {
 
 	rec := do(t, s, http.MethodGet, "/export?format=json&since=2020-01-01", false)
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" ||
-		!strings.Contains(rec.Header().Get("Content-Disposition"), "delistd-evidence-default-") ||
+		!strings.Contains(rec.Header().Get("Content-Disposition"), "outis-evidence-default-") ||
 		!strings.Contains(rec.Body.String(), `"broker_id": "spokeo"`) {
 		t.Fatalf("json export: %d %q %s", rec.Code, rec.Header().Get("Content-Disposition"), rec.Body.String())
 	}

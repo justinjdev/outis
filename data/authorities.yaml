@@ -40,7 +40,7 @@ authorities:
       kzld@cpdp.bg. An emailed complaint must be an electronic document signed
       with a qualified electronic signature (KEP); scanned or photographed
       complaints without one are not examined. Add the missing details and the
-      signature to the letter Delistd drafts.
+      signature to the letter Outis drafts.
   - country: Croatia
     code: HR
     region: European Union / EEA
@@ -54,7 +54,7 @@ authorities:
       azop@azop.hr; otherwise post it signed to Ulica Metela Ožegovića 16,
       10000 Zagreb), give your name, address and OIB if you have one, and
       include proof that you contacted the controller first. AZOP offers a
-      Word form at azop.hr/zahtjev-za-utvrdivanje-povrede-prava; the Delistd
+      Word form at azop.hr/zahtjev-za-utvrdivanje-povrede-prava; the Outis
       letter and evidence report can be attached to it.
   - country: Cyprus
     code: CY
@@ -75,7 +75,7 @@ authorities:
     notes: >-
       Datatilsynet recommends its online complaint form, at
       datatilsynet.dk/borger/klage/saadan-klager-du; the receipt is sent by
-      Digital Post. Attach the Delistd complaint letter and evidence report to
+      Digital Post. Attach the Outis complaint letter and evidence report to
       the form.
   - country: Estonia
     code: EE
@@ -121,7 +121,7 @@ authorities:
       The HDPA recommends filing through its web portal (dpa.gr) with Taxisnet
       credentials; if you cannot log in, the complaint form can instead be
       emailed to complaints@dpa.gr or posted. For a complaint about a right, you
-      must first have approached the controller, which the Delistd request
+      must first have approached the controller, which the Outis request
       does; otherwise the HDPA may decline to examine it.
   - country: Hungary
     code: HU
@@ -159,7 +159,7 @@ authorities:
       An unsigned email is not a route. The complaint must give your name,
       surname and address. DVI recommends contacting the controller first and
       asks you to attach your request, proof that it was sent and the reply if
-      there was one; the Delistd letter and evidence report cover that. A
+      there was one; the Outis letter and evidence report cover that. A
       complaint form is at dvi.gov.lv/lv/iesniegumu-paraugi.
   - country: Lithuania
     code: LT
@@ -238,7 +238,7 @@ authorities:
       prijava)" (ip-rs.si/obrazci), and accepts complaints by email to
       gp.ip@ip-rs.si or by post. The form says a paper filing must be signed
       by hand and an electronic one must carry a qualified electronic
-      signature. Attach the Delistd complaint letter, your request and any
+      signature. Attach the Outis complaint letter, your request and any
       reply to it.
   - country: Spain
     code: ES
@@ -249,7 +249,7 @@ authorities:
     notes: >-
       The AEPD's own complaint forms are mandatory (Resolución de 29 de junio
       de 2023). File online at sedeaepd.gob.es, form "Solicitudes de derechos
-      no atendidas", and attach the Delistd complaint letter and evidence
+      no atendidas", and attach the Outis complaint letter and evidence
       report to it.
   - country: Sweden
     code: SE
@@ -270,7 +270,7 @@ authorities:
       name, kennitala (national ID number), address, municipality, email,
       phone, who the complaint is against, the grounds, a list of attached
       documents, a signature and a date, and says to send it to Laugavegi 166,
-      105 Reykjavik or postur@personuvernd.is. The Delistd letter has no
+      105 Reykjavik or postur@personuvernd.is. The Outis letter has no
       kennitala or signature line, so add both by hand; the authority does not
       state that either is mandatory. Anonymous complaints are not accepted and
       the controller receives a copy. It recommends contacting the controller
@@ -292,7 +292,7 @@ authorities:
       0105 Oslo; a posted complaint should include your name, phone number and
       postal address. Email is not a complaint route. For a right the
       controller has not fulfilled (such as erasure) it wants proof that you
-      contacted the controller first, so attach the Delistd complaint letter
+      contacted the controller first, so attach the Outis complaint letter
       and evidence report. It contacts you within one month of receiving the
       complaint.
   - country: United Kingdom
@@ -653,7 +653,7 @@ authorities:
       16 January 2027 the Regulation expects a recorded request and a
       risk-proportionate check of your identity (law firm summaries put the
       identity check in article 25; the official text was not read, so the
-      article numbers are unconfirmed); the Delistd letter offers proof of
+      article numbers are unconfirmed); the Outis letter offers proof of
       identity on request and attaches none.
   - country: Taiwan
     code: TW

@@ -4,6 +4,8 @@
 package complaint
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -85,7 +87,7 @@ func TestGenerateSelectionAndLanguage(t *testing.T) {
 	if err != nil || len(files) != 1 || lang != "de" {
 		t.Fatalf("default: %d files, lang %q, err %v", len(files), lang, err)
 	}
-	if files[0].Name != "delistd-complaint-late-2026-03-01.txt" || files[0].Authority != de.Authority || !strings.Contains(files[0].Text, "Late Co") {
+	if files[0].Name != "outis-complaint-late-2026-03-01.txt" || files[0].Authority != de.Authority || !strings.Contains(files[0].Text, "Late Co") {
 		t.Errorf("file = %+v", files[0])
 	}
 
@@ -128,5 +130,22 @@ func TestLocalLawIgnoresFailedAndTakesLatestSent(t *testing.T) {
 	}
 	if _, ok := localLaw(evidence.BrokerEvidence{}); ok {
 		t.Error("no requests picked a local law")
+	}
+}
+
+// A regulator reads these letters, so they must name the app the person used.
+func TestLettersNameOutis(t *testing.T) {
+	files, err := filepath.Glob("templates/*.tmpl")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no templates: %v", err)
+	}
+	for _, f := range files {
+		text, err := os.ReadFile(f) //nolint:gosec // our own templates
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(text), "Delistd") || !strings.Contains(string(text), "Outis") {
+			t.Errorf("%s does not name Outis as the app", f)
+		}
 	}
 }

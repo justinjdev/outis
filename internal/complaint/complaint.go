@@ -261,9 +261,9 @@ func Generate(r *evidence.EvidenceReport, ids []string, lang string, now time.Ti
 			}
 			text = strings.TrimRight(text, "\n") + "\n\n" + emailtmpl.EnglishSeparator + "\n\n" + en
 		}
-		f := File{Name: "delistd-complaint-" + b.BrokerID + "-" + now.Format(isoDay) + ".txt", Text: text, Authority: d.Authority}
+		f := File{Name: "outis-complaint-" + b.BrokerID + "-" + now.Format(isoDay) + ".txt", Text: text, Authority: d.Authority}
 		if key == "appi" {
-			f.Name, f.Phone = "delistd-phone-memo-"+b.BrokerID+"-"+now.Format(isoDay)+".txt", true
+			f.Name, f.Phone = "outis-phone-memo-"+b.BrokerID+"-"+now.Format(isoDay)+".txt", true
 		}
 		files = append(files, f)
 	}

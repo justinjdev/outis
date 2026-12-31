@@ -50,7 +50,7 @@ func TestHandleExportDownloadsActiveProfileReport(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	s.handleExport(rec, httptest.NewRequest(http.MethodGet, "/export?format=json", nil))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Disposition"), `attachment; filename="delistd-evidence-default-`) {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Disposition"), `attachment; filename="outis-evidence-default-`) {
 		t.Fatalf("got %d, disposition %q", rec.Code, rec.Header().Get("Content-Disposition"))
 	}
 	var rep struct {

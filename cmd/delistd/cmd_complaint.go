@@ -111,7 +111,7 @@ func runComplaint(ids []string, lang, outDir string) error {
 	}
 	for _, f := range files {
 		if f.Phone {
-			fmt.Println("The delistd-phone-memo files are notes to read out when you call the Japanese PPC; there is nothing to send.")
+			fmt.Println("The outis-phone-memo files are notes to read out when you call the Japanese PPC; there is nothing to send.")
 			break
 		}
 	}
