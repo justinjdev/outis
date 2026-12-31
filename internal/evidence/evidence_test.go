@@ -258,6 +258,9 @@ func TestLegalBasisAndDeadline(t *testing.T) {
 		{"ccpa", "1798.105", sent.AddDate(0, 0, 45)},
 		{"cpa", "C.R.S. § 6-1-1306", sent.AddDate(0, 0, 45)},
 		{"tdpsa", "§ 541.052", sent.AddDate(0, 0, 45)},
+		{"us-ia", "§ 715D.3(1)(b)", sent.AddDate(0, 0, 90)},
+		{"us-nv", "no right to deletion", sent.AddDate(0, 0, 60)},
+		{"us-va", "§ 59.1-577(A)(3)", sent.AddDate(0, 0, 45)},
 		{"generic", "30 days", sent.AddDate(0, 0, 30)},
 	}
 	for _, c := range cases {

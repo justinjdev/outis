@@ -38,7 +38,7 @@ Examples:
   delistd operators --exclude infopay`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := checkTexasLetter(); err != nil {
+			if err := checkStateLetter(); err != nil {
 				return err
 			}
 			reviewOperators, brokerIDs = true, broker.OperatorIDs
@@ -51,9 +51,9 @@ Examples:
 	return cmd
 }
 
-// checkTexasLetter refuses to cite another state's or country's law for a
-// person who lives in Texas.
-func checkTexasLetter() error {
+// checkStateLetter refuses to cite another state's or country's law for a
+// person whose state has a law of its own.
+func checkStateLetter() error {
 	cfg, err := config.LoadWithoutPasswords(resolveConfigPath())
 	if err != nil {
 		return fmt.Errorf("failed to load config: %w", err)
@@ -62,8 +62,8 @@ func checkTexasLetter() error {
 	if err != nil {
 		return err
 	}
-	if t := cfg.RequestTemplate(p.Country); p.InTexas() && t != "tdpsa" {
-		return fmt.Errorf("your profile is in Texas but the letter is set to %q; run: delistd config set options.template tdpsa", t)
+	if l, wrong := cfg.WrongStateLaw(p.Profile); wrong {
+		return fmt.Errorf("your profile is in %s but the letter is set to %q; run: delistd config set options.template %s", l.State, cfg.RequestTemplate(p.Profile), l.ID)
 	}
 	return nil
 }
@@ -71,7 +71,7 @@ func checkTexasLetter() error {
 // approveLetters prints the letters exactly as they would go out and, unless
 // this is a dry run, reports whether the person approved sending them.
 func approveLetters(cfg *config.Config, p config.NamedProfile, brokers []broker.Broker, engine *template.Engine, store *history.Store) (bool, error) {
-	letters := &email.Batch{Store: store, FollowUp: cfg.Options.FollowUp, Template: cfg.RequestTemplate(p.Country), Profile: p}
+	letters := &email.Batch{Store: store, FollowUp: cfg.Options.FollowUp, Template: cfg.RequestTemplate(p.Profile), Profile: p}
 	for i, b := range brokers {
 		msg, err := letters.Letter(b).Render(engine, p.Profile, b)
 		if err != nil {

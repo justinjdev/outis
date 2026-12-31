@@ -22,7 +22,11 @@ It treats two groups differently:
 Nobody can tell which brokers have you, so many will answer that they hold nothing.
 
 - It has no servers and no account. Your details leave your computer only in the emails it sends for you. If you turn on AI replies, the text of companies' answers also goes to Anthropic, with the details in your profile taken out first.
-- It has a letter for the Texas Data Privacy and Security Act, plus Delistd's letters for California, Colorado, the EU, the UK and others.
+- If you live in one of the 23 US states below, your letters cite that state's own privacy law. In any other state they ask for the same things under whichever laws apply.
+  - California, Colorado, Connecticut, Delaware, Indiana, Iowa, Kentucky, Maryland, Minnesota, Montana, Nebraska, Nevada, New Hampshire, New Jersey, Oregon, Rhode Island, Tennessee, Texas, Utah and Virginia.
+  - Louisiana and Oklahoma from January 1, 2027, and Alabama from May 1, 2027, when their laws start.
+  - Nevada's law only lets you stop the sale of your data, so that letter asks for deletion as a favor.
+- It also has letters for the EU, the UK and 19 other countries. The legal references were checked in December 2026 against the laws, or against published summaries where the official text couldn't be opened. No lawyer has reviewed them.
 - It reads replies in your mailbox if you turn that on, and tells you which ones need you.
 - For companies that only take a web form, the **Forms** page (linked from Home and Letters) opens each form with your details beside it to copy, the 20 biggest first. You send these yourself, and it is optional.
 - When a company answers "use our web form", it can reply once and ask for the request to be handled by email. This is off until you read and approve the wording.

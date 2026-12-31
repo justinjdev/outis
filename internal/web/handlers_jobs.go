@@ -99,7 +99,7 @@ func (s *Server) handleAPISendOne(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	record, err := email.SendRemoval(ctx, sender, s.tmplEngine, email.ChooseLetter(s.historyStore, cfg.Options.FollowUp, cfg.RequestTemplate(activeProfile.Country), activeProfile.ID, *br, time.Now()), activeProfile, emailCfg.From, *br)
+	record, err := email.SendRemoval(ctx, sender, s.tmplEngine, email.ChooseLetter(s.historyStore, cfg.Options.FollowUp, cfg.RequestTemplate(activeProfile.Profile), activeProfile.ID, *br, time.Now()), activeProfile, emailCfg.From, *br)
 	if err != nil {
 		_, _ = fmt.Fprintf(w, `<span class="text-error">Template error: %s</span>`, template.HTMLEscapeString(err.Error()))
 		return
@@ -425,7 +425,7 @@ func (s *Server) processSendJob(job *Job, toSend []BrokerWithStatus, sender *ema
 	ctx, stop := context.WithCancel(job.Context())
 	defer stop()
 	batch := &email.Batch{
-		Sender: sender, Engine: s.tmplEngine, Template: cfg.RequestTemplate(activeProfile.Country), FollowUp: cfg.Options.FollowUp, Profile: activeProfile, Store: s.historyStore,
+		Sender: sender, Engine: s.tmplEngine, Template: cfg.RequestTemplate(activeProfile.Profile), FollowUp: cfg.Options.FollowUp, Profile: activeProfile, Store: s.historyStore,
 		From:        cfg.EmailForProfile(activeProfile).From,
 		RateLimit:   time.Duration(rateLimitMs) * time.Millisecond,
 		SendTimeout: 30 * time.Second,

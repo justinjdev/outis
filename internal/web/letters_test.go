@@ -191,7 +191,7 @@ func TestLettersPageWithoutSending(t *testing.T) {
 	}{
 		"no mail account": {func(c *config.Config) { c.Email = config.EmailConfig{} }, `href="/setup/email"`},
 		"manual mode":     {func(c *config.Config) { c.Email = config.EmailConfig{}; c.Options.SendMode = "manual" }, `href="/brokers/infopay/email"`},
-		"wrong letter":    {func(c *config.Config) { c.Options.Template = "gdpr" }, `href="/settings`},
+		"wrong letter":    {func(c *config.Config) { c.Options.Template = "ccpa" }, `href="/settings`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := lettersServer(t, smtptest.Start(t))
@@ -241,6 +241,39 @@ func TestHomeDropsTheLettersOnceSent(t *testing.T) {
 	}
 	if home := do(t, s, http.MethodGet, "/", false).Body.String(); strings.Contains(home, "Review ") {
 		t.Error("Home still offers letters that went out")
+	}
+}
+
+func TestLettersNameTheStateWhoseLawTheyMiss(t *testing.T) {
+	s := lettersServer(t, smtptest.Start(t))
+	setOptions(s, func(c *config.Config) {
+		c.Options.Template = "tdpsa"
+		c.Profiles = slices.Clone(c.Profiles)
+		for i := range c.Profiles {
+			c.Profiles[i].State = "Virginia"
+		}
+	})
+	if page := getLetters(t, s); !strings.Contains(page, "You live in Virginia") || !strings.Contains(page, "<code>us-va</code>") {
+		t.Error("the page does not say which letter a Virginian needs")
+	}
+	setOptions(s, func(c *config.Config) { c.Options.Template = "gdpr" })
+	if page := getLetters(t, s); strings.Contains(page, "You live in Virginia") || !strings.Contains(page, "Virginia Consumer Data Protection Act") {
+		t.Error("the default template does not send a Virginian the Virginia letter")
+	}
+}
+
+func TestSettingsSayWhichStateLetterGoesOut(t *testing.T) {
+	s := lettersServer(t, smtptest.Start(t))
+	for state, want := range map[string]string{"VA": "Virginia Consumer Data Protection Act", "Ohio": "sends the generic letter"} {
+		setOptions(s, func(c *config.Config) {
+			c.Profiles = slices.Clone(c.Profiles)
+			for i := range c.Profiles {
+				c.Profiles[i].State = state
+			}
+		})
+		if rec := do(t, s, http.MethodGet, "/settings", false); !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("%s: settings page lacks %q", state, want)
+		}
 	}
 }
 

@@ -37,7 +37,9 @@ Acting on a broker's reply is the same edit, chosen by reply type: [broker-repli
 
 ## Add a letter template or an authority
 
-A new request letter (for example another country's law). Use an existing one as the model: `cpa` for a US state, `lgpd` for a local-law letter. A letter tied to a broker category rather than to a profile's country (`ai-provider`) is chosen in `email.ChooseLetter` and needs no `requestTemplates` entry or `LocalLaws` row; it still needs the subject, an evidence case and the render/guard tests.
+**A US state law** needs only a row in `StateLaws` (`internal/config/statelaw.go`), read from the statute itself, with `Since` if it has not started. `go test ./internal/config ./internal/template` checks and renders it. Then update the state list in the README and [templates.md](templates.md).
+
+A new request letter (for example another country's law). Use an existing one as the model: `cpa` for a US law that needs its own text, `lgpd` for a local-law letter. A letter tied to a broker category rather than to a profile's country (`ai-provider`) is chosen in `email.ChooseLetter` and needs no `requestTemplates` entry or `LocalLaws` row; it still needs the subject, an evidence case and the render/guard tests.
 
 1. Write the letter in `internal/template/templates/<name>.tmpl` with the same optional-field blocks as the others (`{{if}}` around optional fields; a local-law letter gets the identity block from `{{template "details" (details . ...labels)}}`, see `detailsBlock` in `internal/template/template.go`). State only what you have verified in the statute; phrase uncertain points as requests, never as law.
 2. `internal/template/template.go`: add its subject to `subjects` (a local-law letter takes it from its `LocalLaws` row instead).

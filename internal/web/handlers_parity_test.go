@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/drumandbytes/delistd/data"
+	"github.com/drumandbytes/delistd/internal/config"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -295,7 +296,7 @@ func TestLawNoticeBanner(t *testing.T) {
 	if strings.Contains(page(), "instead of the GDPR one") {
 		t.Error("banner still shown after dismissing")
 	}
-	if cfg := s.getConfig(); !cfg.Options.NoLocalLaw || cfg.RequestTemplate("BR") != "gdpr" {
+	if cfg := s.getConfig(); !cfg.Options.NoLocalLaw || cfg.RequestTemplate(config.Profile{Country: "BR"}) != "gdpr" {
 		t.Errorf("keep_gdpr not applied: %+v", cfg.Options)
 	}
 

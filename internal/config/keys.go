@@ -19,6 +19,11 @@ import (
 // (internal/template/templates); options.template also accepts "custom".
 var BuiltinTemplates = func() []string {
 	t := []string{"gdpr", "ccpa", "cpa", "tdpsa", "generic"}
+	for _, l := range StateLaws {
+		if !slices.Contains(t, l.ID) {
+			t = append(t, l.ID)
+		}
+	}
 	for _, l := range LocalLaws {
 		t = append(t, l.ID)
 	}
@@ -83,7 +88,7 @@ var Keys = []Key{
 	listKey("options.excluded_brokers", "Brokers to skip, by id or name", func(c *Config) *[]string { return &c.Options.ExcludedBrokers }, false, nil),
 	listKey("options.excluded_categories", "Broker categories to skip, e.g. requires-id", func(c *Config) *[]string { return &c.Options.ExcludedCategories }, true, nil),
 
-	boolKey("options.no_local_law", "Keep the GDPR letter even for a profile in a country with its own privacy law", func(c *Config) *bool { return &c.Options.NoLocalLaw }),
+	boolKey("options.no_local_law", "Keep the GDPR letter even for a profile in a country or US state with its own privacy law", func(c *Config) *bool { return &c.Options.NoLocalLaw }),
 	boolKey("options.minimal_details", "Letters carry only name, email and country, no address, phone or date of birth", func(c *Config) *bool { return &c.Options.MinimalDetails }),
 	boolKey("options.full_details", "Give every company your whole profile; off, US letters to companies other than the people-search ones carry name, email addresses, city, state and ZIP", func(c *Config) *bool { return &c.Options.FullDetails }),
 	englishCopyKey(),

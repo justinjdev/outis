@@ -550,6 +550,10 @@ func (s *Server) renderSettings(w http.ResponseWriter, r *http.Request, extra ma
 		if l, ok := config.LookupLaw(config.LocalLawTemplate(s.activeProfile(r).Country)); ok {
 			data["LocalLaw"] = l.Name
 		}
+		if p := s.activeProfile(r); p.InUS() && !cfg.Options.NoLocalLaw {
+			l, _ := config.LookupStateLaw(p.StateTemplate(time.Now()))
+			data["USLetter"], data["StateLaw"] = true, l
+		}
 	}
 	for k, v := range extra {
 		data[k] = v

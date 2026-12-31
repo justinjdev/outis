@@ -86,8 +86,9 @@ func (s *Server) letters(cfg *config.Config, p config.NamedProfile) (ready, othe
 // lettersBlock is why the letters cannot be sent now: "law", "manual", "email",
 // "dryrun", or empty.
 func lettersBlock(cfg *config.Config, p config.NamedProfile) string {
+	_, wrongLaw := cfg.WrongStateLaw(p.Profile)
 	switch {
-	case p.InTexas() && cfg.RequestTemplate(p.Country) != "tdpsa":
+	case wrongLaw:
 		return "law"
 	case cfg.IsManualSend():
 		return "manual"
@@ -127,9 +128,10 @@ func (s *Server) renderLetters(w http.ResponseWriter, r *http.Request, code int,
 			ready[i].Ticked = slices.Contains(ticked, ready[i].ID)
 		}
 	}
+	law, _ := cfg.WrongStateLaw(active.Profile)
 	data := map[string]any{
 		"Title": "Letters", "Ready": ready, "Others": others, "Shown": shown, "Everyone": everyone, "Refusal": refusal,
-		"Block": lettersBlock(cfg, active), "From": cfg.EmailForProfile(active).From, "US": inUS(active),
+		"Block": lettersBlock(cfg, active), "Law": law, "From": cfg.EmailForProfile(active).From, "US": inUS(active),
 		"FormReply": formreply.Preview(active), "FormReplyOn": formreply.Approved(cfg), "Wording": formreply.Digest(), "Inbox": cfg.InboxForProfile(active).Enabled,
 	}
 	if job := s.jobManager.GetActive(active.ID); job != nil {
@@ -163,9 +165,10 @@ func (s *Server) handleLettersSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	active := s.activeProfile(r)
+	law, _ := cfg.WrongStateLaw(active.Profile)
 	switch lettersBlock(cfg, active) {
 	case "law":
-		refuse(http.StatusConflict, "Nothing was sent. You live in Texas, but the letters cite another law.")
+		refuse(http.StatusConflict, "Nothing was sent. You live in "+law.State+", but the letters cite another law.")
 		return
 	case "manual", "email":
 		refuse(http.StatusBadRequest, "Nothing was sent. There is no email account to send from yet.")

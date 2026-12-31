@@ -82,7 +82,7 @@ func (s *Service) prepare(_ context.Context, in prepareInput) (map[string]any, e
 		if _, ok := plan.Brokers[id]; ok {
 			continue
 		}
-		mail, err := email.ChooseLetter(s.store, cfg.Options.FollowUp, cfg.RequestTemplate(p.Country), p.ID, *b, time.Now()).Render(engine, p.Profile, *b)
+		mail, err := email.ChooseLetter(s.store, cfg.Options.FollowUp, cfg.RequestTemplate(p.Profile), p.ID, *b, time.Now()).Render(engine, p.Profile, *b)
 		if err != nil {
 			return nil, err
 		}

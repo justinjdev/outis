@@ -9,9 +9,10 @@
 | `gdpr` (default) | GDPR Article 17, right to erasure | one calendar month (Article 12(3)) |
 | `ukgdpr` | UK GDPR Article 17 with Articles 12(3) and 12A and the Data Protection Act 2018 (English) | one month from the Article 12A relevant time, extendable by two |
 | `ai-provider` | GDPR Articles 15, 17, 19 and 21 for AI providers (English; access to chat history, account data, uploads and training data, erasure, objection to AI training). Not selectable: sent automatically to brokers of category `ai-provider`, which are skipped unless `options.ai_providers` is on (or you name the category or a broker), to every profile whatever its country, language or template (a `custom` template still wins) | one calendar month (Article 12(3)) |
-| `ccpa` | California Consumer Privacy Act, Civil Code § 1798.105 | 45 days |
+| `ccpa` | California Consumer Privacy Act, Civil Code §§ 1798.105 and 1798.120 | 45 days, extendable once by 45 (§ 1798.130(a)(2)(A)) |
 | `cpa` | Colorado Privacy Act, C.R.S. § 6-1-1306(1)(d), with the Colorado Attorney General's rules (4 CCR 904-3) | 45 days, extendable once by 45 |
 | `tdpsa` | Texas Data Privacy and Security Act, Tex. Bus. & Com. Code §§ 541.051 to 541.053 | 45 days, extendable once by 45 |
+| `us-al`, `us-ct`, `us-de`, `us-ia`, `us-in`, `us-ky`, `us-la`, `us-md`, `us-mn`, `us-mt`, `us-ne`, `us-nh`, `us-nj`, `us-nv`, `us-ok`, `us-or`, `us-ri`, `us-tn`, `us-ut`, `us-va` | The privacy law of that US state (table in `internal/config/statelaw.go`) | 45 days, extendable once by 45; Iowa 90 days plus 45; Nevada 60 days plus 30 |
 | `generic` | GDPR, CCPA/CPRA, VCDPA and CPA together; works anywhere | 30 days requested |
 | `lgpd` | Brazil, LGPD art. 18 (Brazilian Portuguese) | 30 days requested |
 | `lfpdppp` | Mexico, LFPDPPP ARCO rights (Spanish) | 30 days requested |
@@ -40,6 +41,16 @@ The `cpa` letter asks for deletion, an opt-out of targeted advertising, sale and
 
 **Local-law letters.** With `template: gdpr` (the default), a profile whose country is the United Kingdom, Brazil, Mexico, Argentina, South Africa, Japan, South Korea, Turkey, Russia, mainland China, Taiwan, Hong Kong, Australia, Malaysia, Indonesia, Vietnam, Saudi Arabia, the United Arab Emirates, Egypt or Singapore sends its own law's letter instead. Set `no_local_law: true` (Settings, "Use my country's own law letter") to keep the GDPR letter. An explicit `ccpa`, `cpa`, `generic`, `custom` or local-law name is never replaced. Every local-law letter except the UK one asks for deletion "to the extent the law applies". None has been reviewed by a local lawyer. The UK letter is the full Article 17 request under UK GDPR.
 
+**US state letters.** With `template: gdpr` (the default), a profile in the US sends its own state's letter, or `generic` where no state privacy law with a letter is in force. Settings says which one that is. Notes:
+
+- Louisiana and Oklahoma start on 1 January 2027 and Alabama on 1 May 2027. Until then those profiles send `generic`, even if the letter is chosen by name.
+- Iowa and Utah give a right to delete only what you gave the company yourself. The letter says so and asks for the rest too.
+- Nevada gives no right to deletion. `us-nv` tells the company not to sell your information and asks for deletion as a request.
+- Left out on purpose: Florida (its law covers only companies with over $1 billion in revenue), Vermont (starts in 2028) and Washington (health data only).
+- `no_local_law: true` keeps the GDPR letter. A letter chosen by name is never replaced, but the Letters page and `delistd operators` refuse to send one that cites another law to a profile whose state has its own.
+
+None has been reviewed by a lawyer.
+
 **California DROP.** California residents should use the state's Delete Request and Opt-out Platform (DROP, [privacy.ca.gov/drop](https://privacy.ca.gov/drop/)) first. It is run by the California Privacy Protection Agency, it is free, and one request reaches the registered data brokers (over 600). Registered brokers have processed requests since 1 August 2026, must process a deletion request within 45 days and check DROP at least every 45 days. A request that cannot be verified is handled as an opt-out. You sign up with the California Identity Gateway on the agency's site. Delistd never submits to DROP or sends it anything. Delistd covers what DROP does not reach: brokers that are not registered, other states, and companies that are not brokers. First-party data and public records stay out of DROP's scope too.
 
 **Minimal details.** `options.minimal_details: true` (Settings, "Send only the details needed to find my records") blanks every profile field except name, email and country before any letter is rendered, so the templates need no change; the optional lines drop out and the existing "If you need anything more to verify my identity or find my records, reply" line stays. It applies to every letter including `custom`, but not to the generated guide pages. The default sends everything you filled in.
@@ -56,7 +67,7 @@ The Australian follow-up (`privacyau-followup`, English) is a formal complaint t
 
 **Custom templates.** `template: custom` with `custom_template: |` takes a Go text template. An optional first line `Subject: ...` sets the subject. The fields are `FullName`, `FirstName`, `LastName`, `Email`, `Address`, `City`, `State`, `ZipCode`, `Country`, `Phone`, `DateOfBirth`, `OtherNames`, `OtherEmails`, `OtherAddresses`, `OtherPhones`, `BrokerName`, `BrokerEmail`, `BrokerWebsite`, `BrokerOptOut`, `Date`, `Year` and `Month`; wrap optional ones in `{{if}}` as the built-in letters do. Settings has a "Custom template text" box. Preview with `delistd draft <broker-id>`.
 
-Which to pick: EU and EEA residents use `gdpr`, UK residents get `ukgdpr` automatically; California residents `ccpa`; Colorado residents `cpa`; Texas residents `tdpsa`; Brazil, Mexico, Argentina, South Africa, Japan, South Korea, Turkey, Russia, mainland China, Taiwan, Hong Kong, Australia, Malaysia, Indonesia, Vietnam, Saudi Arabia, the United Arab Emirates, Egypt and Singapore get their own automatically too; everyone else `generic`.
+Which to pick: EU and EEA residents use `gdpr`, UK residents get `ukgdpr` automatically; US residents get their state's letter automatically, or `generic`; Brazil, Mexico, Argentina, South Africa, Japan, South Korea, Turkey, Russia, mainland China, Taiwan, Hong Kong, Australia, Malaysia, Indonesia, Vietnam, Saudi Arabia, the United Arab Emirates, Egypt and Singapore get their own automatically too; everyone else `generic`.
 
 ## Authorities
 

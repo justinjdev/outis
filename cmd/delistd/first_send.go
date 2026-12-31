@@ -26,7 +26,7 @@ func printFirstSendNotice(cfg *config.Config, p config.NamedProfile, brokers []b
 			emailed++
 		}
 	}
-	fields := template.WidestFields(cfg.Options, p.Profile, cfg.RequestTemplate(p.Country), brokers)
+	fields := template.WidestFields(cfg.Options, p.Profile, cfg.RequestTemplate(p.Profile), brokers)
 	verb := "emails"
 	if cfg.Options.DryRun {
 		verb = "would email"

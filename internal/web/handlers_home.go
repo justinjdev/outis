@@ -114,10 +114,10 @@ func standing(b BrokerWithStatus, req *history.Record, action string, confirmed,
 	case req.Status == history.StatusUnconfirmed:
 		return groupYou, "The letter may not have gone out. Check your Sent mail", "/history"
 	}
-	switch req.Template {
-	case history.MethodForm:
+	if req.Template == history.MethodForm {
 		return groupWaiting, "You sent its form " + req.SentAt.Format(noteDay), ""
-	case "tdpsa", "ccpa", "cpa": // a deadline these laws set; other letters only ask
+	}
+	if _, ok := config.LookupStateLaw(req.Template); ok { // a deadline these laws set; other letters only ask
 		due := evidence.DeadlineFor(req.Template, req.SentAt)
 		if now.After(due) {
 			return groupYou, "No answer by " + due.Format(noteDay), again

@@ -26,7 +26,7 @@
     {{else if .Ready}}
 
     {{if eq .Block "law"}}
-    <div class="alert alert-warning mb-6">You live in Texas, but these letters cite another law. In <a href="/settings#opt-template" class="underline">Settings</a>, set Default Template to <code>tdpsa</code>, the Texas letter.</div>
+    <div class="alert alert-warning mb-6">You live in {{.Law.State}}, but these letters cite another law. In <a href="/settings#opt-template" class="underline">Settings</a>, set Default Template to <code>{{.Law.ID}}</code>, the {{.Law.State}} letter.</div>
     {{else if eq .Block "manual"}}
     <div class="alert alert-info mb-6">Outis is set to let you send mail yourself. Open each letter to copy it into your mail app, or <a href="/setup/email" class="underline">connect an email account</a> to send them all from here.</div>
     {{else if eq .Block "email"}}

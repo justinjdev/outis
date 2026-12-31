@@ -1,0 +1,24 @@
+Dear {{.BrokerName}} privacy team,
+
+I am a resident of Nevada. This is a verified request under NRS 603A.346: I direct you not to make any sale of any covered information about me that you have purchased or will purchase. If you collect information about me through a website or online service of your own, it is also a request under NRS 603A.345 not to sell that information.
+
+DETAILS TO FIND MY RECORDS
+{{template "details" (details . "Name: " "Also known as: " "Email: " "Other emails I have used: " "Phone: " "Other phone numbers: " "Street address: " "City: " "State: " "ZIP code: " "Country: " "Previous addresses: " "Date of birth: ")}}
+
+WHAT I ASK YOU TO DO
+1. Stop selling information about me, now and in future (NRS 603A.345 and 603A.346).
+2. Delete the information you have about me, and remove every listing or profile of me from public display. These sections give no right to deletion and I do not claim one, but I ask you to do it.
+3. Keep only the minimum needed to make sure my information is not sold or added again.
+4. Apply this to every website and service you operate or supply with my data
+{{- if .AlsoCovers}}, including, where that applies, {{.AlsoCovers}}{{end}}.
+5. Confirm in writing what you did. If any site above needs a separate request, please tell me where to send it.
+
+Please use the details above only to find my records and carry out this request.
+
+NRS 603A.346(4) requires a data broker to respond within 60 days of receiving this request. If you need the one extension of up to 30 days, please tell me. If you have a designated address for these requests, please pass this on to it or tell me what it is.
+
+If you need anything more to verify my identity, reply to {{.Email}}.
+
+Thank you,
+{{.FullName}}
+{{.Date}}

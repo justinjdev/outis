@@ -103,6 +103,10 @@ const AIProviderName = "ai-provider"
 // IsAIProvider reports whether b is an AI provider, which gets AIProviderName.
 func IsAIProvider(b broker.Broker) bool { return strings.EqualFold(b.Category, "ai-provider") }
 
+// stateLetter is the letter most US state laws share, filled from the state's
+// row in config.StateLaws. It is not a template anyone can pick.
+const stateLetter = "us-state"
+
 const defaultSubject = "Personal Data Removal Request"
 
 // EmailData is everything a template can reference. The Other* fields join a
@@ -144,6 +148,8 @@ type EmailData struct {
 	Year         int
 	Month        string
 	Template     string
+	// Law is the US state law a us-<state> letter cites; empty in the others.
+	Law config.StateLaw
 }
 
 // Email is a rendered message.
@@ -258,6 +264,13 @@ var builtins = sync.OnceValues(func() (map[string]*template.Template, error) {
 		}
 		byName[name] = t
 	}
+	// the states without a letter of their own share one
+	for _, l := range config.StateLaws {
+		if _, own := byName[l.ID]; !own {
+			byName[l.ID] = byName[stateLetter]
+		}
+	}
+	delete(byName, stateLetter)
 	return byName, nil
 })
 
@@ -466,12 +479,17 @@ func (e *Engine) renderOne(name string, profile config.Profile, b broker.Broker,
 		}
 		data.Country = country.DisplayIn(profile.Country, lang)
 	}
+	state, isState := config.LookupStateLaw(name)
+	data.Law = state
 	var body bytes.Buffer
 	if err := tmpl.Execute(&body, data); err != nil {
 		return nil, fmt.Errorf("failed to render template: %w", err)
 	}
 
 	subject, ok := subjects[localName]
+	if !ok && isState {
+		subject, ok = state.Subject(), true
+	}
 	if isLaw && !history.IsFollowUp(localName) {
 		subject, ok = law.Subject, true
 	}

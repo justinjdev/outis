@@ -1,0 +1,33 @@
+{{- $l := .Law -}}
+Dear {{.BrokerName}} privacy team,
+
+I am a resident of {{$l.State}} making a request under the {{$l.Name}} ({{$l.Cite}}).
+
+DETAILS TO FIND MY RECORDS
+{{template "details" (details . "Name: " "Also known as: " "Email: " "Other emails I have used: " "Phone: " "Other phone numbers: " "Street address: " "City: " "State: " "ZIP code: " "Country: " "Previous addresses: " "Date of birth: ")}}
+
+WHAT I ASK YOU TO DO
+1. Delete all {{$l.Data}} you have about me
+{{- if $l.OwnOnly}}. For what I gave you, that is my right under {{$l.Delete}}. I ask you to delete what you got elsewhere too.
+{{- else if $l.DeleteAlso}}, including {{$l.DeleteAlso}} ({{$l.Delete}}).
+{{- else}}, whether it came from me or from other sources ({{$l.Delete}}).
+{{- end}}
+2. Remove every listing or profile of me from public display.
+3. Opt me out of {{$l.OptOut}}.
+4. Keep only the minimum needed to make sure my data stays deleted{{with $l.Suppress}} ({{.}}){{end}}.
+5. Apply this to every website and service you operate or supply with my data
+{{- if .AlsoCovers}}, including, where that applies, {{.AlsoCovers}}{{end}}.
+6. Confirm in writing what you removed and from which websites. If any site above needs a separate request, please tell me where to send it.
+{{- if $l.Recipients}}
+7. Before you delete anything, give me the list of third parties that {{$l.Recipients}} entitles me to, so I can write to them as well.
+{{- end}}
+
+Please use the details above only to find my records and carry out this request.
+
+{{$l.Respond}} requires a response within {{$l.Days}} days of receiving this request. If you need the one extension of {{$l.Extend}} days, please tell me why before those {{$l.Days}} days end. If you decline any part of this request, please give your reasons{{with $l.Appeal}} and explain how I can appeal under {{.}}{{end}}.
+
+If you need anything more to verify my identity, reply to {{.Email}}.
+
+Thank you,
+{{.FullName}}
+{{.Date}}

@@ -430,7 +430,7 @@ func TestRequestTemplate(t *testing.T) {
 	}
 	for _, c := range cases {
 		cfg := &Config{Options: Options{Template: c.tmpl, NoLocalLaw: c.off}}
-		if got := cfg.RequestTemplate(c.country); got != c.want {
+		if got := cfg.RequestTemplate(Profile{Country: c.country}); got != c.want {
 			t.Errorf("%+v: got %q, want %q", c, got, c.want)
 		}
 	}

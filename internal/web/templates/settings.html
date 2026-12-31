@@ -287,6 +287,7 @@
                 <form method="POST" action="/settings/options" class="border-b border-subtle py-3 space-y-4">
                     {{.CSRFField}}
                     {{range .OptionsBefore}}{{template "partials/opt.html" .}}{{end}}
+                    {{if .USLetter}}<p class="text-muted text-xs" translate="no" lang="en">{{with .StateLaw.ID}}You live in {{$.StateLaw.State}}, so gdpr above sends the letter for its own law, the {{$.StateLaw.Name}} (<code>{{.}}</code>).{{else}}Outis has no letter for a privacy law in force in your state, so gdpr above sends the generic letter, which asks for deletion under whichever privacy laws apply to you.{{end}}</p>{{end}}
                     {{if .LocalLaw}}<label class="flex gap-2 items-start text-secondary">
                         <input type="checkbox" name="local_law" value="1" class="mt-1"{{if not .Config.Options.NoLocalLaw}} checked{{end}}>
                         <span>Use my country's own law letter <span class="block text-muted text-xs">When the template above is gdpr, profiles in the United Kingdom, Brazil, Mexico, Argentina, South Africa, Japan, South Korea, Turkey, Russia, mainland China, Taiwan, Hong Kong, Australia, Malaysia, Indonesia, Vietnam, Saudi Arabia, the United Arab Emirates, Egypt and Singapore send the letter written for their own law (the UK GDPR for the United Kingdom). Untick to keep the GDPR letter.</span></span>

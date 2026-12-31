@@ -21,9 +21,9 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func (s *Server) configuredTemplate(country string) string {
+func (s *Server) configuredTemplate(p config.Profile) string {
 	if cfg := s.getConfig(); cfg != nil {
-		return cfg.RequestTemplate(country)
+		return cfg.RequestTemplate(p)
 	}
 	return "gdpr"
 }
@@ -35,7 +35,7 @@ func (s *Server) letterFor(p config.NamedProfile, b broker.Broker) mail.Letter {
 	if cfg := s.getConfig(); cfg != nil {
 		follow = cfg.Options.FollowUp
 	}
-	return mail.ChooseLetter(s.historyStore, follow, s.configuredTemplate(p.Country), p.ID, b, time.Now())
+	return mail.ChooseLetter(s.historyStore, follow, s.configuredTemplate(p.Profile), p.ID, b, time.Now())
 }
 
 // handleBrokerEmail renders the removal email for one broker so a manual-mode
@@ -135,7 +135,7 @@ func (s *Server) handleAPIMarkSentMany(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, "No brokers match.")
 		return
 	}
-	tmpl := s.configuredTemplate(active.Country)
+	tmpl := s.configuredTemplate(active.Profile)
 
 	if r.FormValue("preview") == "true" {
 		names := make([]string, 0, 10)

@@ -3,7 +3,11 @@
 
 package web
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/drumandbytes/delistd/internal/config"
+)
 
 func TestMailFormValidateBranches(t *testing.T) {
 	ok := mailForm{Address: "me@example.org", Password: "pw", SMTPHost: "smtp.example.org", SMTPPort: 587, IMAPHost: "imap.example.org", IMAPPort: 993}
@@ -46,7 +50,7 @@ func TestMailFormValidateBranches(t *testing.T) {
 func TestConfiguredTemplateWithoutConfigIsGDPR(t *testing.T) {
 	s := newTestServer(t, testConfig())
 	s.config.Store(nil)
-	if got := s.configuredTemplate("DE"); got != "gdpr" {
+	if got := s.configuredTemplate(config.Profile{Country: "DE"}); got != "gdpr" {
 		t.Errorf("got %q", got)
 	}
 }

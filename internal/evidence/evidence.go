@@ -118,7 +118,7 @@ func legalBasisFor(templateName string) string {
 	case "ai-provider":
 		return "GDPR Articles 15 (access), 17 (erasure) and 21 (objection to AI training). The controller must respond within one month (Article 12(3))."
 	case "ccpa":
-		return "CCPA / California Civil Code § 1798.105 (Right to Delete). The business must respond within 45 days (§ 1798.130)."
+		return "CCPA / California Civil Code § 1798.105 (Right to Delete) and § 1798.120 (Right to Opt Out of Sale or Sharing). The business must respond within 45 days, extendable once by 45 days with notice (§ 1798.130(a)(2)(A))."
 	case "cpa":
 		return "Colorado Privacy Act (CPA), C.R.S. § 6-1-1306(1)(d) (Right to Delete). The controller must respond within 45 days, extendable once by 45 days with notice (§ 6-1-1306(2))."
 	case "tdpsa":
@@ -126,6 +126,9 @@ func legalBasisFor(templateName string) string {
 	default:
 		if l, ok := config.LookupLaw(baseTemplate(templateName)); ok {
 			return l.Basis
+		}
+		if l, ok := config.LookupStateLaw(baseTemplate(templateName)); ok {
+			return l.Basis()
 		}
 		return "Multiple privacy laws (GDPR, CCPA/CPRA, VCDPA, CPA). A response within 30 days was requested."
 	}
@@ -160,9 +163,10 @@ func DeadlineFor(templateName string, sentAt time.Time) time.Time {
 
 // deadlineFor returns the statutory response deadline for a request.
 func deadlineFor(templateName string, sentAt time.Time) time.Time {
+	if l, ok := config.LookupStateLaw(baseTemplate(templateName)); ok {
+		return sentAt.AddDate(0, 0, l.Days)
+	}
 	switch baseTemplate(templateName) {
-	case "ccpa", "cpa", "tdpsa":
-		return sentAt.AddDate(0, 0, 45)
 	case "gdpr", "ukgdpr", "ai-provider":
 		return addMonthClamped(sentAt)
 	case "pdpohk": // the data access request period, PDPO s. 19(1)

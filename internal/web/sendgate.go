@@ -85,7 +85,7 @@ func (s *Server) sendGateFor(cfg *config.Config, p config.NamedProfile) *sendGat
 			g.Region++
 		}
 	}
-	g.Fields = template.WidestFields(cfg.Options, p.Profile, cfg.RequestTemplate(p.Country), letters)
+	g.Fields = template.WidestFields(cfg.Options, p.Profile, cfg.RequestTemplate(p.Profile), letters)
 	g.Now = g.Total
 	if g.EUPicked {
 		g.Now = g.Region

@@ -76,7 +76,7 @@ func (s *Server) everyone(cfg *config.Config, p config.NamedProfile) (*everyoneV
 		_, _ = fmt.Fprintf(h, " %q %q %q %q", b.ID, b.Email, msg.Subject, msg.Body)
 		if v.Left++; v.Left == 1 {
 			v.Sample = letter{BrokerWithStatus: b, Subject: msg.Subject, Body: msg.Body}
-			v.Fields = template.LetterFields(p.Profile, cfg.RequestTemplate(p.Country), s.tmplEngine.DetailsFor(p.Profile, b.Broker))
+			v.Fields = template.LetterFields(p.Profile, cfg.RequestTemplate(p.Profile), s.tmplEngine.DetailsFor(p.Profile, b.Broker))
 		}
 	}
 	v.Token = hex.EncodeToString(h.Sum(nil))

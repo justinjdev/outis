@@ -243,7 +243,7 @@ func sendLoop(cfg *config.Config, activeProfile config.NamedProfile, emailCfg co
 	var unrecorded []string
 	batch := &email.Batch{
 		Store:  store,
-		Sender: sender, Engine: tmplEngine, Template: cfg.RequestTemplate(activeProfile.Country), FollowUp: cfg.Options.FollowUp, Profile: activeProfile, From: emailCfg.From,
+		Sender: sender, Engine: tmplEngine, Template: cfg.RequestTemplate(activeProfile.Profile), FollowUp: cfg.Options.FollowUp, Profile: activeProfile, From: emailCfg.From,
 		RateLimit: rateLimit,
 		// same bound as the web: a silent server must not hang a cycle that holds the lock
 		SendTimeout: 30 * time.Second,

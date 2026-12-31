@@ -19,7 +19,7 @@ func lawNoticeFor(cfg *config.Config, p config.NamedProfile) *lawNotice {
 	if cfg == nil {
 		return nil
 	}
-	t := cfg.RequestTemplate(p.Country)
+	t := cfg.RequestTemplate(p.Profile)
 	law, ok := config.LookupLaw(t)
 	id := "law-" + t
 	if !ok || slices.Contains(cfg.Options.NoticesSeen, id) {
