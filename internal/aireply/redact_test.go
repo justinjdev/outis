@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 func jane() config.Profile {

@@ -294,6 +294,44 @@ func TestPassphraseNewPasswordsAndClear(t *testing.T) {
 	}
 }
 
+// The unlock page tells someone who forgot the passphrase to do exactly this.
+func TestForgottenPassphraseStepsOnTheUnlockPageWork(t *testing.T) {
+	withMachineID(t, "m1")
+	resetPassphrase(t, nil)
+	p, cfg := baseSecretConfig(t)
+	cfg.AIReplies.APIKey = "sk-made-up"
+	if err := cfg.SetPassphraseProtection("forgotten"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(p, cfg); err != nil {
+		t.Fatal(err)
+	}
+	SetPassphrase("")
+
+	raw, _ := os.ReadFile(p)
+	var kept []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		key, _, _ := strings.Cut(strings.TrimSpace(line), ":")
+		if key != "passphrase_protected" && key != "password" && key != "api_key" {
+			kept = append(kept, line)
+		}
+	}
+	if err := os.WriteFile(p, []byte(strings.Join(kept, "\n")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := Load(p)
+	if err != nil || loaded.PassphraseProtected || loaded.Email.SMTP.Host != cfg.Email.SMTP.Host {
+		t.Fatalf("load after the steps: %v %+v", err, loaded)
+	}
+	loaded.Email.SMTP.Password = "entered-again"
+	if err := Save(p, loaded); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := Load(p); err != nil || again.Email.SMTP.Password != "entered-again" {
+		t.Fatalf("after entering it again: %v", err)
+	}
+}
+
 func TestSavingProtectedConfigWithoutPassphraseFails(t *testing.T) {
 	withMachineID(t, "m1")
 	resetPassphrase(t, nil)

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 func TestRecordReply(t *testing.T) {
@@ -110,7 +110,7 @@ func TestRecordReplyHoldsBackUnverifiedSuccess(t *testing.T) {
 	}
 	defer func() { _ = store.Close() }()
 	sent := time.Date(2026, 8, 31, 10, 0, 0, 0, time.UTC)
-	if err := store.Add(&history.Record{ProfileID: "jane", BrokerID: "acme", BrokerName: "Acme", Email: "privacy@acme.example", Template: "gdpr", Status: history.StatusSent, SentAt: sent, MessageID: "<ours-1@delistd.example>"}); err != nil {
+	if err := store.Add(&history.Record{ProfileID: "jane", BrokerID: "acme", BrokerName: "Acme", Email: "privacy@acme.example", Template: "gdpr", Status: history.StatusSent, SentAt: sent, MessageID: "<ours-1@outis.example>"}); err != nil {
 		t.Fatal(err)
 	}
 	status := func() history.PipelineStatus {
@@ -134,7 +134,7 @@ func TestRecordReplyHoldsBackUnverifiedSuccess(t *testing.T) {
 	}
 	// a quote of our Message-ID proves the sender saw our mail
 	threaded := base
-	threaded.Subject, threaded.InReplyTo = "Re: Erasure request 3", "<OURS-1@delistd.example>"
+	threaded.Subject, threaded.InReplyTo = "Re: Erasure request 3", "<OURS-1@outis.example>"
 	got, _, err = RecordReply(store, &threaded, false)
 	if err != nil || got.NeedsReview || status() != history.PipelineConfirmed {
 		t.Fatalf("threaded reply should advance: review=%v status=%s err=%v", got.NeedsReview, status(), err)

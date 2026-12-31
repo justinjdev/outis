@@ -166,12 +166,3 @@ func ParseAdvertisingIDs(s, sep string) ([]AdvertisingID, error) {
 	}
 	return out, nil
 }
-
-// FormatAdvertisingIDs is ParseAdvertisingIDs the other way round.
-func FormatAdvertisingIDs(ids []AdvertisingID, sep string) string {
-	parts := make([]string, len(ids))
-	for i, a := range ids {
-		parts[i] = a.Label + "=" + a.ID
-	}
-	return strings.Join(parts, sep)
-}

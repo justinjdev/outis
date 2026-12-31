@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/dpa"
-	"github.com/drumandbytes/delistd/internal/evidence"
-	emailtmpl "github.com/drumandbytes/delistd/internal/template"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/dpa"
+	"github.com/justinjdev/outis/internal/evidence"
+	emailtmpl "github.com/justinjdev/outis/internal/template"
 )
 
 func sample() Data {

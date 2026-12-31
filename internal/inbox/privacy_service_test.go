@@ -6,8 +6,8 @@ package inbox
 import (
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 // Wording of replies relayed by privacy services. Written for the test, not

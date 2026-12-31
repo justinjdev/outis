@@ -11,14 +11,14 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/fsutil"
+	"github.com/justinjdev/outis/internal/fsutil"
 )
 
 // State is the outcome of the last cycle, written by every mode so
-// `delistd schedule status` and the web UI can show it.
+// the web UI can show it.
 type State struct {
 	LastRun time.Time `json:"last_run"`
-	Mode    string    `json:"mode"` // "os", "loop", "once", "serve"
+	Mode    string    `json:"mode"` // "os", "once", "serve"
 	Sent    int       `json:"sent"`
 	Error   string    `json:"error,omitempty"`
 }

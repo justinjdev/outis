@@ -13,12 +13,12 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	mail "github.com/drumandbytes/delistd/internal/email"
-	"github.com/drumandbytes/delistd/internal/history"
-	emailtmpl "github.com/drumandbytes/delistd/internal/template"
 	"github.com/go-chi/chi/v5"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	mail "github.com/justinjdev/outis/internal/email"
+	"github.com/justinjdev/outis/internal/history"
+	emailtmpl "github.com/justinjdev/outis/internal/template"
 )
 
 func (s *Server) configuredTemplate(p config.Profile) string {
@@ -112,7 +112,7 @@ func (s *Server) handleAPIMarkSent(w http.ResponseWriter, r *http.Request) {
 	s.handleAPIBrokerStatus(w, r)
 }
 
-// handleAPIMarkSentMany is `delistd mark-sent --region/--category/ids` with its
+// handleAPIMarkSentMany marks many brokers as written to by hand, with a
 // --dry-run (preview=true): records every broker the filters select as sent by
 // hand. Like the CLI it ignores history, so the status defaults to "all", and
 // naming brokers skips the country rule.
@@ -184,7 +184,7 @@ func bouncedNote(prompt string) string {
 	return base + ": " + note
 }
 
-// handleAPIMarkBounced is `delistd bounces mark` for one broker: flips the
+// handleAPIMarkBounced marks one broker as bounced: flips the
 // active profile's latest "sent" record to failed so the next send retries it.
 func (s *Server) handleAPIMarkBounced(w http.ResponseWriter, r *http.Request) {
 	brokerID := chi.URLParam(r, "brokerID")
@@ -205,8 +205,8 @@ func (s *Server) handleAPIMarkBounced(w http.ResponseWriter, r *http.Request) {
 	s.handleAPIBrokerStatus(w, r)
 }
 
-// handleBrokerNew is `delistd brokers add`: the entry goes to the user's own
-// brokers file (broker.LocalPath), which `delistd update` never touches.
+// handleBrokerNew adds a broker: the entry goes to the user's own
+// brokers file (broker.LocalPath), which a broker list update never touches.
 func (s *Server) handleBrokerNew(w http.ResponseWriter, r *http.Request) {
 	render := func(b broker.Broker, errors map[string]string) {
 		s.renderWithCSRF(w, r, "brokers/new.html", map[string]interface{}{

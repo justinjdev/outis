@@ -11,7 +11,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 // privacyPlatforms answer data requests on a company's behalf from their own

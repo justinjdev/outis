@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 // optField describes one control of the request-options form, drawn by
@@ -78,21 +78,4 @@ func inboxFolderFields(cfg *config.Config) (fields []formField, autoArchive bool
 		{Name: "auth_server_id", Label: "Server name in authentication results (optional)", Type: "text", Value: in.AuthServerID, Placeholder: "mx.example.org",
 			Hint: "Only needed if replies from your mail server are never treated as verified: the name it puts in the Authentication-Results header. Leave empty for the usual providers.", HintClass: hintSmall},
 	}, in.AutoArchive
-}
-
-// browserSettings is the browser-automation form's data.
-type browserSettings struct {
-	Headless bool
-	Timeout  int
-}
-
-func browserSettingsView(cfg *config.Config) browserSettings {
-	if cfg == nil {
-		return browserSettings{Headless: true, Timeout: 30}
-	}
-	t := cfg.Pipeline.BrowserTimeoutSec
-	if t == 0 {
-		t = 30
-	}
-	return browserSettings{Headless: cfg.Pipeline.Headless(), Timeout: t}
 }

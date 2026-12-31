@@ -11,9 +11,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/formreply"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/formreply"
 )
 
 // letter is one operator on the Letters page. Subject and Body are set only

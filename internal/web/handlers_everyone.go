@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/schedule"
-	"github.com/drumandbytes/delistd/internal/template"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/schedule"
+	"github.com/justinjdev/outis/internal/template"
 )
 
 // brokerKinds names the broker categories for people.

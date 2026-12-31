@@ -1,10 +1,10 @@
-# Delistd configuration. Copy to ~/.delistd/config.yaml and fill in your details.
-# Mail passwords are stored encrypted (enc:v1:...). `delistd passphrase set` adds a
+# Outis configuration. Copy to ~/.outis/config.yaml and fill in your details.
+# Mail passwords are stored encrypted (enc:v1:...). Settings, Passphrase adds a
 # passphrase on top and sets passphrase_protected: true; leave that key alone.
 
 profiles:
   # One entry per person; most installs need just this one. Add more with
-  # `delistd profile add` (docs/multi-profile.md).
+  # Settings (docs/multi-profile.md).
   - id: default
     # Required
     first_name: John
@@ -49,11 +49,10 @@ options:
   template: gdpr                  # gdpr (your own country's or US state's letter where there is one), generic or custom (see custom_template)
 
   # How the emails leave your machine:
-  #   smtp (default)  Delistd sends them from the email: account above.
-  #   manual          Delistd never sends. It renders the emails for you to send
-  #                   yourself (`delistd draft`, `delistd send --manual`, or a
-  #                   broker's "Email" page in the web UI) and you record each with
-  #                   `delistd mark-sent`. No email: block needed.
+  #   smtp (default)  Outis sends them from the email: account above.
+  #   manual          Outis never sends. It renders the emails for you to send
+  #                   yourself, from a broker's "Email" page in the web app,
+  #                   where you also mark it sent. No email: block needed.
   # send_mode: manual
 
   # Send only name, email and country in the letters (no address, phone, date of
@@ -75,17 +74,15 @@ options:
   # Also send the GDPR access, erasure and objection letter to the AI companies
   # in the broker list (OpenAI, Anthropic and others; English only). Off by
   # default: tick it only if you used, or worry about, their services. Sent
-  # letters cannot be recalled. `--category ai-provider` or `--broker <id>`
-  # selects them for one run without this.
+  # letters cannot be recalled.
   # ai_providers: true
 
   rate_limit_ms: 2000             # pause between emails, in milliseconds
 
-  # Most emails `send` dispatches per rolling 24 hours, to stay under your
+  # Most emails sent per rolling 24 hours, to stay under your
   # provider's cap (Gmail allows about 500 a day; others differ). Brokers emailed
   # recently are skipped (31 days if they have not replied, 180 if they confirmed
-  # deletion or hold no data), so re-running `send` resumes where it stopped.
-  # `--ignore-daily-limit` and `--resend` override this for one run.
+  # deletion or hold no data).
   daily_send_limit: 450
 
   # Days before re-sending to a broker that confirmed deletion or holds no data.
@@ -93,19 +90,19 @@ options:
   # resend_after_days: 180
 
   # Which built-in list to use: full (default, 1,000+ entries) or verified (a smaller
-  # list of confirmed brokers with a working removal contact). `send --list` overrides.
+  # list of confirmed brokers with a working removal contact).
   # broker_list: verified
 
   # Your own list instead of a built-in one (the global --brokers flag still wins).
-  # broker_file: /home/you/.delistd/my-brokers.yaml
+  # broker_file: /home/you/.outis/my-brokers.yaml
 
   # Narrow the brokers (all optional):
   # regions: [eu]   # eu or us brokers plus global ones; listing "global" means every broker
   # excluded_brokers: [spokeo, whitepages]
   # excluded_categories: [requires-id]   # brokers that insist on a government ID document
 
-# Run Delistd every 6 hours while `delistd serve` is open. Prefer
-# `delistd schedule install` (or Settings -> Automation), which also works with the
+# Run Outis every 6 hours while `outis serve` is open. Prefer
+# the system schedule in Settings, Automation, which also works with the
 # web UI closed; use this where the OS can't schedule it.
 # schedule:
 #   enabled: true

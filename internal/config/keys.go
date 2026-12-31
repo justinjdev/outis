@@ -11,11 +11,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/social"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/social"
 )
 
-// BuiltinTemplates are the request templates that ship with Delistd
+// BuiltinTemplates are the request templates that ship with Outis
 // (internal/template/templates); options.template also accepts "custom".
 var BuiltinTemplates = func() []string {
 	t := []string{"gdpr", "ccpa", "cpa", "tdpsa", "generic"}
@@ -41,7 +41,7 @@ const (
 )
 
 // Key is one user-editable config.yaml setting, addressed by its dotted
-// path. The CLI's `config` command and the parity tests work from this list,
+// path. The Settings parity test works from this list,
 // so a new setting is either added here or on exemptKeys.
 type Key struct {
 	Name string
@@ -53,8 +53,7 @@ type Key struct {
 	Set func(*Config, string) error
 }
 
-// Keys is every setting `delistd config` can read and write, in the order
-// `config list` prints them.
+// Keys is every setting a person can change.
 var Keys = []Key{
 	enumKey("options.template", "Request template: "+strings.Join(BuiltinTemplates, ", ")+" or custom", func(c *Config) *string { return &c.Options.Template }, false,
 		append(slices.Clone(BuiltinTemplates), "custom"), func(c *Config, v string) error {
@@ -96,9 +95,7 @@ var Keys = []Key{
 
 	boolKey("options.ai_providers", "Also send the GDPR letter to AI companies (category ai-provider), which are skipped by default", func(c *Config) *bool { return &c.Options.AIProviders }),
 
-	boolPtrKey("pipeline.browser_headless", "Run the automation browser without a window", func(c *Config) **bool { return &c.Pipeline.BrowserHeadless }, func(c *Config) bool { return c.Pipeline.Headless() }),
-	intKey("pipeline.browser_timeout_sec", "Seconds allowed per browser operation", func(c *Config) *int { return &c.Pipeline.BrowserTimeoutSec }, 1),
-	boolKey("schedule.enabled", "Let a running `delistd serve` run a cycle on the interval below", func(c *Config) *bool { return &c.Schedule.Enabled }),
+	boolKey("schedule.enabled", "Let a running web app run a cycle on the interval below", func(c *Config) *bool { return &c.Schedule.Enabled }),
 	scheduleIntervalKey(),
 	boolKey("schedule.send_requests", "Automatic cycles also email every broker in scope that is due; off, they only check the mailbox", func(c *Config) *bool { return &c.Schedule.SendRequests }),
 
@@ -126,7 +123,7 @@ var Keys = []Key{
 	stringKey("inbox.auth_server_id", "Name your mail server puts in Authentication-Results, if replies are never treated as verified; empty for the usual providers", func(c *Config) *string { return &c.Inbox.AuthServerID }, checkFolder),
 	enumKey("inbox.account_replies", "What a scan does with replies to account deletion emails: "+strings.Join(accountRepliesModes, ", ")+"; empty is folder", func(c *Config) *string { return &c.Inbox.AccountReplies }, true, accountRepliesModes, nil),
 
-	boolPtrKey("social.enabled", "Show the account deletion checklist (the Accounts tab and `delistd social`)", func(c *Config) **bool { return &c.Social.Enabled }, func(c *Config) bool { return c.Social.On() }),
+	boolPtrKey("social.enabled", "Show the account deletion checklist (the Accounts tab)", func(c *Config) **bool { return &c.Social.Enabled }, func(c *Config) bool { return c.Social.On() }),
 	listKey("social.categories", "Checklist categories shown by default ("+strings.Join(social.Categories, ", ")+"); empty means all", func(c *Config) *[]string { return &c.Social.Categories }, true,
 		func(v string) error {
 			if !slices.Contains(social.Categories, v) {
@@ -140,7 +137,7 @@ var Keys = []Key{
 var accountRepliesModes = []string{AccountRepliesFolder, AccountRepliesLabel, AccountRepliesRead, AccountRepliesLeave}
 
 // exemptKeys are config.yaml settings that are not in Keys: they carry
-// secrets or have a flow of their own (profiles, passphrase, OAuth sign-in).
+// secrets or have a flow of their own (profiles, passphrase).
 // The parity test fails on any yaml key that is in neither list.
 var exemptKeys = []string{
 	"profiles", "passphrase_protected",
@@ -150,8 +147,8 @@ var exemptKeys = []string{
 	// set on the Settings page, where the person reads what leaves the computer
 	// and the letters they approve
 	"ai_replies.on", "ai_replies.api_key", "ai_replies.letters", "ai_replies.allow", "ai_replies.monthly_limit", "ai_replies.no_daily_email", "ai_replies.daily_to",
-	"email.smtp.password", "email.smtp.auth", "email.smtp.client_id",
-	"inbox.password", "inbox.auth", "inbox.client_id",
+	"email.smtp.password", "email.smtp.auth",
+	"inbox.password", "inbox.auth",
 }
 
 // ExemptKeys lists the yaml keys `config` deliberately does not handle.
@@ -242,7 +239,7 @@ func intKey(name, help string, p func(*Config) *int, min int) Key {
 // scheduleIntervalKey is the hours between automatic cycles: one that fits
 // evenly into a day, so the OS job's slots repeat at the same times.
 func scheduleIntervalKey() Key {
-	help := "Hours between automatic cycles (" + strings.Trim(strings.Join(strings.Fields(fmt.Sprint(IntervalChoices)), ", "), "[]") + "); 0 means the default of 6. An installed OS job needs `delistd schedule install` again"
+	help := "Hours between automatic cycles (" + strings.Trim(strings.Join(strings.Fields(fmt.Sprint(IntervalChoices)), ", "), "[]") + "); 0 means the default of 6. An installed OS schedule keeps its old times until it is set up again in Settings"
 	return Key{Name: "schedule.interval_hours", Type: KeyInt, Help: help,
 		Get: func(c *Config) string { return strconv.Itoa(c.Schedule.IntervalHours) },
 		Set: func(c *Config, v string) error {

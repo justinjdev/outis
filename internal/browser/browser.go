@@ -8,25 +8,20 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"sync"
 	"time"
 
-	"github.com/chromedp/cdproto/cdp"
-	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/remote"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 // Browser is one Chrome session, started on first use and kept for every page
-// after, as `delistd fill --pending` fills several forms in a row.
+// after.
 type Browser struct {
-	config         BrowserConfig
-	profile        *config.Profile
-	allowedDomains []string
+	config BrowserConfig
 
 	// the allocator launches or attaches to Chrome; ctx is the browser's own
 	// lifetime, which the first action must run on (see start)
@@ -44,25 +39,23 @@ type Browser struct {
 // without its sandbox on CI runners that cannot provide one.
 var extraAllocatorOptions []chromedp.ExecAllocatorOption
 
-// New prepares a Browser; Chrome itself starts on the first page. A non-empty
-// allowedDomains limits the hosts NavigateAndFill visits and fills with personal
-// data (matchesAllowedDomain); empty refuses every URL.
-func New(cfg BrowserConfig, profile *config.Profile, allowedDomains []string) (*Browser, error) {
+// New prepares a Browser; Chrome itself starts on the first page.
+func New(cfg BrowserConfig) *Browser {
 	// an explicit Chrome path means "launch that one", whatever the environment says
 	if cfg.RemoteURL == "" && cfg.ExecutablePath == "" {
-		cfg.RemoteURL = os.Getenv(config.ChromeURLEnv)
+		cfg.RemoteURL = config.ChromeURL()
 	}
 	allocCtx, allocCancel := newAllocator(cfg)
 	ctx, cancel := chromedp.NewContext(allocCtx)
 	return &Browser{
-		config: cfg, profile: profile, allowedDomains: allowedDomains,
+		config:   cfg,
 		allocCtx: allocCtx, allocCancel: allocCancel, ctx: ctx, cancel: cancel,
-	}, nil
+	}
 }
 
 // newAllocator attaches to a remote Chrome (a container, say) or sets up a local
-// launch. A remote browser takes no launch flags, so start applies the user agent
-// and window size over the protocol instead.
+// launch. A remote browser takes no launch flags, so start applies the window
+// size over the protocol instead.
 func newAllocator(cfg BrowserConfig) (context.Context, context.CancelFunc) {
 	root := context.Background()
 	if cfg.RemoteURL != "" {
@@ -73,9 +66,6 @@ func newAllocator(cfg BrowserConfig) (context.Context, context.CancelFunc) {
 		chromedp.NoDefaultBrowserCheck,
 		chromedp.DisableGPU,
 		chromedp.WindowSize(cfg.WindowWidth, cfg.WindowHeight),
-	}
-	if cfg.UserAgent != "" {
-		opts = append(opts, chromedp.UserAgent(cfg.UserAgent))
 	}
 	if cfg.Headless {
 		opts = append(opts, chromedp.Headless)
@@ -94,12 +84,6 @@ func newAllocator(cfg BrowserConfig) (context.Context, context.CancelFunc) {
 func (b *Browser) start() error {
 	var setup []chromedp.Action[chromedp.Void]
 	if b.config.RemoteURL != "" {
-		if b.config.UserAgent != "" {
-			setup = append(setup, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
-				_, err := cdp.Call(ctx, t, emulation.SetUserAgentOverride, emulation.SetUserAgentOverrideParams{UserAgent: b.config.UserAgent})
-				return err
-			}))
-		}
 		setup = append(setup, chromedp.EmulateViewport(int64(b.config.WindowWidth), int64(b.config.WindowHeight)))
 	}
 	err := b.attach(setup)
@@ -172,10 +156,6 @@ func (b *Browser) closeDialog(ev any) {
 		_, _ = chromedp.Call(ctx, page.HandleJavaScriptDialog, page.HandleJavaScriptDialogParams{Accept: true})
 	}()
 }
-
-// SetAllowedDomains replaces the allowlist, for a caller that narrows it to
-// the broker behind each URL.
-func (b *Browser) SetAllowedDomains(domains []string) { b.allowedDomains = domains }
 
 // closeWait bounds how long Close waits for Chrome to exit.
 const closeWait = 5 * time.Second

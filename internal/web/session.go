@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 // Session is the setup wizard's state. It lives on the server so the mail

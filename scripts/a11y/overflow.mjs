@@ -69,7 +69,7 @@ const worker = async () => {
   const page = await (await browser.createBrowserContext()).newPage(); // own cookies: the language is one
   for (let job; (job = jobs.shift()); ) {
     const { lang, base, url } = job;
-    await page.setCookie({ name: "delistd_lang", value: lang, url: base });
+    await page.setCookie({ name: "outis_lang", value: lang, url: base });
     await page.setViewport({ width: widths[0], height: 900 });
     const res = await page.goto(url, { waitUntil: "load" });
     if (res.status() !== 200 || page.url() !== url) {

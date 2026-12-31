@@ -12,7 +12,7 @@ on:
       - .github/workflows/proxmox.yml
       - internal/web/login.go
       - internal/web/https.go
-      - cmd/delistd/cmd_serve.go
+      - cmd/outis/serve.go
   workflow_dispatch:
 
 permissions:

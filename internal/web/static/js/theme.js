@@ -6,12 +6,13 @@
 // the theme is applied before the first paint.
 (function () {
     'use strict';
-    const KEY = 'delistd-theme';
+    const KEY = 'outis-theme';
+    const OLD_KEY = 'delistd-theme'; // choices made before the rename
     const osDark = window.matchMedia('(prefers-color-scheme: dark)');
 
     function mode() {
         let stored = null;
-        try { stored = localStorage.getItem(KEY); } catch (e) { /* storage blocked */ }
+        try { stored = localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY); } catch (e) { /* storage blocked */ }
         return stored === 'light' || stored === 'dark' ? stored : 'auto';
     }
 
@@ -26,6 +27,7 @@
 
     window.setThemeMode = function (next) {
         try {
+            localStorage.removeItem(OLD_KEY);
             if (next === 'auto') localStorage.removeItem(KEY);
             else localStorage.setItem(KEY, next);
         } catch (e) { /* storage blocked */ }

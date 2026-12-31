@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/formreply"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/smtptest"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/formreply"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/smtptest"
 )
 
 var wordingValue = regexp.MustCompile(`name="wording" value="([0-9a-f]+)"`)

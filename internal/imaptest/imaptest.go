@@ -25,11 +25,11 @@ import (
 	"github.com/emersion/go-imap/backend/memory"
 	"github.com/emersion/go-imap/server"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 type Server struct {
-	// Inbox connects to this server's INBOX, archiving to "Delistd". Its
+	// Inbox connects to this server's INBOX, archiving to "Outis". Its
 	// AuthServerID is mx.example: DeliverWithHeaders callers use that id.
 	Inbox    config.InboxConfig
 	backend  *memory.Backend
@@ -76,7 +76,7 @@ func StartWith(t testing.TB, o Options) *Server {
 	})
 
 	s.Inbox = config.InboxConfig{Enabled: true, Server: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port,
-		Email: "username", Password: "password", Folder: "INBOX", ArchiveFolder: "Delistd",
+		Email: "username", Password: "password", Folder: "INBOX", ArchiveFolder: "Outis",
 		AuthServerID: "mx.example"} // loopback has no domain of its own; tests stamp their Authentication-Results with this id
 	return s
 }

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 type countingTransport struct{ n atomic.Int32 }

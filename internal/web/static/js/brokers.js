@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 // The brokers page: starting a send, following its progress, and keeping the
-// list in step. Job tracking itself is window.delistdJobPoll (layout.html);
-// this reacts to its "delistd:job-update" events.
+// list in step. Job tracking itself is window.outisJobPoll (layout.html);
+// this reacts to its "outis:job-update" events.
 (function () {
     'use strict';
 
@@ -230,7 +230,7 @@
         }
     }
 
-    // the drafts link follows the page's current filter, like `delistd draft --region ...`
+    // the drafts link follows the page's current filter
     function draftsURL() {
         const f = new FormData($('broker-filters'));
         const p = new URLSearchParams();
@@ -289,7 +289,7 @@
                 return;
             }
             showProgressCard();
-            window.delistdJobPoll.start(data.job_id);
+            window.outisJobPoll.start(data.job_id);
         } catch (err) {
             showError(t('Network error: {}', err.message));
             resetButtons();
@@ -297,7 +297,7 @@
     }
 
     async function cancelJob() {
-        const jobId = window.delistdJobPoll.jobId;
+        const jobId = window.outisJobPoll.jobId;
         if (!jobId) return;
         try {
             await fetch(`/api/job/${jobId}/cancel`, {method: 'POST'});
@@ -320,7 +320,7 @@
         }
     });
 
-    window.addEventListener('delistd:job-update', (e) => onJobUpdate(e.detail));
+    window.addEventListener('outis:job-update', (e) => onJobUpdate(e.detail));
 
     // a search/filter re-render replaces the rows: keep "Check if listed"
     // panels open for brokers that are still listed (no JS: they start closed)

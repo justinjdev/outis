@@ -23,7 +23,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/fsutil"
+	"github.com/justinjdev/outis/internal/fsutil"
 )
 
 // serve --https uses a certificate Outis makes for itself. No authority vouches

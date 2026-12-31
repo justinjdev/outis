@@ -16,13 +16,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/fsutil"
+	"github.com/justinjdev/outis/internal/fsutil"
 )
 
-// DefaultUpdateURL is where `delistd update` and the web UI's update button
+// DefaultUpdateURL is where the update button in Settings
 // fetch the current list from. Every 1.x release reads it, so the format may
 // only gain optional fields (docs/stability.md).
-const DefaultUpdateURL = "https://raw.githubusercontent.com/drumandbytes/delistd/main/data/brokers.yaml"
+const DefaultUpdateURL = "https://raw.githubusercontent.com/justinjdev/outis/outis/data/brokers.yaml"
 
 // ErrBulkChange is Update refusing a list that changes too many entries; force overrides it.
 var ErrBulkChange = errors.New("refusing to replace the local copy")
@@ -128,7 +128,7 @@ func Update(ctx context.Context, url string, checkOnly, force bool) (UpdateResul
 	if saved, _ := os.ReadFile(etagPath()); len(saved) > 0 {
 		req.Header.Set("If-None-Match", strings.TrimSpace(string(saved)))
 	}
-	req.Header.Set("User-Agent", "delistd-update-brokers")
+	req.Header.Set("User-Agent", "outis-update-brokers")
 
 	client := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(next *http.Request, via []*http.Request) error {
 		if len(via) >= 10 {
@@ -165,7 +165,7 @@ func Update(ctx context.Context, url string, checkOnly, force bool) (UpdateResul
 	if cur, err := loadPublished(); err == nil && len(cur.Brokers) > 0 {
 		res.EmailsChanged = emailsChanged(cur, db)
 		if !force && float64(res.EmailsChanged) > MaxEmailChangeShare*float64(len(cur.Brokers)) {
-			return res, fmt.Errorf("%w - %d of %d entries changed their email address (more than %.0f%%); if that is expected, run `delistd update --force`",
+			return res, fmt.Errorf("%w - %d of %d entries changed their email address (more than %.0f%%); if that is expected, apply it anyway under Settings, Broker List",
 				ErrBulkChange, res.EmailsChanged, len(cur.Brokers), MaxEmailChangeShare*100)
 		}
 	}

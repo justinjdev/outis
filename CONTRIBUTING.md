@@ -1,6 +1,6 @@
 # Contributing to Outis
 
-Outis is a fork of [Delistd](https://github.com/drumandbytes/delistd). The program, its data folder and the Go module still carry Delistd's name on purpose, so `delistd` in a command or a path is not a mistake.
+Outis began as a fork of [Delistd](https://github.com/drumandbytes/delistd). The copyright headers still name the Delistd contributors, as its license asks.
 
 ## Where to report what
 
@@ -26,7 +26,7 @@ You need [Go](https://go.dev/dl/) 1.26 or newer.
 ```bash
 git clone https://github.com/justinjdev/outis.git
 cd outis
-go build -o delistd ./cmd/delistd
+go build -o outis ./cmd/outis
 ```
 
 Outis sends real letters to real companies, and a sent letter can't be recalled. So develop against a made-up person in a scratch folder, never your own setup:
@@ -34,14 +34,14 @@ Outis sends real letters to real companies, and a sent letter can't be recalled.
 ```bash
 demo=$(mktemp -d)
 go run ./scripts/a11y/seed "$demo"
-HOME="$demo" DELISTD_NO_BROWSER=1 ./delistd serve --config "$demo/.delistd/config.yaml" -p 8090
+HOME="$demo" OUTIS_NO_BROWSER=1 ./outis serve --config "$demo/.outis/config.yaml" -p 8090
 ```
 
 Then open <http://localhost:8090>. You get "Jane Doe" with some history, set to send by hand, so Outis sends nothing itself.
 
-- `--config` moves the settings and the history. `HOME` is needed too, because your own company list changes are always read from `~/.delistd`. On Windows, set `USERPROFILE` instead.
+- `--config` moves the settings and the history. `HOME` is needed too, because your own company list changes are always read from `~/.outis`. On Windows, set `USERPROFILE` instead.
 - Don't enter a real mail account there, and leave Automation off.
-- Don't run `send`, `auto`, `fill --submit`, `confirm` or `schedule install` while developing.
+- Don't run `outis auto` or install the schedule while developing.
 
 ## Running the tests
 
@@ -68,8 +68,6 @@ The linter may list a few issues that were there before you. Your change should 
 - [docs/dev-recipes.md](docs/dev-recipes.md): step by step for common changes, such as a new letter or new text in the web pages (which is translated).
 - [docs/security.md](docs/security.md): what is stored and what leaves the computer.
 
-Some of these pages came from Delistd and still use its name.
-
 New source files start with the same two-line copyright and licence comment as their neighbours. A test checks this.
 
 ## Adding or updating a broker
@@ -87,20 +85,16 @@ The list is `data/brokers.yaml`, which is built into the program. An entry looks
       notes: 'Checked 2026-12-31: https://example.com/privacy names this address for deletion requests.'
 ```
 
-1. Check that the company isn't listed yet: `./delistd brokers list --search example`.
+1. Check that the company isn't listed yet: `grep -n -i example data/brokers.yaml`.
 2. Find the contact on the company's own privacy page or in an official registry. Don't guess an address: people's details are sent there. Put the date and the page in `notes`.
-3. Edit the entry by hand, or add a new one from the repository's folder:
-
-   ```bash
-   ./delistd brokers add --name "Example Broker" --email privacy@example.com --region us --category people-search
-   ```
+3. Edit the entry by hand, or add a new one.
 
    If the company only takes a web form, use `email: ""` and set `opt_out_url`. If it only holds people from one country, add `countries: [XX]`, or everyone will write to it. All fields and categories are in [architecture.md](docs/architecture.md#broker).
 4. Put the file in its standard form, then check it:
 
    ```bash
    go test ./internal/broker -run TestEmbeddedListsCanonical -update
-   go run ./cmd/delistd validate-brokers
+   go run ./scripts/brokercheck validate
    go test ./internal/broker
    ```
 
@@ -119,10 +113,10 @@ Any provider with SMTP and IMAP already works through "Other" in setup. A preset
 
 - Ports 465 and 993 use TLS from the start. Any other port must offer STARTTLS.
 - Leave `IMAPHost` out for a service that only sends.
-- Keep `custom` last. The command line menu is numbered in this order, so tests in `cmd/delistd` that pick a provider by number need the new number.
+- Keep `custom` last.
 - The settings pages list the providers, so refresh their snapshot: `go test ./internal/web -run TestPagesMatchSnapshot -update-snapshots`.
 - Add a row to the table in [docs/email-providers.md](docs/email-providers.md).
-- A provider that only allows OAuth sign-in can't be a preset. See [docs/outlook.md](docs/outlook.md) for how Outlook.com is done.
+- A provider that only allows OAuth sign-in can't be a preset.
 
 Try it with your own account: the "Test Your Setup" step of the web setup sends one message to yourself. Use a scratch folder as above and delete it afterwards, since it then holds your mail password. Say in the pull request whether you did this. If you couldn't, put "unverified" in the preset's `Name`.
 

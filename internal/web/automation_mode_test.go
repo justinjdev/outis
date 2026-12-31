@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/smtptest"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/smtptest"
 )
 
 // Automatic runs read the mailbox. Emailing the broker list is a choice of its

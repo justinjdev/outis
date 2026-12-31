@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/testenv"
+	"github.com/justinjdev/outis/internal/testenv"
 )
 
 // A first-generation database (no profile_id, pipeline, actor, body or review

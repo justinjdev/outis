@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/testenv"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/testenv"
 )
 
 // The real htmx swap: click a row action, the row goes, tasks-changed fires,
@@ -64,7 +64,7 @@ func startChrome(t *testing.T) context.Context {
 		if os.Getenv("GITHUB_ACTIONS") == "true" {
 			t.Fatal("Chrome unavailable in CI")
 		}
-		t.Skip("no Chrome found; set DELISTD_TEST_CHROME to run the browser test")
+		t.Skip("no Chrome found; set OUTIS_TEST_CHROME to run the browser test")
 	}
 	opts := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(chrome), chromedp.NoSandbox)
 	for attempt := 1; attempt <= 3; attempt++ {

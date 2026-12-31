@@ -128,8 +128,8 @@ func TestMatchesAllowedDomain(t *testing.T) {
 	}
 }
 
-// The function itself returns false for an empty list; NavigateAndFill treats
-// empty as "not configured" at the call site. This pins the function only.
+// The function itself returns false for an empty list; a caller that treats
+// empty as "not configured" checks that itself. This pins the function only.
 func TestMatchesAllowedDomain_EmptyAllowlistIsDocumentedAsNoMatch(t *testing.T) {
 	match, _, err := matchesAllowedDomain("https://anything.example.com", []string{})
 	if err != nil {

@@ -16,7 +16,7 @@ import (
 
 	"github.com/emersion/go-imap"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 // loginServer greets, accepts LOGIN and SELECT, and hands every other command

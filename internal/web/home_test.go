@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/smtptest"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/smtptest"
 )
 
 func homePage(t *testing.T, s *Server) string {
@@ -161,11 +161,8 @@ func TestPagesCarryTheNewName(t *testing.T) {
 		if !strings.Contains(page, `Based on <a href="https://github.com/drumandbytes/delistd"`) {
 			t.Errorf("%s: no credit to Delistd", path)
 		}
-		body := strings.ReplaceAll(page, `>Delistd</a>`, "")
-		for _, allowed := range []string{"Delistd app", "Delistd 4.0"} { // Microsoft shows that name; upstream's version
-			body = strings.ReplaceAll(body, allowed, "")
-		}
-		if i := strings.Index(body, "Delistd"); i >= 0 {
+		body := strings.ToLower(strings.ReplaceAll(page, `"https://github.com/drumandbytes/delistd" target="_blank" rel="noopener">Delistd</a>`, ""))
+		if i := strings.Index(body, "delistd"); i >= 0 {
 			t.Errorf("%s still says Delistd: %q", path, body[max(0, i-60):min(len(body), i+60)])
 		}
 	}

@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/email"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/smtptest"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/email"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/smtptest"
 )
 
 type fakeSender struct {
@@ -27,7 +27,7 @@ func (f *fakeSender) Send(_ context.Context, m email.Message) email.Result {
 	if f.err != nil {
 		return email.Result{Error: f.err}
 	}
-	return email.Result{Success: true, MessageID: "<sent@delistd>"}
+	return email.Result{Success: true, MessageID: "<sent@outis>"}
 }
 
 func setup(t *testing.T) (*config.Config, *history.Store, config.NamedProfile) {
@@ -66,7 +66,7 @@ func TestCheckAndSend(t *testing.T) {
 
 	fs := &fakeSender{}
 	rec, err := Send(context.Background(), cfg, store, fs, np, p, "Subject", "Body")
-	if err != nil || rec.MessageID != "<sent@delistd>" || len(fs.got) != 1 || fs.got[0].To != p.Email.Address {
+	if err != nil || rec.MessageID != "<sent@outis>" || len(fs.got) != 1 || fs.got[0].To != p.Email.Address {
 		t.Fatalf("Send: %+v %v %v", rec, err, fs.got)
 	}
 	if _, err := Check(cfg, store, np, "kick"); err == nil {
@@ -138,7 +138,7 @@ func (s *slowSender) Send(_ context.Context, _ email.Message) email.Result {
 	s.mu.Lock()
 	s.n++
 	s.mu.Unlock()
-	return email.Result{Success: true, MessageID: "<m@delistd>"}
+	return email.Result{Success: true, MessageID: "<m@outis>"}
 }
 
 func TestConcurrentSendSendsOnce(t *testing.T) {
@@ -166,7 +166,7 @@ type closingSender struct{ store *history.Store }
 
 func (c closingSender) Send(context.Context, email.Message) email.Result {
 	_ = c.store.Close()
-	return email.Result{Success: true, MessageID: "<sent@delistd>"}
+	return email.Result{Success: true, MessageID: "<sent@outis>"}
 }
 
 func TestSentButNotRecordedIsDistinctAndStillBlocksASecondEmail(t *testing.T) {

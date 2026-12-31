@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 func TestPagesRedirectToSetupWithoutProfile(t *testing.T) {

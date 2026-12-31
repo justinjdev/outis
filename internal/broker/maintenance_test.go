@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/testenv"
+	"github.com/justinjdev/outis/internal/testenv"
 )
 
 func saneList(n int, extra string) string {
@@ -101,11 +101,11 @@ func TestUpdate(t *testing.T) {
 	}
 }
 
-// ~/.delistd exists as a file: the list can't be written there.
+// ~/.outis exists as a file: the list can't be written there.
 func TestUpdateUnwritableHome(t *testing.T) {
 	home := t.TempDir()
 	testenv.SetHome(t, home)
-	if err := os.WriteFile(filepath.Join(home, ".delistd"), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(home, ".outis"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -113,7 +113,7 @@ func TestUpdateUnwritableHome(t *testing.T) {
 	}))
 	defer srv.Close()
 	if _, err := Update(context.Background(), srv.URL, false, true); err == nil {
-		t.Error("expected an error when ~/.delistd is a file")
+		t.Error("expected an error when ~/.outis is a file")
 	}
 }
 
@@ -207,7 +207,7 @@ func TestLoadErrors(t *testing.T) {
 
 	home := t.TempDir()
 	testenv.SetHome(t, home)
-	if err := os.MkdirAll(filepath.Join(home, ".delistd"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(home, ".outis"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(LocalPath(), []byte("brokers: [not: valid: yaml"), 0o600); err != nil {
@@ -240,7 +240,7 @@ func TestNoHomeDirectory(t *testing.T) {
 func TestCurrentCountBrokenUserList(t *testing.T) {
 	home := t.TempDir()
 	testenv.SetHome(t, home)
-	if err := os.MkdirAll(filepath.Join(home, ".delistd"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(home, ".outis"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(UserBrokersPath(), []byte("brokers: [oops"), 0o600); err != nil {
@@ -386,7 +386,7 @@ func TestStaleDownloadHintAndLegacyFile(t *testing.T) {
 	os.Stderr = saved
 	_ = w.Close()
 	out, _ := io.ReadAll(r)
-	if n == MinSaneBrokerCount || !strings.Contains(string(out), "ignoring the downloaded broker list from 2000-01-01") || !strings.Contains(string(out), "delistd update`") {
+	if n == MinSaneBrokerCount || !strings.Contains(string(out), "ignoring the downloaded broker list from 2000-01-01") || !strings.Contains(string(out), "Update broker list in Settings") {
 		t.Errorf("count %d, stderr %q", n, out)
 	}
 }

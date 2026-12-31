@@ -30,7 +30,7 @@ func yamlLeaves(t reflect.Type, prefix string, out *[]string) {
 	}
 }
 
-// A config.yaml key that is neither editable through `delistd config` nor on
+// A config.yaml key that is neither in Keys nor on
 // the exempt list fails here, so new settings can't ship from one surface only.
 func TestEveryConfigKeyIsRegisteredOrExempt(t *testing.T) {
 	var leaves []string
@@ -50,7 +50,7 @@ func TestEveryConfigKeyIsRegisteredOrExempt(t *testing.T) {
 	}
 	for _, l := range leaves {
 		if !known[l] {
-			t.Errorf("config.yaml key %s is not in Keys or exemptKeys (keys.go): add it so the CLI can edit it, or exempt it with a reason", l)
+			t.Errorf("config.yaml key %s is not in Keys or exemptKeys (keys.go): add it so Settings can edit it, or exempt it with a reason", l)
 		}
 	}
 	for name := range known {
@@ -66,48 +66,46 @@ func TestKeysSetAndGet(t *testing.T) {
 		t.Fatal(err)
 	}
 	samples := map[string][2]string{ // key: value to set, value read back
-		"options.template":             {"ccpa", "ccpa"},
-		"options.custom_template":      {"Subject: x\r\n\r\nHi {{.FullName}}", "Subject: x\n\nHi {{.FullName}}"},
-		"options.send_mode":            {"Manual", "manual"},
-		"options.dry_run":              {"yes", "true"},
-		"options.rate_limit_ms":        {"1500", "1500"},
-		"options.daily_send_limit":     {"100", "100"},
-		"options.resend_after_days":    {"90", "90"},
-		"options.broker_list":          {"verified", "verified"},
-		"options.broker_file":          {own, own},
-		"options.regions":              {"EU, global", "eu,global"},
-		"options.excluded_brokers":     {"Acme, Foo Bar", "Acme,Foo Bar"},
-		"options.excluded_categories":  {" Requires-ID,, foo", "requires-id,foo"},
-		"pipeline.browser_headless":    {"false", "false"},
-		"pipeline.browser_timeout_sec": {"45", "45"},
-		"schedule.enabled":             {"on", "true"},
-		"schedule.interval_hours":      {"12", "12"},
-		"schedule.send_requests":       {"on", "true"},
-		"email.from":                   {"me@example.org", "me@example.org"},
-		"email.smtp.host":              {"smtp.example.org", "smtp.example.org"},
-		"email.smtp.port":              {"587", "587"},
-		"email.smtp.username":          {"me", "me"},
-		"email.smtp.use_tls":           {"false", "false"},
-		"inbox.enabled":                {"true", "true"},
-		"inbox.provider":               {"gmail", "gmail"},
-		"inbox.server":                 {"imap.example.org", "imap.example.org"},
-		"inbox.port":                   {"993", "993"},
-		"inbox.email":                  {"me@example.org", "me@example.org"},
-		"inbox.folder":                 {"Brokers", "Brokers"},
-		"inbox.auto_archive":           {"true", "true"},
-		"inbox.archive_folder":         {"Done", "Done"},
-		"inbox.auth_server_id":         {"mx.example.org", "mx.example.org"},
-		"inbox.account_replies":        {"Label", "label"},
-		"options.no_local_law":         {"true", "true"},
-		"options.full_details":         {"true", "true"},
-		"schedule.daily_limit":         {"80", "80"},
-		"options.minimal_details":      {"true", "true"},
-		"options.followup":             {"true", "true"},
-		"options.ai_providers":         {"true", "true"},
-		"options.english_copy":         {"Complaint, removal", "removal,complaint"},
-		"social.enabled":               {"no", "false"},
-		"social.categories":            {"Dating, shopping", "dating,shopping"},
-		"social.email":                 {"on", "true"},
+		"options.template":            {"ccpa", "ccpa"},
+		"options.custom_template":     {"Subject: x\r\n\r\nHi {{.FullName}}", "Subject: x\n\nHi {{.FullName}}"},
+		"options.send_mode":           {"Manual", "manual"},
+		"options.dry_run":             {"yes", "true"},
+		"options.rate_limit_ms":       {"1500", "1500"},
+		"options.daily_send_limit":    {"100", "100"},
+		"options.resend_after_days":   {"90", "90"},
+		"options.broker_list":         {"verified", "verified"},
+		"options.broker_file":         {own, own},
+		"options.regions":             {"EU, global", "eu,global"},
+		"options.excluded_brokers":    {"Acme, Foo Bar", "Acme,Foo Bar"},
+		"options.excluded_categories": {" Requires-ID,, foo", "requires-id,foo"},
+		"schedule.enabled":            {"on", "true"},
+		"schedule.interval_hours":     {"12", "12"},
+		"schedule.send_requests":      {"on", "true"},
+		"email.from":                  {"me@example.org", "me@example.org"},
+		"email.smtp.host":             {"smtp.example.org", "smtp.example.org"},
+		"email.smtp.port":             {"587", "587"},
+		"email.smtp.username":         {"me", "me"},
+		"email.smtp.use_tls":          {"false", "false"},
+		"inbox.enabled":               {"true", "true"},
+		"inbox.provider":              {"gmail", "gmail"},
+		"inbox.server":                {"imap.example.org", "imap.example.org"},
+		"inbox.port":                  {"993", "993"},
+		"inbox.email":                 {"me@example.org", "me@example.org"},
+		"inbox.folder":                {"Brokers", "Brokers"},
+		"inbox.auto_archive":          {"true", "true"},
+		"inbox.archive_folder":        {"Done", "Done"},
+		"inbox.auth_server_id":        {"mx.example.org", "mx.example.org"},
+		"inbox.account_replies":       {"Label", "label"},
+		"options.no_local_law":        {"true", "true"},
+		"options.full_details":        {"true", "true"},
+		"schedule.daily_limit":        {"80", "80"},
+		"options.minimal_details":     {"true", "true"},
+		"options.followup":            {"true", "true"},
+		"options.ai_providers":        {"true", "true"},
+		"options.english_copy":        {"Complaint, removal", "removal,complaint"},
+		"social.enabled":              {"no", "false"},
+		"social.categories":           {"Dating, shopping", "dating,shopping"},
+		"social.email":                {"on", "true"},
 	}
 	cfg := &Config{Inbox: InboxConfig{Email: "me@example.org", Server: "imap.example.org"}}
 	for _, k := range Keys {
@@ -138,7 +136,6 @@ func TestKeysRejectBadValues(t *testing.T) {
 		"options.regions":           "mars",
 		"options.english_copy":      "removal, letters",
 		"options.broker_file":       "/no/such/file.yaml",
-		"pipeline.browser_headless": "maybe",
 		"email.from":                "not an address",
 		"inbox.provider":            "nosuchprovider",
 		"inbox.folder":              "INBOX\r\nA1 DELETE",

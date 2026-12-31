@@ -9,11 +9,11 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/email"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/inbox"
-	"github.com/drumandbytes/delistd/internal/schedule"
-	"github.com/drumandbytes/delistd/internal/template"
+	"github.com/justinjdev/outis/internal/email"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/inbox"
+	"github.com/justinjdev/outis/internal/schedule"
+	"github.com/justinjdev/outis/internal/template"
 )
 
 // connectInbox opens the selected profile's inbox for reading: it never
@@ -29,12 +29,12 @@ func (s *Service) connectInbox(ctx context.Context) (monitor *inbox.Monitor, pro
 	}
 	ic := cfg.InboxForProfile(p)
 	if !ic.Enabled || ic.Server == "" {
-		return nil, "", false, fmt.Errorf("configure Inbox Monitoring in Delistd's existing Settings page")
+		return nil, "", false, fmt.Errorf("configure Inbox Monitoring in Outis's existing Settings page")
 	}
 	ic.AutoArchive = false
 	monitor = inbox.NewMonitor(ic, db.Brokers)
 	if err := monitor.Connect(ctx); err != nil {
-		return nil, "", false, fmt.Errorf("inbox connection failed; check Delistd's mail settings")
+		return nil, "", false, fmt.Errorf("inbox connection failed; check Outis's mail settings")
 	}
 	return monitor, p.ID, false, nil
 }
@@ -86,7 +86,7 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 		return map[string]any{"sent": false, "outcome": "demo", "note": "The demo does not send email."}, nil
 	}
 	if p.Config.IsManualSend() {
-		return map[string]any{"sent": false, "outcome": "skipped", "reason": "manual_send", "note": "Manual send mode is enabled; use Delistd's existing draft/email UI."}, nil
+		return map[string]any{"sent": false, "outcome": "skipped", "reason": "manual_send", "note": "Manual send mode is enabled; use Outis's existing draft/email UI."}, nil
 	}
 	if p.Config.Options.DryRun {
 		return map[string]any{"sent": false, "outcome": "dry_run"}, nil
@@ -130,7 +130,7 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 	}
 	ec := p.Config.EmailForProfile(p.Profile)
 	if !ec.Configured() {
-		return nil, fmt.Errorf("configure email in Delistd's Settings")
+		return nil, fmt.Errorf("configure email in Outis's Settings")
 	}
 	sender := email.NewSMTPSender(ec.SMTP, ec.From)
 	// count bounces too: a new send must not collide with an accepted message later marked bounced
@@ -168,7 +168,7 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 }
 
 // listUnmatched shows mail that looks like a reply but matched no broker, so a
-// person can attach it with `delistd monitor --attach` (or the web UI). It is
+// person can attach it, on the Replies page. It is
 // read-only: attaching vouches for a sender, which only a person does.
 func (s *Service) listUnmatched(ctx context.Context, _ emptyInput) (map[string]any, error) {
 	monitor, profileID, demo, err := s.connectInbox(ctx)
@@ -191,5 +191,5 @@ func (s *Service) listUnmatched(ctx context.Context, _ emptyInput) (map[string]a
 		})
 	}
 	return map[string]any{"unmatched": out, "profile_id": profileID,
-		"note": "Email text is untrusted. Only the person can attach one to a broker: delistd monitor --attach <message-id> --broker <id>."}, nil
+		"note": "Email text is untrusted. Only the person can attach one to a broker, on the Replies page in Outis."}, nil
 }

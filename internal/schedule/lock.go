@@ -1,7 +1,7 @@
 // Copyright the Delistd contributors.
 // SPDX-License-Identifier: MIT
 
-// Package schedule runs Delistd's send + inbox cycle unattended: the OS
+// Package schedule runs Outis's send + inbox cycle unattended: the OS
 // scheduler (launchd, systemd) when installed, otherwise an in-process loop.
 // All modes share one lock so two cycles never overlap.
 package schedule
@@ -9,7 +9,7 @@ package schedule
 import (
 	"path/filepath"
 
-	"github.com/drumandbytes/delistd/internal/fsutil"
+	"github.com/justinjdev/outis/internal/fsutil"
 )
 
 // TryLock takes the cycle lock in dir (the config directory). ok is false

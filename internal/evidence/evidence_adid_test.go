@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 // The evidence report is what a person hands to a regulator or a broker; a

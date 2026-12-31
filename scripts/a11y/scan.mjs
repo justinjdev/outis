@@ -20,7 +20,7 @@ const worker = async () => {
     const page = await context.newPage();
     await page.setBypassCSP(true);
     await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: "reduce" }]);
-    await page.evaluateOnNewDocument((s) => { try { localStorage.setItem("delistd-theme", s); } catch {} }, scheme);
+    await page.evaluateOnNewDocument((s) => { try { localStorage.setItem("outis-theme", s); } catch {} }, scheme);
     await page.goto(url, { waitUntil: "networkidle0" });
     await new Promise((r) => setTimeout(r, 1000)); // let entrance animations settle, axe reads mid-fade colours
     await page.evaluate(axe);

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/schedule"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/schedule"
 )
 
 func TestPrepareValidation(t *testing.T) {

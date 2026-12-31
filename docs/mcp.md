@@ -1,6 +1,6 @@
 # Local MCP automation
 
-> **Experimental.** This feature is new: its commands,
+> **Experimental.** This feature is new: its
 > tool names and arguments may change in a future minor release without a major
 > version bump. See [stability](stability.md).
 
@@ -14,23 +14,23 @@
 > limit on approval below. The full list and safeguards are in
 > [ai-assistants.md](ai-assistants.md#risks).
 
-Delistd's MCP server lets a local agent (Codex, Claude Code or another MCP
+Outis's MCP server lets a local agent (Codex, Claude Code or another MCP
 client) work through removal follow-ups while you review batches and handle
 verification. It reuses your profiles, SMTP/IMAP settings, broker list, SQLite
 history, and web UI. There is no separate AI provider or API key to configure in
-Delistd. Setup for other clients, a safe workflow and prompts are in
+Outis. Setup for other clients, a safe workflow and prompts are in
 [ai-assistants.md](ai-assistants.md).
 
 ## Connect Codex
 
-1. Install Delistd ([README](../README.md)), and Chrome or Chromium if you
+1. Install Outis ([README](../README.md)), and Chrome or Chromium if you
    want to automate forms.
-2. Finish the normal setup (`delistd serve`) if you haven't. MCP uses your existing
+2. Finish the normal setup in the web app if you haven't. MCP uses your existing
    email configuration, regions and template, and changes none of them.
 3. Merge [examples/codex-mcp.toml](../examples/codex-mcp.toml) into your Codex
    user config or this project's `.codex/config.toml`. Replace the executable
    path with an absolute path. Keep machine-specific configuration out of Git.
-4. Check `codex mcp list`. Start a new local Codex session if Delistd is not
+4. Check `codex mcp list`. Start a new local Codex session if Outis is not
    in the current session's tool list.
 
 Codex supports local STDIO servers and per-tool approval settings
@@ -38,24 +38,22 @@ Codex supports local STDIO servers and per-tool approval settings
 same way: the server rejects form actions and sends until a batch is approved,
 and enforces that batch's scope afterward.
 
-Batches and retries are approved in Delistd, not in the MCP client. `begin_batch`
+Batches and retries are approved in Outis, not in the MCP client. `begin_batch`
 and `retry_action` only work after a person approves the preview, or the retry,
-on the Automation page of the web UI or with `delistd mcp approve <id>` in a
-terminal. A client that auto-approves every tool therefore cannot start a batch
+on the Automation page of the web UI. A client that auto-approves every tool therefore cannot start a batch
 or release a retry by itself.
 
-The separation has limits: `delistd mcp approve` refuses to run without a
-terminal, and the web page only accepts a browser's same-origin form post, but
-an agent that can run commands or drive your browser can still approve its own
+The separation has limits: the page only accepts a browser's same-origin form
+post, but an agent that can run commands or drive your browser can still approve its own
 batch. Don't give the agent a shell or browser for the same session, or keep
 those tools on a prompt in your client.
 
-The agent never sees a profile's mobile advertising IDs (`advertising_ids`) and has no tool to answer a broker that asks for one; that reply is a person's click or `pipeline reply-adid --send`.
+The agent never sees a profile's mobile advertising IDs (`advertising_ids`) and has no tool to answer a broker that asks for one; that reply is a person's click.
 
 Use `--config /absolute/path/config.yaml` if the web UI uses a non-default
-configuration. Use `--profile <id>` when several profiles exist; Delistd refuses
+configuration. Use `--profile <id>` when several profiles exist; Outis refuses
 to guess. `--chrome-path` selects a nonstandard browser executable (it wins over
-`DELISTD_CHROME_URL`, which attaches to an already-running Chrome's DevTools
+`OUTIS_CHROME_URL`, which attaches to an already-running Chrome's DevTools
 endpoint instead). Leave Chrome
 visible for manual verification; `--headless` is intended for fixture tests or
 workflows that do not need intervention. Keep stdout reserved for MCP messages;
@@ -64,12 +62,12 @@ diagnostics go to stderr.
 ## Try fictional data first
 
 Set the MCP arguments to `["mcp", "--demo"]`, or add a second server named
-`delistd_demo` with those arguments and the same two tool approval overrides.
+`outis_demo` with those arguments and the same two tool approval overrides.
 Restart that server to create a fresh demo.
 
 Ask Codex:
 
-> Use Delistd's demo. List the pending tasks, prepare the simple form and
+> Use Outis's demo. List the pending tasks, prepare the simple form and
 > multiple-step form as a batch, and show me the fake profile and destinations.
 > After I approve, complete them and record the evidence.
 
@@ -79,10 +77,10 @@ It uses a fictional Norwegian profile and a private temporary directory. No
 real SMTP, IMAP, or broker connections occur. The only HTTP destination allowed
 for the fixtures is the demo's own loopback listener.
 
-`get_status` returns `demo_config_path`. To view the same results in Delistd, run:
+`get_status` returns `demo_config_path`. To view the same results in Outis, run:
 
 ```bash
-./delistd --config /path/returned/by/get_status/config.yaml serve --port 8081
+./outis --config /path/returned/by/get_status/config.yaml serve --port 8081
 ```
 
 Keep the MCP process running while interacting with the demo forms. The data
@@ -99,10 +97,9 @@ Ask **“Handle my pending removal tasks.”** The agent should:
    new removal emails. Show you the profile fields, destinations, and email
    drafts returned by `prepare_batch`.
 3. Ask the user to approve that preview. They approve it on the Automation page
-   in the web UI, or with `delistd mcp approve <id>` (the `batch_id` from `prepare_batch`), and you then call
+   in the web UI, and the agent then calls
    `begin_batch`. Each approval starts one batch, expires after 15 minutes, and
-   covers only those tasks and email recipients in that profile. `delistd mcp
-   pending` lists previews waiting for approval. An approval cannot be spent by
+   covers only those tasks and email recipients in that profile. An approval cannot be spent by
    a different preview or after the profile or broker settings change.
 4. Open a task, inspect its text and controls, then fill/select or click using
    references from the latest snapshot. Personal values can be filled by
@@ -114,7 +111,7 @@ Ask **“Handle my pending removal tasks.”** The agent should:
 Letters in a broker's language carry the English copy when `options.english_copy` lists their kind (off by default), in the preview and in `send_email` alike; there is no MCP tool to change the setting, and changing it ends an approved batch. MCP does not write complaint letters.
 
 A batch can contain up to 100 explicit items
-and have at most five browser sessions open. The approval digest covers the options, the profile, the sending account (from address, SMTP host, port, username, auth method, client id and TLS; never a password or token) and the broker entries, so a change to any of them requires a new preview. Ending the batch, disconnecting STDIO, or restarting the
+and have at most five browser sessions open. The approval digest covers the options, the profile, the sending account (from address, SMTP host, port, username and TLS; never a password) and the broker entries, so a change to any of them requires a new preview. Ending the batch, disconnecting STDIO, or restarting the
 process closes its browsers and revokes authorization. Cookies and intermediate
 form state live only for the current browser session.
 
@@ -123,9 +120,9 @@ form state live only for the current browser session.
 | Tools | Purpose |
 | --- | --- |
 | `get_status`, `list_brokers`, `list_tasks`, `get_task` | Inspect the selected profile, eligible brokers, task details, source replies, and previous attempts. Lists are paginated: `offset` and `limit` (at most 100; a larger value is clamped), and `next_offset` is present only when another page exists. `list_brokers` returns `id`, `name`, `has_email`, `website`, `opt_out_url`, `region`, `category`, `countries` and `language` for each broker; the address itself and the research notes are not part of it. |
-| `prepare_batch`, `begin_batch`, `end_batch` | Preview explicit work, start it once approved in Delistd, and revoke authorization. |
+| `prepare_batch`, `begin_batch`, `end_batch` | Preview explicit work, start it once approved in Outis, and revoke authorization. |
 | `scan_inbox` | Read the configured inbox and classify replies for the selected owner; never archive or open links. |
-| `list_unmatched_replies` | Read-only: recent mail that looks like a reply but matched no broker, for the person to attach with `delistd monitor --attach`. There is deliberately no attach tool: attaching vouches for a sender. |
+| `list_unmatched_replies` | Read-only: recent mail that looks like a reply but matched no broker, for the person to file under a broker on the Pipeline page. There is deliberately no attach tool: attaching vouches for a sender. |
 | `send_email` | Send one reviewed email through the existing sender, respecting manual mode, dry-run, cooldown, daily cap, and rate limit. The result always has `sent` and `outcome` (`submitted`, `unknown`, `skipped`, `dry_run`, `demo` or `needs_user`); when a rule stopped it, `reason` is `cooldown`, `daily_limit` or `manual_send`; `problem` explains a `needs_user`. |
 | `open_task`, `observe_page`, `get_screenshot` | Open an approved form/link and inspect the persistent browser. Opening a confirmation URL can itself perform an action. |
 | `browser_action` | `fill` a text field, choose a select option by value/text, set a checkbox/radio using `true`/`false`, or `click` a current control. No arbitrary JavaScript or selectors. |
@@ -134,30 +131,7 @@ form state live only for the current browser session.
 
 ## What the interface promises
 
-The tool list is checked by a golden test (`internal/mcpserver/testdata/surface.golden.json`, run by `go test ./...`). It covers every tool name, argument name, type, required-ness and allowed value, every output field name and type, the tool annotations and the descriptions. A change to any of them fails the test until the golden file is updated on purpose, so the interface cannot drift by accident. Adding a tool, an optional argument, an enum value or an output field is allowed; renaming or removing one is a breaking change. The wording of `instructions`, `note`, `approve_with` and error messages is not covered: read them, do not parse them. Schemas stay plain so every client accepts them: no root `oneOf`/`anyOf`/`allOf` (Claude rejects the whole tool list over one), no type unions such as `["null","array"]`, only `type`, `properties`, `required` and simple keywords like `enum`, `minItems` and `maxItems`. `TestSchemasArePortable` enforces this, so rules like "exactly one of" live in descriptions and runtime checks. `delistd mcp` stays experimental until it is promoted: the test makes a change visible, it does not yet promise none. [stability.md](stability.md) has not changed.
-
-### Upgrading the MCP interface
-
-Everything below changed after 3.7.0, in one release, so clients and approval entries need one update.
-
-**Approval entries.** Only one tool name changed: rename `send_request` to `send_email` in a Claude Code `permissions.ask` entry (`mcp__delistd__send_email`) and in a Codex `[mcp_servers.delistd.tools.send_email]` table. Left as is, the old entry matches nothing and `send_email` falls back to your client's default, which may be to run without asking. Keep a prompt on `begin_batch`, `retry_action`, `send_email` and `browser_action`, and set the client's default for unlisted tools to prompt ([examples/codex-mcp.toml](../examples/codex-mcp.toml)). Also check the batch id: scripts that read `plan_id` from `prepare_batch` must read `batch_id`.
-
-| Before | Now |
-| --- | --- |
-| tool `send_request` | `send_email` (see the approval entries above) |
-| `prepare_batch` result `plan_id`; `begin_batch` argument `plan_id` | `batch_id` in both |
-| `open_task`, `observe_page`, `browser_action`, `record_result`: `ui_task_id` | removed; use `task_id` |
-| `send_email` results: `skipped: "cooldown" \| "daily limit"`, `dry_run: true`, `demo: true`, `needs_user: <text>`; manual send mode was an error | `sent` and `outcome` always; `reason` `cooldown`, `daily_limit` or `manual_send`; `outcome` `dry_run` or `demo`; `problem: <text>` |
-| `open_task` failure `needs_user: <text>` | `problem: <text>` (`needs_user` now only means a person must act) |
-| `list_brokers` rows: Go field names (`ID`, `OptOutURL`, `Sources`, ...) | `id`, `name`, `has_email`, `website`, `opt_out_url`, `region`, `category`, `countries`, `language` |
-| `list_brokers`, `list_tasks`: `next_offset` always present | present only when another page exists |
-| `action`, `outcome`, `profile_field` described in prose | JSON Schema enums |
-| `delistd mcp approve <plan_id>` | `delistd mcp approve <id>` (same value) |
-| `delistd mcp approve` with stdin from `/dev/null` passed the terminal check | refused: stdin must be a real terminal |
-| Results declared no schema; empty lists and maps could be `null` | every tool declares an output schema in which arrays are `array` and objects `object`, never `["null","array"]`; empty results are `[]` |
-| `prepare_batch` list arguments had no size limits in the schema | `task_ids` and `broker_ids` are `array` with `minItems` 1 and `maxItems` 100; "at least one of the two" and "1 to 100 in all" are stated in the description and still checked at runtime (an error result) |
-| `retry_action`: "exactly one of `task_id` or `broker_id`" | stated in the description and checked at runtime (an error result); not a schema keyword |
-| `retry_action` argument `reason` described as the user's verification | described as the agent's reason, which the user reads when approving; no name or type change |
+The tool list is checked by a golden test (`internal/mcpserver/testdata/surface.golden.json`, run by `go test ./...`). It covers every tool name, argument name, type, required-ness and allowed value, every output field name and type, the tool annotations and the descriptions. A change to any of them fails the test until the golden file is updated on purpose, so the interface cannot drift by accident. Adding a tool, an optional argument, an enum value or an output field is allowed; renaming or removing one is a breaking change. The wording of `instructions`, `note`, `approve_with` and error messages is not covered: read them, do not parse them. Schemas stay plain so every client accepts them: no root `oneOf`/`anyOf`/`allOf` (Claude rejects the whole tool list over one), no type unions such as `["null","array"]`, only `type`, `properties`, `required` and simple keywords like `enum`, `minItems` and `maxItems`. `TestSchemasArePortable` enforces this, so rules like "exactly one of" live in descriptions and runtime checks. `outis mcp` stays experimental until it is promoted: the test makes a change visible, it does not yet promise none. [stability.md](stability.md) has not changed.
 
 ## Evidence, interruptions, and privacy
 
@@ -204,7 +178,7 @@ screenshots can contain personal data and are provided to the MCP client/model
 when requested. Treat all broker email and page content as untrusted data.
 Screenshots are withheld while recognized credential or identity fields are
 visible, including password and one-time-code fields.
-Local history and screenshots remain sensitive files under the existing Delistd
+Local history and screenshots remain sensitive files under the existing Outis
 configuration directory. Use one automation workflow at a time: the journal
 coordinates MCP actions, while manually submitting a form in another browser
 or sending through another UI is outside its duplicate protection.
@@ -215,7 +189,7 @@ This feature is experimental. Known limits:
 
 - **Tested on fixtures and the demo, not on real broker forms.** CI runs the
   MCP server tests and the demo form workflow on Linux, macOS and Windows (the
-  `cross-platform` job), starts `delistd mcp --demo` as a real process over stdio
+  `cross-platform` job), starts `outis mcp --demo` as a real process over stdio
   and checks that stdout carries only JSON-RPC, and runs a second client against
   it (the `mcp-interop` job: the official MCP Inspector CLI and the TypeScript SDK,
   independent of the Go SDK the server uses). Codex is also tried by hand. Not
@@ -231,11 +205,11 @@ This feature is experimental. Known limits:
 - **Google GenAI Python SDK crashes on the tool schemas.** `mcp_to_gemini_tool`
   in google-genai 3.12.0 (tested) raises `AttributeError: 'bool' object has no
   attribute 'items'` on any schema containing `additionalProperties: false`,
-  and every Delistd tool has it. The server keeps the keyword on purpose: it
+  and every Outis tool has it. The server keeps the keyword on purpose: it
   makes the server reject mistyped argument names. Upstream tracks the bug
   (googleapis/python-genai #2476). Until a release fixes it, strip the keyword
   from your client-side copy of each tool before converting; the server and its
-  schemas are unchanged. Against `delistd mcp --demo` this converts all 16
+  schemas are unchanged. Against `outis mcp --demo` this converts all 16
   tools and keeps `enum` and `required` (the SDK itself drops `minItems` and
   `maxItems`). Whether the Gemini API accepts the result was not tested.
   [examples/gemini_mcp_tools.py](../examples/gemini_mcp_tools.py) runs it:
@@ -267,10 +241,10 @@ This feature is experimental. Known limits:
 
 Tried it? Whether it worked or not, tell us through the
 [MCP feedback form](https://github.com/justinjdev/outis/issues/new?template=mcp_feedback.yml).
-Include the client you used, your Delistd version (`delistd --version`) and the
+Include the client you used, your Outis version (`outis --version`) and the
 broker involved. Don't paste personal data. Report security problems privately,
 following the repository's security policy.
 
 ## Contributor verification
 
-`go test -race ./...` covers real MCP schema discovery, profile isolation, batch scope and expiry, duplicate prevention, SMTP limits and recovery, and the local forms with Chromium. No real mailbox or broker is needed. Browser tests use an installed Chrome or Chromium (set `DELISTD_TEST_CHROME` to its executable if needed) and skip when there is none; CI requires it. Check the demo's completed tasks, screenshots and pending review in the web UI before trying a small, explicitly approved real batch.
+`go test -race ./...` covers real MCP schema discovery, profile isolation, batch scope and expiry, duplicate prevention, SMTP limits and recovery, and the local forms with Chromium. No real mailbox or broker is needed. Browser tests use an installed Chrome or Chromium (set `OUTIS_TEST_CHROME` to its executable if needed) and skip when there is none; CI requires it. Check the demo's completed tasks, screenshots and pending review in the web UI before trying a small, explicitly approved real batch.

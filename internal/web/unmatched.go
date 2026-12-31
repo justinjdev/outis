@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/inbox"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/inbox"
 )
 
 // unmatchedMonitor connects to the active profile's inbox for the two
@@ -41,7 +41,7 @@ func (s *Server) unmatchedMonitor(w http.ResponseWriter, r *http.Request) (ctx c
 	return ctx, m, days, func() { _ = m.Disconnect(); cancel() }, true
 }
 
-// handleAPIUnmatched is `delistd monitor --unmatched`: list mail that looks
+// handleAPIUnmatched answers with a list of mail that looks
 // like a reply but matched no broker, each with a box to name its broker.
 func (s *Server) handleAPIUnmatched(w http.ResponseWriter, r *http.Request) {
 	ctx, m, days, done, ok := s.unmatchedMonitor(w, r)
@@ -85,7 +85,7 @@ func (s *Server) handleAPIUnmatched(w http.ResponseWriter, r *http.Request) {
 	_, _ = fmt.Fprint(w, b.String())
 }
 
-// handleAPIUnmatchedAttach is `delistd monitor --attach`: the person read the
+// handleAPIUnmatchedAttach files one of them under a broker: the person read the
 // mail and named the broker, so it is filed as that broker's reply.
 func (s *Server) handleAPIUnmatchedAttach(w http.ResponseWriter, r *http.Request) {
 	msgID, brokerID := strings.TrimSpace(r.FormValue("message_id")), strings.TrimSpace(r.FormValue("broker"))

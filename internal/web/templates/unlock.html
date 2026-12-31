@@ -17,7 +17,7 @@
             {{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
             <button type="submit" class="btn btn-primary">Unlock</button>
         </form>
-        <p class="note" data-t>Forgot it? Re-enter your mail passwords with <code>delistd init</code>; there is no recovery.</p>
+        <p class="note" translate="no" lang="en">Forgot it? It can't be recovered. In <code>config.yaml</code> in the Outis data folder, delete the <code>passphrase_protected</code> line and every <code>password</code> and <code>api_key</code> line, then enter them again in Settings.</p>
     </div>
 </div>
 </div>

@@ -1,7 +1,7 @@
 [
   {
     "name": "begin_batch",
-    "description": "Start the previewed batch once the user has approved it in Delistd (web UI or delistd mcp approve). Sends nothing itself.",
+    "description": "Start the previewed batch once the user has approved it on the Automation page in Outis. Sends nothing itself.",
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": false,
@@ -572,7 +572,7 @@
   },
   {
     "name": "list_tasks",
-    "description": "List pending forms and confirmation links from Delistd's existing history and broker catalog.",
+    "description": "List pending forms and confirmation links from Outis's existing history and broker catalog.",
     "annotations": {
       "destructiveHint": false,
       "idempotentHint": false,
@@ -1141,7 +1141,7 @@
   },
   {
     "name": "record_result",
-    "description": "Record observed submission evidence or a need for user help in Delistd's existing task UI.",
+    "description": "Record observed submission evidence or a need for user help in Outis's existing task UI.",
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": false,
@@ -1209,7 +1209,7 @@
   },
   {
     "name": "retry_action",
-    "description": "Give exactly one of task_id or broker_id. Allow retry only after the user verified an uncertain action did not submit. The first call returns an approval_id; the user approves it in Delistd, then call again with approval_id.",
+    "description": "Give exactly one of task_id or broker_id. Allow retry only after the user verified an uncertain action did not submit. The first call returns an approval_id; the user approves it in Outis, then call again with approval_id.",
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": false,
@@ -1223,7 +1223,7 @@
           "type": "string"
         },
         "approval_id": {
-          "description": "From a first retry_action call, after the user approved it in Delistd",
+          "description": "From a first retry_action call, after the user approved it in Outis",
           "type": "string"
         },
         "batch_id": {
@@ -1308,7 +1308,7 @@
   },
   {
     "name": "send_email",
-    "description": "Send one reviewed removal email using Delistd's existing SMTP sender, limits, exclusions and cooldown.",
+    "description": "Send one reviewed removal email using Outis's existing SMTP sender, limits, exclusions and cooldown.",
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": false,

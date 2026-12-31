@@ -44,7 +44,7 @@ code=$(sed -n 's/^One-time code.*: //p' "$log")
 [ "$(page -L "${url/https/http}/healthz")" = 200 ] || fail "redirect from plain HTTP"
 ok "installed, and it answers over HTTPS"
 
-[ "$(in_ct ps -o user= -C delistd | tr -d ' ' | sort -u)" = outis ] || fail "not running as outis"
+[ "$(in_ct ps -o user= -C outis | tr -d ' ' | sort -u)" = outis ] || fail "not running as outis"
 [ "$(in_ct stat -c '%U %a' /var/lib/outis)" = "outis 700" ] || fail "data folder"
 ok "runs as its own user"
 
@@ -67,6 +67,22 @@ grep -q "One-time code" "$log" && fail "the update forgot the password"
 [ "$(ls "$PCT_STATE")" = 105 ] || fail "the update made another container"
 [ "$(page --data-urlencode "password=$pass" "$url/login")" = 303 ] || fail "the password stopped working"
 ok "updates in place and keeps the password"
+
+# Put it back the way version 0.2.0 left it, from before the rename.
+in_ct sh -c 'set -e
+	systemctl stop outis
+	mv /var/lib/outis/.outis /var/lib/outis/.delistd
+	mv /opt/outis/outis /opt/outis/delistd
+	sed -i "s/^OUTIS_/DELISTD_/; s|/\.outis/|/.delistd/|" /etc/outis.env
+	sed -i "s|/opt/outis/outis|/opt/outis/delistd|" /usr/local/bin/outis /etc/systemd/system/outis.service
+	ln -s outis /usr/local/bin/delistd
+	systemctl daemon-reload
+	systemctl start outis'
+run || fail "update from before the rename"
+grep -q "One-time code" "$log" && fail "the update from before the rename forgot the password"
+[ "$(page --data-urlencode "password=$pass" "$url/login")" = 303 ] || fail "the password from before the rename stopped working"
+[ "$(in_ct sh -c 'ls -d /var/lib/outis/.outis /opt/outis/delistd 2>/dev/null || true')" = "" ] || fail "a second data folder, or the old program, is left"
+ok "updates a container from before the rename"
 
 in_ct /usr/local/bin/outis reset-login | grep "One-time code" > /dev/null || fail "reset-login"
 [ "$(page --data-urlencode "password=$pass" "$url/login")" = 401 ] || fail "the old password still works"

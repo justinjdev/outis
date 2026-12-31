@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
 	"github.com/emersion/go-imap"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 // accountMatcher pairs replies with the account deletion emails we sent. A

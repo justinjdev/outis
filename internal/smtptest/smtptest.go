@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 type Relay struct {

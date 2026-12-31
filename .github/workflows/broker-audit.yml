@@ -30,13 +30,13 @@ jobs:
           go-version-file: go.mod
 
       - name: Validate structure
-        run: go run ./cmd/delistd validate-brokers
+        run: go run ./scripts/brokercheck validate
 
       - name: Audit liveness and clear dead email domains
-        run: go run ./cmd/delistd audit-brokers --timeout 20 --fix | tee audit-summary.txt
+        run: go run ./scripts/brokercheck audit --timeout 20 --fix | tee audit-summary.txt
 
       - name: Re-validate after fix
-        run: go run ./cmd/delistd validate-brokers data/brokers.yaml
+        run: go run ./scripts/brokercheck validate data/brokers.yaml
 
       - name: Open prune PR if anything changed
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4

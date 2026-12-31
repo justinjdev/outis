@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/smtptest"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/smtptest"
 )
 
 func accountMailReq(s *Server, h http.HandlerFunc, method, id string, form url.Values) *httptest.ResponseRecorder {

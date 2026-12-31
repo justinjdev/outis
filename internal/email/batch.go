@@ -12,11 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/oauth"
-	"github.com/drumandbytes/delistd/internal/template"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/template"
 )
 
 // MaxAuthFailures in a row stop a batch: the account or password is wrong and
@@ -166,7 +165,7 @@ func (b *Batch) Run(ctx context.Context, brokers []broker.Broker) BatchResult {
 // sanitizeSMTPError), not for any text that happens to contain "auth": a
 // broker's "not authorized to relay" says nothing about our account.
 func isAuthFailureText(text string) bool {
-	return text == authFailedText || text == authNeedsTLSText || text == oauth.ErrReauth.Error()
+	return text == authFailedText || text == authNeedsTLSText
 }
 
 // ErrSentNotRecorded means the email went out but saving its history record

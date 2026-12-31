@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/smtptest"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/smtptest"
 )
 
 func gatedServer(t *testing.T, relay *smtptest.Relay) *Server {

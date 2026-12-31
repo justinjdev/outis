@@ -18,10 +18,10 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/country"
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/country"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 //go:embed templates/*.tmpl

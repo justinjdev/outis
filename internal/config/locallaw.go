@@ -6,8 +6,8 @@ package config
 import (
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/country"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/country"
 )
 
 // LocalLaw is a request template written for one country's own data-protection

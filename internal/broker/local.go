@@ -5,7 +5,7 @@ package broker
 
 import (
 	"fmt"
-	"github.com/drumandbytes/delistd/internal/datadir"
+	"github.com/justinjdev/outis/internal/datadir"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,7 +16,7 @@ import (
 )
 
 // LocalPath holds brokers the user added or corrected themselves. It's kept
-// apart from UserBrokersPath because `delistd update` replaces that file
+// apart from UserBrokersPath because an update replaces that file
 // wholesale - additions written there were silently lost on the next update.
 // Entries are merged over whichever list is in use (except an explicit
 // --brokers file); same id = the local entry wins.

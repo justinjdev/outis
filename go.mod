@@ -1,4 +1,4 @@
-module github.com/drumandbytes/delistd
+module github.com/justinjdev/outis
 
 go 1.26.0
 

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/config"
 	"github.com/go-chi/chi/v5"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 // withURLParam attaches a chi URL param to a request the way the router

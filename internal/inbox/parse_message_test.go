@@ -11,8 +11,8 @@ import (
 
 	"github.com/emersion/go-imap"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 func messageWith(raw string) (*imap.Message, *imap.BodySectionName) {
@@ -220,13 +220,13 @@ func TestParseMessageReadsQuotedIDFromBounceAttachment(t *testing.T) {
 	raw := "From: Mail Delivery Subsystem <mailer-daemon@mx.example>\r\nSubject: Undeliverable\r\nContent-Type: multipart/report; report-type=delivery-status; boundary=B\r\n\r\n" +
 		"--B\r\nContent-Type: text/plain\r\n\r\nfailed\r\n" +
 		"--B\r\nContent-Type: message/delivery-status\r\n\r\nFinal-Recipient: rfc822; privacy@acme.example\r\n" +
-		"--B\r\nContent-Type: text/rfc822-headers\r\n\r\nFrom: us@x\r\nMessage-ID: <Ours-9@delistd.example>\r\n\r\n--B--\r\n"
+		"--B\r\nContent-Type: text/rfc822-headers\r\n\r\nFrom: us@x\r\nMessage-ID: <Ours-9@outis.example>\r\n\r\n--B--\r\n"
 	msg, section := messageWith(raw)
 	e, err := m.parseMessage(msg, section)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ids := e.QuotedMessageIDs(); len(ids) != 1 || ids[0] != "<Ours-9@delistd.example>" {
+	if ids := e.QuotedMessageIDs(); len(ids) != 1 || ids[0] != "<Ours-9@outis.example>" {
 		t.Errorf("ids = %v", ids)
 	}
 }

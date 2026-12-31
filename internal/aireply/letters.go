@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 // The letters Outis may send by itself, once the person approved the wording.

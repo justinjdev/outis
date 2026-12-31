@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 // fileStamp identifies a config file version cheaply; "" when it can't be read.
@@ -22,8 +22,8 @@ func fileStamp(path string) string {
 }
 
 // refreshConfig reloads config.yaml when it changed on disk, so edits made
-// with the CLI (`delistd init`, `profile edit`, ...) show up in a running
-// `delistd serve` without a restart. A file that fails to load keeps the
+// outside this server (by hand, an automatic run) show up in a running
+// `outis serve` without a restart. A file that fails to load keeps the
 // current config; the next change is tried again.
 func (s *Server) refreshConfig() {
 	if s.configPath == "" {
@@ -96,13 +96,6 @@ func (s *Server) lockConfig() func() {
 		release()
 		s.cfgMu.Unlock()
 	}
-}
-
-// WithConfigLock runs fn under the same lock, for other writers of the config
-// file in this process (the OAuth token-rotation hook).
-func (s *Server) WithConfigLock(fn func() error) error {
-	defer s.lockConfig()()
-	return fn()
 }
 
 func (s *Server) reloadConfigOnChange(next http.Handler) http.Handler {

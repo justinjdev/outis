@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/smtptest"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/smtptest"
 )
 
 // hangingSMTPServer accepts one connection and then never writes anything -

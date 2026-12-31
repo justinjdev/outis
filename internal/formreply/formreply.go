@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/adidreply"
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/email"
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/adidreply"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/email"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 // wording is the whole reply. It names no law, because the letters it follows

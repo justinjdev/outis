@@ -23,12 +23,12 @@ grep -c '^    - id:' data/brokers.yaml                          # total entries
 grep -c '^      countries:' data/brokers.yaml                   # scoped to a country
 ```
 
-"Over 800" brokers emailed (README) is what a dry run sends for one profile with the whole list.
+"Over 800" brokers emailed (README) is how many are in scope for one profile with the whole list.
 
 `TestPublicBrokerCounts` checks these rounded claims for every country, plus "1,400+" listed, "over 200" forms and "over 300" verified. If it fails, fix the list or lower the claim everywhere above. It prints the current range (802 to 851 emailed on 2026-12-29):
 
 ```bash
-go test ./cmd/delistd -run TestPublicBrokerCounts -v
+go test ./cmd/outis -run TestPublicBrokerCounts -v
 ```
 
 On 2026-12-29 the list has 1,642 entries: 1,088 with an email address, 554 without (519 of those with an `opt_out_url`, 250 of them `device-id-only`; 35 with neither), and 352 scoped by `countries:`. `data/brokers-verified.yaml` has 344, `data/authorities.yaml` 61 and `data/social.yaml` 1,589 services. If a prune takes the total below 1,400, lower the claim in the README, the setup page template and `AGENTS.md` in the same change. No test checks the exact figures.
@@ -67,20 +67,20 @@ go run ./scripts/import-registries -csv registry.csv \
 It diffs the rows against the embedded list and writes `candidates.yaml` (likely
 new, in `brokers.yaml` shape) and `review.md` (fuzzy matches to eyeball). Fill in
 `category` and a working `email`/`opt_out_url` for the candidates you keep, move
-them into `data/brokers.yaml`, then run `delistd audit-brokers` to drop any that
-are already dead. Both output files are gitignored.
+them into `data/brokers.yaml`, then run `go run ./scripts/brokercheck audit` to
+find any that are already dead. Both output files are gitignored.
 
 ### The verified list (`data/brokers-verified.yaml`)
 
-A second, smaller embedded list offered as `delistd send --list verified` /
-`options.broker_list: verified`. The bar for an entry: a company we can
+A second, smaller embedded list offered in Settings
+(`options.broker_list: verified`). The bar for an entry: a company we can
 confidently call a data broker (US: cross-checkable against a state registry;
 elsewhere: a regulator-recognized credit bureau or established data-intelligence
 company) **and** a current first-party privacy email or rights portal. It's a
 curated subset, not a mirror of `brokers.yaml`; the point is
 signal, not coverage.
 
-What "verified" claims: the entry's address is the one the broker itself lists in a current state registry, its domain matches the broker's website, the domain has mail servers and the website answered when it was last checked (2026-12-21 for the 270 entries added from the California registry). It does not claim a mailbox accepts mail; a bounce still clears the address in `brokers.yaml`, and `audit-brokers` flags dead domains weekly. Re-run the registry diff each year and drop entries the broker no longer lists.
+What "verified" claims: the entry's address is the one the broker itself lists in a current state registry, its domain matches the broker's website, the domain has mail servers and the website answered when it was last checked (2026-12-21 for the 270 entries added from the California registry). It does not claim a mailbox accepts mail; a bounce still clears the address in `brokers.yaml`, and the audit flags dead domains weekly. Re-run the registry diff each year and drop entries the broker no longer lists.
 
 Grow it the same way as the main list, but keep only entries you can stand
 behind:
@@ -95,7 +95,7 @@ go run ./scripts/import-registries -csv ca-registry.csv -name-col "Data Broker N
 go run ./scripts/import-registries -gvl https://vendor-list.consensu.org/v3/vendor-list.json
 ```
 
-`delistd validate-brokers` (no arg) checks this list too, with a lower entry-count
+`go run ./scripts/brokercheck validate` (no file) checks this list too, with a lower entry-count
 floor (`MinVerifiedBrokerCount`).
 
 ### The EU/EEA side
@@ -179,17 +179,16 @@ task.
 
 `device-id-only` entries never have an email (a test checks the embedded lists),
 and every default list skips the category, so they don't become manual tasks.
-`--category device-id-only` or `--broker <id>` selects them.
 
 Two checks, both also wired into CI:
 
-- **Structure**: `delistd validate-brokers` (or `go test ./internal/broker/...`,
+- **Structure**: `go run ./scripts/brokercheck validate` (or `go test ./internal/broker/...`,
   which runs `Validate` against the embedded copy on every PR): a sane entry
   count, required `id`/`name`, unique ids, known `region` values, plausible
-  emails, well-formed URLs. Run `delistd validate-brokers candidates.yaml` before
+  emails, well-formed URLs. Run `go run ./scripts/brokercheck validate candidates.yaml` before
   merging a batch from the importer.
-- **Liveness**: `.github/workflows/broker-audit.yml` runs `delistd audit-brokers
-  --fix` every Monday. `--fix` clears the email of any broker whose mail domain is
+- **Liveness**: `.github/workflows/broker-audit.yml` runs `go run
+  ./scripts/brokercheck audit --fix` every Monday. `--fix` clears the email of any broker whose mail domain is
   dead (MX and host lookup both fail), keeping the row, blanking the address, and
   appending a dated note. The workflow then opens a PR against `data/brokers.yaml`
   if anything changed. A quiet week opens no PR. Review the PR before merging;
@@ -197,8 +196,8 @@ Two checks, both also wired into CI:
   auto-edited) by hand. A "No working channel left" section lists entries whose
   email is dead *and* whose website is unreachable with no `opt_out_url`, remove
   those by hand rather than keeping a row nobody can contact. Also runnable from
-  the Actions tab on demand. Run `delistd audit-brokers --fix` locally with
-  `--brokers <path>` to do the same to a working copy.
+  the Actions tab on demand. Run it locally with
+  `--file <path>` to do the same to a working copy.
 - **Canonical formatting**: `--fix` (and the bounce tooling) save with
   `yaml.Marshal`, so a hand-edited list that isn't already in that form is
   reformatted wholesale on the next audit PR. `TestEmbeddedListsCanonical` fails

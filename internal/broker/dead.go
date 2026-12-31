@@ -14,7 +14,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/drumandbytes/delistd/internal/fsutil"
+	"github.com/justinjdev/outis/internal/fsutil"
 )
 
 // DeadEmail is an address that bounced for this user. Keeping the address,

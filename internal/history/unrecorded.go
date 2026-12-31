@@ -10,7 +10,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/fsutil"
+	"github.com/justinjdev/outis/internal/fsutil"
 )
 
 // Mail that went out but whose history row could not be written is kept in a

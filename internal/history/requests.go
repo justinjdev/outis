@@ -102,7 +102,7 @@ func (s *Store) queryFullRecords(query string, args ...any) ([]Record, error) {
 }
 
 // GetAllRequests returns every request of a profile, oldest first, with the
-// pipeline status (GetRecentRequests omits it). `delistd export` builds the
+// pipeline status (GetRecentRequests omits it). The export builds the
 // evidence report from it.
 func (s *Store) GetAllRequests(profileID string) ([]Record, error) {
 	return s.queryFullRecords(`SELECT `+requestCols+` FROM removal_requests WHERE profile_id = ? ORDER BY sent_at ASC, id ASC`, normalizeProfileID(profileID))

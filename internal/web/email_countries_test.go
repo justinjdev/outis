@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/broker"
+	"github.com/justinjdev/outis/internal/broker"
 )
 
 func TestEmailCountriesWeb(t *testing.T) {

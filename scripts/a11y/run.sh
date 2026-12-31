@@ -4,7 +4,7 @@
 # Builds the web UI against fictional data, then runs the
 # axe-core scan over it. usage: scripts/a11y/run.sh [chrome-binary]
 set -euo pipefail
-export DELISTD_NO_BROWSER=1 # a real browser started with the HOME below would lose its logins
+export OUTIS_NO_BROWSER=1 # a real browser started with the HOME below would lose its logins
 root=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d)
 pids=()
@@ -12,12 +12,12 @@ trap 'kill "${pids[@]}" 2>/dev/null || true; rm -rf "$work"' EXIT
 
 chrome=${1:-${CHROME:-$(command -v google-chrome || command -v chromium || echo "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")}}
 
-(cd "$root" && go build -o "$work/delistd" ./cmd/delistd && go run ./scripts/a11y/seed "$work/home")
+(cd "$root" && go build -o "$work/outis" ./cmd/outis && go run ./scripts/a11y/seed "$work/home")
 (cd "$root/scripts/a11y" && npm ci --silent)
 
 mkdir "$work/fresh" # no config: the setup wizard
-HOME="$work/home" "$work/delistd" serve -p 3999 >"$work/serve.log" 2>&1 & pids+=($!)
-HOME="$work/fresh" "$work/delistd" serve -p 3997 >"$work/fresh.log" 2>&1 & pids+=($!)
+HOME="$work/home" "$work/outis" serve -p 3999 >"$work/serve.log" 2>&1 & pids+=($!)
+HOME="$work/fresh" "$work/outis" serve -p 3997 >"$work/fresh.log" 2>&1 & pids+=($!)
 for port in 3999 3997; do
   for _ in $(seq 50); do curl -fs -o /dev/null "localhost:$port/" && break; sleep 0.2; done
 done

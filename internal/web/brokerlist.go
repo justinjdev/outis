@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 // Stats are the dashboard's headline numbers.

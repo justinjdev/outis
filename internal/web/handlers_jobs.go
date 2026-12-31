@@ -14,12 +14,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/email"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/schedule"
 	"github.com/go-chi/chi/v5"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/email"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/schedule"
 )
 
 func (s *Server) handleAPISendOne(w http.ResponseWriter, r *http.Request) {
@@ -397,7 +397,7 @@ func (s *Server) processSendJob(job *Job, toSend []BrokerWithStatus, sender *ema
 	dailyLimit := effectiveDailyLimit(cfg)
 	job.SetDailyLimit(dailyLimit)
 
-	// count the real rolling 24h (like the CLI's CountSentSince), or the limit
+	// count the real rolling 24h (CountSentSince), or the limit
 	// resets on every resume or second "Send all" the same day
 	alreadySentToday := 0
 	if s.historyStore != nil {

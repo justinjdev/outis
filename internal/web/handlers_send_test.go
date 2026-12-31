@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/email"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/schedule"
-	"github.com/drumandbytes/delistd/internal/smtptest"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/email"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/schedule"
+	"github.com/justinjdev/outis/internal/smtptest"
 )
 
 // sendServer is smokeServer with email pointed at relay (plaintext, no auth).

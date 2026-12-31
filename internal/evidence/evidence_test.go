@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
-	emailtmpl "github.com/drumandbytes/delistd/internal/template"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
+	emailtmpl "github.com/justinjdev/outis/internal/template"
 )
 
 func testProfile() config.Profile {

@@ -12,8 +12,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/go-chi/chi/v5"
+	"github.com/justinjdev/outis/internal/broker"
 )
 
 // requestWithBrokerID builds a request carrying a chi URL param, mirroring

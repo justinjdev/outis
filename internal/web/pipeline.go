@@ -16,8 +16,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/inbox"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/inbox"
 )
 
 const pipelinePageSize = 50

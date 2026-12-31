@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/broker"
+	"github.com/justinjdev/outis/internal/broker"
 )
 
 func TestGVLCandidates(t *testing.T) {

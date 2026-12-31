@@ -4,14 +4,14 @@
 package web
 
 import (
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/history"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 // "Scan Inbox" must show for a profile with only its own mail.inbox override.

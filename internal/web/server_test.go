@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/schedule"
-	emaTemplate "github.com/drumandbytes/delistd/internal/template"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/schedule"
+	emaTemplate "github.com/justinjdev/outis/internal/template"
 )
 
 // newTestServer builds a minimal *Server suitable for unit tests that don't

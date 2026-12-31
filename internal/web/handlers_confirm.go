@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/browser"
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/browser"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 // confirmGap is the pause between links in a bulk run, so a broker is not hit in a burst.
@@ -30,7 +30,7 @@ func (s *Server) confirmHandlerFor(brokerID string) *browser.ConfirmationHandler
 }
 
 // openConfirmLink opens one stored link and settles the broker's pipeline stage
-// the way `delistd confirm` does. msg is plain text for a person.
+// and says how it went. msg is plain text for a person.
 func (s *Server) openConfirmLink(profileID string, link history.StoredLink) (ok bool, msg string) {
 	rep := s.confirmHandlerFor(link.BrokerID).Confirm(link.URL, true)
 	switch {
@@ -54,7 +54,7 @@ func confirmAlert(ok bool, text string) string {
 	return `<div class="alert ` + class + `" role="status">` + template.HTMLEscapeString(text) + `</div>`
 }
 
-// handleAPIResponseConfirm is `delistd confirm --broker` for one stored reply:
+// handleAPIResponseConfirm handles one stored reply:
 // it opens the link that reply carried.
 func (s *Server) handleAPIResponseConfirm(w http.ResponseWriter, r *http.Request) {
 	id, ok := urlID(r, "responseID")
@@ -80,7 +80,7 @@ func (s *Server) handleAPIResponseConfirm(w http.ResponseWriter, r *http.Request
 	writeFragment(w, http.StatusOK, confirmAlert(done, msg))
 }
 
-// handleAPIConfirmPending is `delistd confirm --pending`: it opens every
+// handleAPIConfirmPending opens every
 // confirmation link still waiting, one at a time.
 func (s *Server) handleAPIConfirmPending(w http.ResponseWriter, r *http.Request) {
 	store := s.store(w, "Database not available")

@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/browser"
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/browser"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 type taskPage struct {
@@ -79,7 +79,7 @@ func (s *Service) openTask(ctx context.Context, in openInput) (map[string]any, e
 		return nil, err
 	}
 	if stored.Status != "pending" {
-		return nil, fmt.Errorf("task is already completed or skipped in Delistd")
+		return nil, fmt.Errorf("task is already completed or skipped in Outis")
 	}
 	attempts, err := s.store.GetAutomationAttempts(p.Profile.ID, subject(t))
 	if err != nil {
@@ -95,7 +95,7 @@ func (s *Service) openTask(ctx context.Context, in openInput) (map[string]any, e
 	cfg.ExecutablePath = s.opts.ChromePath
 	cfg.Timeout = 30 * time.Second
 	cfg.ScreenshotDir = s.screenshotDir()
-	br, err := s.newPage(cfg, &p.Profile.Profile, policy)
+	br, err := s.newPage(cfg, policy)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +118,7 @@ func (s *Service) openTask(ctx context.Context, in openInput) (map[string]any, e
 		_ = s.store.UpdateAutomationTask(p.Profile.ID, stored.ID, s.actor(), "page", "Page could not be opened. Review before retrying.", "", false)
 		// a redirect or timeout can happen after a confirmation GET already took effect:
 		// keep the page for inspection, never replay the URL
-		instructions := "The page was closed. Check the task in Delistd, then call open_task again."
+		instructions := "The page was closed. Check the task in Outis, then call open_task again."
 		if t.Kind == "confirmation" {
 			instructions = "Inspect the retained Chrome window. Observe it after manual intervention; do not reopen or resubmit an uncertain request."
 		}
@@ -158,7 +158,7 @@ func (s *Service) livePage(in openInput) (*batchPlan, *taskPage, error) {
 		return nil, nil, err
 	}
 	if t == nil || t.Status != "pending" {
-		return nil, nil, fmt.Errorf("task was completed or skipped in Delistd")
+		return nil, nil, fmt.Errorf("task was completed or skipped in Outis")
 	}
 	return p, tp, nil
 }
@@ -212,7 +212,7 @@ func (s *Service) act(ctx context.Context, in actionInput) (map[string]any, erro
 			var ok bool
 			value, ok = profileFields(p.Profile.Profile)[in.ProfileField]
 			if !ok || value == "" {
-				return nil, fmt.Errorf("profile field is missing; update it in Delistd")
+				return nil, fmt.Errorf("profile field is missing; update it in Outis")
 			}
 		}
 	}
@@ -355,7 +355,7 @@ func (s *Service) retryApproval(profileID, scope string, in retryInput) (map[str
 	want := digest(struct{ Batch, Task, Broker, Key, Reason, Profile string }{in.BatchID, in.TaskID, in.BrokerID, in.ActionKey, in.Reason, profileID})
 	if in.ApprovalID != "" {
 		if err := s.store.ConsumeBatchApproval(profileID, in.ApprovalID, want); err != nil {
-			return nil, fmt.Errorf("retry is not approved: approve it in Delistd's web UI or run delistd mcp approve %s", in.ApprovalID)
+			return nil, fmt.Errorf("retry %s is not approved: the user approves it on the Automation page in Outis", in.ApprovalID)
 		}
 		return nil, nil
 	}
@@ -386,7 +386,7 @@ func (s *Service) retryApproval(profileID, scope string, in retryInput) (map[str
 }
 
 func approvalRequired(id string) map[string]any {
-	return map[string]any{"approval_required": true, "approval_id": id, "approve_with": "Approve in Delistd's web UI (Automation page) or run: delistd mcp approve " + id + ". Then call retry_action again with approval_id."}
+	return map[string]any{"approval_required": true, "approval_id": id, "approve_with": "The user approves it on the Automation page in Outis. Then call retry_action again with approval_id."}
 }
 
 // blockerReason marks a page that needs a person, so it appears under review.

@@ -6,7 +6,7 @@ package web
 import (
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/broker"
+	"github.com/justinjdev/outis/internal/broker"
 )
 
 func TestAIProvidersAreOptIn(t *testing.T) {

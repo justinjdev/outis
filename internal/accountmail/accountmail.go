@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/country"
-	"github.com/drumandbytes/delistd/internal/email"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/social"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/country"
+	"github.com/justinjdev/outis/internal/email"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/social"
 )
 
 // Cooldown stops a second email to the same service soon after the first.

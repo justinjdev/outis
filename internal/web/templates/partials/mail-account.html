@@ -10,7 +10,7 @@
             <option value="{{.ID}}" {{if eq .ID $.Provider}}selected{{end}}
                 data-smtp-host="{{.SMTPHost}}" data-smtp-port="{{if .SMTPPort}}{{.SMTPPort}}{{end}}"
                 data-imap-host="{{.IMAPHost}}" data-imap-port="{{if .IMAPPort}}{{.IMAPPort}}{{end}}"
-                data-note="{{.Note}}" data-help="{{.HelpURL}}" data-oauth="{{if .OAuth}}1{{end}}">{{.Name}}</option>
+                data-note="{{.Note}}" data-help="{{.HelpURL}}">{{.Name}}</option>
             {{end}}
         </select>
         <p class="field-hint">
@@ -27,36 +27,7 @@
         {{if .Errors.mail_address}}<p id="mail_address-err" class="field-error">{{.Errors.mail_address}}</p>{{end}}
     </div>
 
-    <div id="oauth_block" class="space-y-3" {{if not .OAuth}}hidden{{end}}>
-        <p class="note">Microsoft no longer accepts passwords for Outlook.com, Hotmail and Live. Sign in with a short code instead. Personal accounts only, not Microsoft 365 work accounts. Microsoft's approval page shows the Delistd app as published by Drumandbytes OÜ (verified). An app you registered yourself shows as "unverified"; that is expected.</p>
-        <div>
-            <button type="button" class="btn btn-secondary" hx-post="/oauth/start" hx-include="#oauth_client_id, #mail_address, #mail_username" hx-target="#oauth_status" hx-swap="outerHTML">Sign in with Microsoft</button>
-            {{if .SignedIn}}<span id="oauth_signed_in" data-address="{{.Address}}" class="ml-2 text-sm text-success">Signed in already as {{.Address}}. Sign in again only to replace it.</span>{{end}}
-            <span id="oauth_other_address" hidden class="ml-2 text-muted text-sm">This is a different address from the saved sign-in: sign in again for it.</span>
-        </div>
-        <div id="oauth_status"></div>
-        {{if .Errors.oauth}}<p id="oauth-err" class="text-error text-sm">{{.Errors.oauth}}</p>{{end}}
-        <details {{if or (not .SharedApp) .ClientID}}open{{end}}>
-            <summary class="cursor-pointer text-muted text-sm">{{if .SharedApp}}Use my own Microsoft app instead (advanced){{else}}Register a Microsoft app first (required){{end}}</summary>
-            <div class="border mt-2 p-3 rounded space-y-2 text-sm">
-                <p class="text-muted">{{if .SharedApp}}Only if the shared Delistd app doesn't work for you.{{else}}Microsoft only allows sign-in through a registered app. It's free and takes about 5 minutes.{{end}}</p>
-                <ol class="list-decimal list-inside space-y-1">
-                    <li data-t>Open <a href="https://entra.microsoft.com" target="_blank" rel="noopener" class="link">entra.microsoft.com</a> &rarr; <em>App registrations</em> &rarr; <em>New registration</em>, signed in with your Microsoft account. Microsoft refuses this for some personal accounts (a free Azure account or Microsoft 365 Developer Program tenant gets around it); the full guide explains.</li>
-                    <li data-t>Name it anything. Supported account types: <strong>Personal Microsoft accounts only</strong>. Leave the redirect URI empty. Register.</li>
-                    <li data-t><em>Authentication</em> &rarr; <em>Advanced settings</em> &rarr; <strong>Allow public client flows: Yes</strong> &rarr; Save.</li>
-                    <li data-t>If signing in later says the app lacks permission, add <code>IMAP.AccessAsUser.All</code>, <code>SMTP.Send</code> and <code>offline_access</code> under <em>API permissions</em>.</li>
-                    <li data-t>Copy the <strong>Application (client) ID</strong> from <em>Overview</em> into the box below.</li>
-                </ol>
-                <div>
-                    <label for="oauth_client_id" class="label">Application (client) ID{{if .SharedApp}} (leave empty to use the shared app){{end}}</label>
-                    <input type="text" name="oauth_client_id" id="oauth_client_id" value="{{.ClientID}}" class="font-mono input" autocomplete="off" placeholder="00000000-0000-0000-0000-000000000000">
-                </div>
-                <p class="note-xs" data-t>Full guide: <a href="https://github.com/justinjdev/outis/blob/outis/docs/outlook.md" target="_blank" rel="noopener" class="link">docs/outlook.md</a>. A user has reported it working; tell us how it goes in <a href="https://github.com/justinjdev/outis/issues/293" target="_blank" rel="noopener" class="link">#293</a>.</p>
-            </div>
-        </details>
-    </div>
-
-    <div id="password_block" {{if .OAuth}}hidden{{end}}>
+    <div>
         <label for="mail_password" class="label">App password</label>
         <input type="password" name="mail_password" id="mail_password" autocomplete="new-password"
             class="input {{if .Errors.mail_password}}border-error{{end}}"{{if .Errors.mail_password}} aria-invalid="true" aria-describedby="mail_password-err"{{end}}

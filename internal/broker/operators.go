@@ -7,7 +7,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/drumandbytes/delistd/data"
+	"github.com/justinjdev/outis/data"
 )
 
 // OperatorIDs are the companies that run the large US people-search sites and

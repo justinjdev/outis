@@ -21,11 +21,11 @@ func TestTranslateBlockKeepsOpaqueElementsVerbatim(t *testing.T) {
 	withCatalog(t, map[string]string{
 		"Run <a/> now, then <b>wait</b>.": "Dann <b>warten</b>: <a/> ausfuehren.",
 	})
-	doc := `<p data-t>Run <code>delistd <kbd>send</kbd> --all</code> now, then <em>wait</em>.</p>`
+	doc := `<p data-t>Run <code>outis <kbd>send</kbd> --all</code> now, then <em>wait</em>.</p>`
 	if k := Strings([]byte(doc)); len(k) != 1 || k[0] != "Run <a/> now, then <b>wait</b>." {
 		t.Fatalf("keys = %q", k)
 	}
-	want := `<p data-t>Dann <em>warten</em>: <code>delistd <kbd>send</kbd> --all</code> ausfuehren.</p>`
+	want := `<p data-t>Dann <em>warten</em>: <code>outis <kbd>send</kbd> --all</code> ausfuehren.</p>`
 	if got := string(Translate("zz", []byte(doc))); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}

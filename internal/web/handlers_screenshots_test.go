@@ -14,7 +14,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 func TestTaskScreenshotOwnershipAndFileBoundary(t *testing.T) {

@@ -1,7 +1,7 @@
 // Copyright the Delistd contributors.
 // SPDX-License-Identifier: MIT
 
-// Package datadir resolves where Delistd keeps config.yaml, history.db and
+// Package datadir resolves where Outis keeps config.yaml, history.db and
 // friends.
 package datadir
 
@@ -10,28 +10,35 @@ import (
 	"path/filepath"
 )
 
-// Of returns ~/.delistd, unless the pre-rename ~/.eraser holds a config and
-// ~/.delistd does not, which keeps existing setups (and Docker volumes still
-// mounted at the old path) working without moving any data.
+// names are the data folder's name now and under the program's earlier names.
+var names = []string{".outis", ".delistd", ".eraser"}
+
+// Of returns ~/.outis, unless the data is still in a folder an earlier version
+// made. That folder is then used where it is and never moved: a running
+// server, an installed schedule or a mounted volume may point at it.
 func Of(home string) string {
-	next := filepath.Join(home, ".delistd")
-	if has(next) {
-		return next
+	for _, holdsData := range []func(string) bool{isSetUp, hasFiles} {
+		for _, n := range names {
+			if dir := filepath.Join(home, n); holdsData(dir) {
+				return dir
+			}
+		}
 	}
-	if legacy := filepath.Join(home, ".eraser"); has(legacy) {
-		return legacy
-	}
-	return next
+	return filepath.Join(home, names[0])
 }
 
-// IsLegacy reports whether dir is the pre-rename ~/.eraser.
-func IsLegacy(dir string) bool { return filepath.Base(dir) == ".eraser" }
-
-func has(dir string) bool {
+func isSetUp(dir string) bool {
 	for _, f := range []string{"config.yaml", "history.db"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
 			return true
 		}
 	}
 	return false
+}
+
+// hasFiles catches a folder used before setup finished, such as one that only
+// holds the web login.
+func hasFiles(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	return err == nil && len(entries) > 0
 }

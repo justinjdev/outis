@@ -14,9 +14,6 @@ func TestParseAdvertisingIDs(t *testing.T) {
 	if err != nil || len(got) != 2 || got[0].Label != "phone" || got[1].Label != "tablet" {
 		t.Fatalf("got %+v, %v", got, err)
 	}
-	if FormatAdvertisingIDs(got[:1], ", ") != "phone="+id {
-		t.Error("Format does not round-trip")
-	}
 	for _, bad := range []string{"no-label-here", "phone=not-a-uuid", "phone=" + id + ", phone=" + id, "=" + id} {
 		if _, err := ParseAdvertisingIDs(bad, ","); err == nil {
 			t.Errorf("%q accepted", bad)

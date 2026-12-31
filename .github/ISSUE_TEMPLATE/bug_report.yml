@@ -13,17 +13,17 @@ body:
     id: repro
     attributes:
       label: Steps to reproduce
-      description: The command(s) you ran, or what you clicked in the web UI
+      description: What you clicked, or the command you ran
       placeholder: |
-        1. delistd send --dry-run
+        1. Open Letters
         2. ...
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: Delistd version
-      description: Output of `delistd --version`, or the release/commit you built from
+      label: Outis version
+      description: Output of `outis --version`, or the release/commit you built from
     validations:
       required: true
   - type: dropdown
@@ -31,9 +31,10 @@ body:
     attributes:
       label: Interface
       options:
-        - CLI
-        - Web UI
-        - Both
+        - Web app
+        - Automatic runs
+        - AI assistant (MCP)
+        - Installer
     validations:
       required: true
   - type: dropdown

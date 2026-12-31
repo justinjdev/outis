@@ -7,8 +7,8 @@ import (
 	"html/template"
 	"strings"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/country"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/country"
 )
 
 // The forms are described as data and drawn by partials/field.html, so a

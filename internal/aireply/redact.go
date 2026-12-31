@@ -21,8 +21,8 @@ import (
 	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/inbox"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/inbox"
 )
 
 // maxText is the most of a reply, in characters, that is sent. Answers are

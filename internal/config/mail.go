@@ -4,6 +4,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -80,23 +81,22 @@ func (c *Config) ConfiguredInboxes() []InboxConfig {
 
 type InboxConfig struct {
 	Enabled       bool   `yaml:"enabled"`
-	Provider      string `yaml:"provider,omitempty"`  // preset id (see Providers) that fills Server/Port; optional when they're set
-	Server        string `yaml:"server"`              // e.g., "imap.fastmail.com"
-	Port          int    `yaml:"port"`                // 993 = implicit TLS, anything else = STARTTLS
-	Email         string `yaml:"email"`               // Email address to monitor
-	Password      string `yaml:"password"`            // App password (not main password); with auth: oauth2, the refresh token
-	Auth          string `yaml:"auth,omitempty"`      // "oauth2" signs in with OAuth (see AuthOAuth2); empty = password
-	ClientID      string `yaml:"client_id,omitempty"` // OAuth app (client) id; empty = the shared default (DefaultOAuthClientID)
-	Folder        string `yaml:"folder"`              // Folder to monitor (default: "INBOX")
-	AutoArchive   bool   `yaml:"auto_archive"`        // Automatically move processed emails to archive folder
-	ArchiveFolder string `yaml:"archive_folder"`      // Folder to archive emails to (default: "Outis")
+	Provider      string `yaml:"provider,omitempty"` // preset id (see Providers) that fills Server/Port; optional when they're set
+	Server        string `yaml:"server"`             // e.g., "imap.fastmail.com"
+	Port          int    `yaml:"port"`               // 993 = implicit TLS, anything else = STARTTLS
+	Email         string `yaml:"email"`              // Email address to monitor
+	Password      string `yaml:"password"`           // App password (not main password)
+	Auth          string `yaml:"auth,omitempty"`     // refused when set: see errNoOAuth
+	Folder        string `yaml:"folder"`             // Folder to monitor (default: "INBOX")
+	AutoArchive   bool   `yaml:"auto_archive"`       // Automatically move processed emails to archive folder
+	ArchiveFolder string `yaml:"archive_folder"`     // Folder to archive emails to (default: "Outis")
 	// AccountReplies is what a scan does with replies to account deletion
 	// emails: "folder" (default) moves them to ArchiveFolder, "read" marks
 	// them read in place, "label" adds a Gmail label and leaves them in the
 	// inbox (on non-Gmail it marks them read), "leave" does nothing.
 	AccountReplies string `yaml:"account_replies,omitempty"`
 	// AuthServerID is the authserv-id the inbox server puts in its
-	// Authentication-Results header, for a host Delistd does not recognise.
+	// Authentication-Results header, for a host Outis does not recognise.
 	// Empty = the inbox host's own domain or a known provider.
 	AuthServerID string `yaml:"auth_server_id,omitempty"`
 }
@@ -132,11 +132,9 @@ type SMTPConfig struct {
 	Host     string `yaml:"host"`
 	Port     int    `yaml:"port"`
 	Username string `yaml:"username"`
-	Password string `yaml:"password"` // with auth: oauth2, the refresh token
-	// Auth is "oauth2" for providers that refuse passwords (Outlook.com); the
-	// refresh token then lives in Password and ClientID names the OAuth app.
-	Auth     string `yaml:"auth,omitempty"`
-	ClientID string `yaml:"client_id,omitempty"`
+	Password string `yaml:"password"`
+	// Auth is refused when set: see errNoOAuth.
+	Auth string `yaml:"auth,omitempty"`
 	// UseTLS defaults to true; the mode follows the port (465 implicit TLS,
 	// anything else STARTTLS). false is only for an unauthenticated local
 	// relay. Read it via TLS().
@@ -162,10 +160,12 @@ func ApplyInboxDefaults(inbox *InboxConfig) {
 	}
 	if p, ok := ProviderByID(inbox.Provider); ok && p.IMAPHost != "" {
 		inbox.Server, inbox.Port = p.IMAPHost, p.IMAPPort
-	} else if inbox.Provider == "outlook" { // pre-preset configs; Microsoft has since dropped basic auth
-		inbox.Server, inbox.Port = "outlook.office365.com", 993
 	}
 }
+
+// errNoOAuth is for a config saved while Outlook.com sign-in still existed. Its
+// stored password is a Microsoft token, which must not be tried as a password.
+var errNoOAuth = errors.New("signing in with Microsoft is no longer supported; connect another mail account in Settings")
 
 func validateEmailConfig(e EmailConfig) error {
 	if !e.Configured() {
@@ -177,16 +177,8 @@ func validateEmailConfig(e EmailConfig) error {
 	if e.SMTP.Port == 0 {
 		return fmt.Errorf("email.smtp: port is required")
 	}
-	if e.SMTP.Auth != "" && e.SMTP.Auth != AuthOAuth2 {
-		return fmt.Errorf("email.smtp: unknown auth %q (use oauth2 or leave empty)", e.SMTP.Auth)
-	}
-	if e.SMTP.Auth == AuthOAuth2 {
-		if OAuthClientID(e.SMTP.ClientID) == "" {
-			return fmt.Errorf("email.smtp: client_id is required with auth: oauth2")
-		}
-		if e.SMTP.Password == "" {
-			return fmt.Errorf("email.smtp: not signed in yet: run `delistd oauth login`")
-		}
+	if e.SMTP.Auth != "" {
+		return fmt.Errorf("email.smtp: %w", errNoOAuth)
 	}
 	if !e.SMTP.TLS() && e.SMTP.Username != "" {
 		return fmt.Errorf("email.smtp: use_tls: false can't be combined with a username (passwords are never sent unencrypted)")
@@ -207,16 +199,10 @@ func validateInboxConfig(inbox InboxConfig) error {
 		return fmt.Errorf("inbox: email address is required")
 	}
 	if inbox.Password == "" {
-		if inbox.Auth == AuthOAuth2 {
-			return fmt.Errorf("inbox: not signed in yet: run `delistd oauth login`")
-		}
 		return fmt.Errorf("inbox: password (app password) is required")
 	}
-	if inbox.Auth != "" && inbox.Auth != AuthOAuth2 {
-		return fmt.Errorf("inbox: unknown auth %q (use oauth2 or leave empty)", inbox.Auth)
-	}
-	if inbox.Auth == AuthOAuth2 && OAuthClientID(inbox.ClientID) == "" {
-		return fmt.Errorf("inbox: client_id is required with auth: oauth2")
+	if inbox.Auth != "" {
+		return fmt.Errorf("inbox: %w", errNoOAuth)
 	}
 	if inbox.Server == "" {
 		if inbox.Provider != "" {

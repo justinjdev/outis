@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/smtptest"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/smtptest"
 )
 
 // A lost answer to the end of DATA must not be retried; a 4xx or 5xx must be.

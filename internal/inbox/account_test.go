@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 // scanAccountReplies runs the real scan and returns its account-reply count.
@@ -22,7 +22,7 @@ func scanAccountReplies(m *Monitor, store *history.Store) (int, error) {
 func TestAccountMatcher(t *testing.T) {
 	sent := time.Now().Add(-time.Hour)
 	m := newAccountMatcher([]history.AccountRequest{
-		{ID: 1, PlatformID: "kick", To: "support@kick.com", MessageID: "<abc@delistd>", SentAt: sent},
+		{ID: 1, PlatformID: "kick", To: "support@kick.com", MessageID: "<abc@outis>", SentAt: sent},
 		{ID: 2, PlatformID: "gmailer", To: "privacy@gmail.com", SentAt: sent},
 	})
 	now := time.Now()
@@ -31,8 +31,8 @@ func TestAccountMatcher(t *testing.T) {
 		e    Email
 		want int64
 	}{
-		{"thread", Email{InReplyTo: "<ABC@delistd>", From: "tickets@zendesk.example", FromDomain: "zendesk.example", ReceivedAt: now}, 1},
-		{"older thread via References", Email{References: []string{"<x@y>", "<abc@delistd>"}, From: "tickets@zendesk.example", FromDomain: "zendesk.example", ReceivedAt: now}, 1},
+		{"thread", Email{InReplyTo: "<ABC@outis>", From: "tickets@zendesk.example", FromDomain: "zendesk.example", ReceivedAt: now}, 1},
+		{"older thread via References", Email{References: []string{"<x@y>", "<abc@outis>"}, From: "tickets@zendesk.example", FromDomain: "zendesk.example", ReceivedAt: now}, 1},
 		{"address", Email{From: "support@kick.com", FromDomain: "kick.com", ReceivedAt: now}, 1},
 		{"domain", Email{From: "legal@kick.com", FromDomain: "kick.com", ReceivedAt: now}, 1},
 		{"free-mail address", Email{From: "privacy@gmail.com", FromDomain: "gmail.com", ReceivedAt: now}, 2},
@@ -40,7 +40,7 @@ func TestAccountMatcher(t *testing.T) {
 		{"older than the request", Email{From: "support@kick.com", FromDomain: "kick.com", ReceivedAt: sent.Add(-time.Hour)}, 0},
 		{"zero date is unknown, not before", Email{From: "support@kick.com", FromDomain: "kick.com"}, 1},
 		{"server date wins over a forged Date header", Email{From: "support@kick.com", FromDomain: "kick.com", ReceivedAt: now, Arrived: sent.Add(-time.Hour)}, 0},
-		{"thread skips the date check", Email{InReplyTo: "<abc@delistd>", From: "t@zendesk.example", FromDomain: "zendesk.example", ReceivedAt: sent.Add(-time.Hour)}, 1},
+		{"thread skips the date check", Email{InReplyTo: "<abc@outis>", From: "t@zendesk.example", FromDomain: "zendesk.example", ReceivedAt: sent.Add(-time.Hour)}, 1},
 		{"stranger", Email{From: "x@other.example", FromDomain: "other.example", ReceivedAt: now}, 0},
 	}
 	for _, c := range cases {
@@ -54,14 +54,14 @@ func TestAccountMatcher(t *testing.T) {
 func TestAccountMatcherSharedAddressAcrossProfiles(t *testing.T) {
 	sent := time.Now().Add(-time.Hour)
 	m := newAccountMatcher([]history.AccountRequest{
-		{ID: 1, ProfileID: "jane", PlatformID: "kick", To: "support@kick.com", MessageID: "<a@delistd>", SentAt: sent},
-		{ID: 2, ProfileID: "joe", PlatformID: "kick", To: "support@kick.com", MessageID: "<b@delistd>", SentAt: sent},
+		{ID: 1, ProfileID: "jane", PlatformID: "kick", To: "support@kick.com", MessageID: "<a@outis>", SentAt: sent},
+		{ID: 2, ProfileID: "joe", PlatformID: "kick", To: "support@kick.com", MessageID: "<b@outis>", SentAt: sent},
 	})
 	e := Email{From: "support@kick.com", FromDomain: "kick.com", ReceivedAt: time.Now()}
 	if r, _, ok := m.matchHow(e); ok {
 		t.Errorf("guessed profile %s for an unthreaded reply", r.ProfileID)
 	}
-	e.InReplyTo = "<b@delistd>"
+	e.InReplyTo = "<b@outis>"
 	if r, kind, ok := m.matchHow(e); !ok || r.ID != 2 || kind != matchThread {
 		t.Errorf("thread match: %+v %v %v", r, kind, ok)
 	}
@@ -84,8 +84,8 @@ func TestScanAccountRepliesLeavesAddressOnlyNewsletterInPlace(t *testing.T) {
 	if n, err := scanAccountReplies(m, store); err != nil || n != 0 {
 		t.Fatalf("scan: %d, %v", n, err)
 	}
-	if f.Count(t, "INBOX") != before || f.Count(t, "Delistd") != 0 {
-		t.Errorf("moved an address-only newsletter: INBOX %d (was %d), Delistd %d", f.Count(t, "INBOX"), before, f.Count(t, "Delistd"))
+	if f.Count(t, "INBOX") != before || f.Count(t, "Outis") != 0 {
+		t.Errorf("moved an address-only newsletter: INBOX %d (was %d), Outis %d", f.Count(t, "INBOX"), before, f.Count(t, "Outis"))
 	}
 }
 
@@ -127,8 +127,8 @@ func TestScanAccountRepliesLeavesDomainGuessesInPlace(t *testing.T) {
 	if n, err := scanAccountReplies(m, store); err != nil || n != 0 {
 		t.Fatalf("scan: %d, %v", n, err)
 	}
-	if f.Count(t, "INBOX") != before || f.Count(t, "Delistd") != 0 {
-		t.Errorf("moved a domain-only match: INBOX %d (was %d), Delistd %d", f.Count(t, "INBOX"), before, f.Count(t, "Delistd"))
+	if f.Count(t, "INBOX") != before || f.Count(t, "Outis") != 0 {
+		t.Errorf("moved a domain-only match: INBOX %d (was %d), Outis %d", f.Count(t, "INBOX"), before, f.Count(t, "Outis"))
 	}
 }
 
@@ -171,8 +171,8 @@ func TestScanAccountReplies(t *testing.T) {
 			wantInbox := before
 			if mode == "" {
 				wantInbox = before - 1
-				if f.Count(t, "Delistd") != 1 {
-					t.Errorf("Delistd has %d, want the reply moved there", f.Count(t, "Delistd"))
+				if f.Count(t, "Outis") != 1 {
+					t.Errorf("Outis has %d, want the reply moved there", f.Count(t, "Outis"))
 				}
 			}
 			if f.Count(t, "INBOX") != wantInbox {

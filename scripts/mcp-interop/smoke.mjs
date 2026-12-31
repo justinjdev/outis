@@ -1,7 +1,7 @@
 // Copyright the Delistd contributors.
 // SPDX-License-Identifier: MIT
-// Second-client check of `delistd mcp --demo` (fake data, no network beyond
-// loopback). usage: node smoke.mjs <delistd-binary>
+// Second-client check of `outis mcp --demo` (fake data, no network beyond
+// loopback). usage: node smoke.mjs <outis-binary>
 // Inspector CLI: one fresh server per call, so it covers the stateless calls.
 // The TypeScript SDK client holds one session, for the approval gate.
 import { spawnSync } from "node:child_process";
@@ -15,7 +15,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const bin = process.argv[2];
-assert.ok(bin, "usage: node smoke.mjs <delistd-binary>");
+assert.ok(bin, "usage: node smoke.mjs <outis-binary>");
 const golden = JSON.parse(readFileSync(join(here, "../../internal/mcpserver/testdata/surface.golden.json"), "utf8"));
 const TIMEOUT = 60_000;
 
@@ -68,7 +68,7 @@ assert.equal(pb.status, 0, pb.stdout + pb.stderr);
 assert.equal(payload(pb).requires_user_approval, true);
 
 step("one session: begin_batch and open_task fail without approval");
-const client = new Client({ name: "delistd-interop", version: "1" });
+const client = new Client({ name: "outis-interop", version: "1" });
 const transport = new StdioClientTransport({ command: server[0], args: server.slice(1), env, stderr: "ignore" });
 const opts = { timeout: TIMEOUT };
 try {

@@ -25,7 +25,7 @@ const (
 // not be sent again unasked.
 func (s Status) MayHaveGone() bool { return s == StatusSent || s == StatusUnconfirmed }
 
-// MethodForm is the SentMethod, and the template name, of a request Delistd
+// MethodForm is the SentMethod, and the template name, of a request Outis
 // submitted through a broker's own web form: no letter, so no statute cited.
 const MethodForm = "form"
 
@@ -78,7 +78,7 @@ type Record struct {
 	CreatedAt      time.Time
 	PipelineStatus PipelineStatus // where the request stands now
 	PipelineActor  string         // "human", "mcp:<client>", or empty when automatic
-	SentMethod     string         // "smtp" when Delistd sent it, "manual" when the user did, MethodForm for a web form
+	SentMethod     string         // "smtp" when Outis sent it, "manual" when the user did, MethodForm for a web form
 	Details        Details        // how much of the profile the letter carried
 }
 

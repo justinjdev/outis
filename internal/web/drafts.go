@@ -10,11 +10,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	emaTemplate "github.com/drumandbytes/delistd/internal/template"
+	"github.com/justinjdev/outis/internal/broker"
+	emaTemplate "github.com/justinjdev/outis/internal/template"
 )
 
-// handleDraftsZip is `delistd draft -o dir` as a download: one .eml per broker
+// handleDraftsZip downloads the letters as drafts: one .eml per broker
 // with an email address that is in scope for the active profile, to send by
 // hand and then record with Mark sent.
 func (s *Server) handleDraftsZip(w http.ResponseWriter, r *http.Request) {
@@ -30,7 +30,7 @@ func (s *Server) handleDraftsZip(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The Brokers page's current filter (search, category, region, status) plus
-	// broker_ids/exclude_ids, like `delistd draft --region id1 id2`. Naming
+	// broker_ids/exclude_ids. Naming
 	// brokers skips the country rule.
 	q := brokerQueryFrom(r)
 	q.Only, q.Skip = splitBrokerIDs(r.URL.Query().Get("broker_ids")), splitBrokerIDs(r.URL.Query().Get("exclude_ids"))

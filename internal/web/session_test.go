@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 func TestSessionStoreLifecycle(t *testing.T) {

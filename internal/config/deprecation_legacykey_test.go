@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"os"
 	"runtime"
-	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -31,8 +30,8 @@ func TestLoadReencryptsLegacyKeyPassword(t *testing.T) {
 	if cfg.Email.SMTP.Password != "hunter2" {
 		t.Fatalf("password = %q", cfg.Email.SMTP.Password)
 	}
-	if strings.Contains(out, "old Eraser key") {
-		t.Errorf("re-encrypted, so no warning expected:\n%s", out)
+	if out != "" {
+		t.Errorf("nothing to warn about:\n%s", out)
 	}
 	saved, _ := os.ReadFile(p)
 	var stored struct {
@@ -51,7 +50,7 @@ func TestLoadReencryptsLegacyKeyPassword(t *testing.T) {
 	}
 }
 
-func TestLoadWarnsWhenLegacyKeyPasswordCannotBeResaved(t *testing.T) {
+func TestLegacyKeyPasswordWorksInAReadOnlyConfig(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("file modes")
 	}
@@ -65,11 +64,22 @@ func TestLoadWarnsWhenLegacyKeyPasswordCannotBeResaved(t *testing.T) {
 	if cfg == nil || cfg.Email.SMTP.Password != "hunter2" {
 		t.Fatal("password must still decrypt")
 	}
-	if !strings.Contains(out, "old Eraser key") {
-		t.Errorf("read-only config should warn:\n%s", out)
+	if out != "" {
+		t.Errorf("the password still works, so nothing to warn about:\n%s", out)
 	}
 	if after, _ := os.ReadFile(p); string(after) != string(before) {
 		t.Error("read-only config must be untouched")
+	}
+}
+
+// A password sealed before the program was renamed to Outis must open for good:
+// this value was made with the key name that version used.
+func TestPasswordsFromBeforeTheRenameStillOpen(t *testing.T) {
+	gcm := machineKeyFor("delistd/config-secret/v1")
+	nonce := randomBytes(gcm.NonceSize())
+	stored := secretPrefix + base64.StdEncoding.EncodeToString(gcm.Seal(nonce, nonce, []byte("hunter2"), nil))
+	if got, err := decryptSecret(stored); err != nil || got != "hunter2" {
+		t.Errorf("decryptSecret = %q, %v", got, err)
 	}
 }
 

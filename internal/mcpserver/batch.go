@@ -8,14 +8,14 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
-	"github.com/drumandbytes/delistd/internal/country"
+	"github.com/justinjdev/outis/internal/country"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/email"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/template"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/email"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/template"
 )
 
 type batchPlan struct {
@@ -53,7 +53,7 @@ func (s *Service) prepare(_ context.Context, in prepareInput) (map[string]any, e
 			return nil, fmt.Errorf("broker %s is excluded by current settings", t.BrokerID)
 		}
 		if t.Status != "pending" || t.Kind == "review" || t.URL == "" {
-			return nil, fmt.Errorf("task %s needs review in Delistd before automation", id)
+			return nil, fmt.Errorf("task %s needs review in Outis before automation", id)
 		}
 		if _, ok := plan.Tasks[id]; ok {
 			continue
@@ -98,7 +98,7 @@ func (s *Service) prepare(_ context.Context, in prepareInput) (map[string]any, e
 	if len(s.plans) >= 20 {
 		return nil, fmt.Errorf("too many unused previews; end the batch or restart the MCP server")
 	}
-	out := map[string]any{"batch_id": plan.ID, "profile_id": p.ID, "profile_fields": profileFields(p.Profile), "tasks": tasks, "emails": drafts, "expires_in_minutes": 15, "requires_user_approval": true, "approve_with": "Approve in Delistd's web UI (Automation page) or run: delistd mcp approve " + plan.ID}
+	out := map[string]any{"batch_id": plan.ID, "profile_id": p.ID, "profile_fields": profileFields(p.Profile), "tasks": tasks, "emails": drafts, "expires_in_minutes": 15, "requires_user_approval": true, "approve_with": "The user approves it on the Automation page in Outis."}
 	plan.PreviewDigest = digest(out)
 	if err := s.store.CreateBatchApproval(history.BatchApproval{PlanID: plan.ID, ProfileID: p.ID, Digest: plan.PreviewDigest, Preview: digestPreview(out), ExpiresAt: plan.Created.Add(15 * time.Minute)}); err != nil {
 		return nil, fmt.Errorf("store batch preview: %w", err)
@@ -119,7 +119,7 @@ func (s *Service) begin(_ context.Context, in beginInput) (map[string]any, error
 		return nil, err
 	}
 	if err := s.store.ConsumeBatchApproval(p.Profile.ID, p.ID, p.PreviewDigest); err != nil {
-		return nil, fmt.Errorf("batch is not approved: approve it in Delistd's web UI or run delistd mcp approve %s", p.ID)
+		return nil, fmt.Errorf("batch %s is not approved: the user approves it on the Automation page in Outis", p.ID)
 	}
 	s.active = p
 	delete(s.plans, in.BatchID)
@@ -127,7 +127,7 @@ func (s *Service) begin(_ context.Context, in beginInput) (map[string]any, error
 }
 
 // configDigest covers what decides where mail goes, from which account, and what it says. Secrets
-// and bookkeeping that change on their own (a rotated OAuth token, notices_seen)
+// and bookkeeping that change on their own (notices_seen)
 // stay out, or an approved batch would die for nothing.
 func configDigest(cfg *config.Config, p config.NamedProfile, db *broker.BrokerDatabase) string {
 	opts := cfg.Options
@@ -135,7 +135,7 @@ func configDigest(cfg *config.Config, p config.NamedProfile, db *broker.BrokerDa
 	opts.FormReplyApproved = "" // no batch sends that reply
 	// the sending account: who mails and through which server, never the password or token
 	mail := cfg.EmailForProfile(p)
-	acct := []any{mail.From, mail.SMTP.Host, mail.SMTP.Port, mail.SMTP.Username, mail.SMTP.Auth, mail.SMTP.ClientID, mail.SMTP.TLS()}
+	acct := []any{mail.From, mail.SMTP.Host, mail.SMTP.Port, mail.SMTP.Username, mail.SMTP.Auth, mail.SMTP.TLS()}
 	p.AdvertisingIDs = nil // not part of any batch; editing one must not kill an approved batch
 	p.Mail = nil           // its password would rotate the digest; the account fields above cover it
 	return digest(struct {

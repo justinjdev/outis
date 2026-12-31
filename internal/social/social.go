@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/drumandbytes/delistd/data"
+	"github.com/justinjdev/outis/data"
 	"gopkg.in/yaml.v3"
 )
 
@@ -181,17 +181,6 @@ func (p Platform) For(country string) (Platform, bool) {
 // (empty means unknown: only the globally popular ones).
 func (p Platform) PopularFor(country string) bool {
 	return p.Popular || (country != "" && slices.Contains(p.PopularIn, strings.ToUpper(country)))
-}
-
-// ForCountry lists the entries that apply in a country, resolved for it.
-func ForCountry(country string) []Platform {
-	var out []Platform
-	for _, p := range All() {
-		if r, ok := p.For(country); ok {
-			out = append(out, r)
-		}
-	}
-	return out
 }
 
 // Where lists every country the entry is limited to, own and regional;

@@ -3,7 +3,7 @@
 
 // Package reclassify re-runs the reply classifier over every saved broker
 // response, first filling in message bodies that were stored without one.
-// `delistd monitor --reclassify` and the web UI's Reclassify button share it.
+// The web UI's Reclassify button uses it.
 package reclassify
 
 import (
@@ -12,10 +12,10 @@ import (
 	"log"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/inbox"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/inbox"
 )
 
 // Summary is the outcome of a run, counted by each reply's final type.

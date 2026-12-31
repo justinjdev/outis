@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/imaptest"
-	"github.com/drumandbytes/delistd/internal/testenv"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/imaptest"
+	"github.com/justinjdev/outis/internal/testenv"
 )
 
 func testBrokers() *broker.BrokerDatabase {
@@ -51,9 +51,9 @@ func TestScanVerifiesBounceByQuotedMessageID(t *testing.T) {
 		srv.Deliver(t, "INBOX", "Mail Delivery Subsystem <mailer-daemon@mx.example>", "Delivery Status Notification (Failure)",
 			"Delivery to the following recipient failed permanently: privacy@acme.example\r\n\r\nMessage-ID: "+id+"\r\nSubject: Erasure request")
 	}
-	ndr("<ours-1@delistd.example>")
+	ndr("<ours-1@outis.example>")
 	ours := func(brokerID string, ids []string) bool {
-		return brokerID == "acme" && len(ids) == 1 && ids[0] == "<ours-1@delistd.example>"
+		return brokerID == "acme" && len(ids) == 1 && ids[0] == "<ours-1@outis.example>"
 	}
 	sent := map[string]bool{"acme": true}
 	rep, err := Scan(context.Background(), []config.InboxConfig{srv.Inbox}, testBrokers(), sent, 30, WithSentLookup(ours))
@@ -67,10 +67,6 @@ func TestScanVerifiesBounceByQuotedMessageID(t *testing.T) {
 	rep, err = Scan(context.Background(), []config.InboxConfig{forged.Inbox}, testBrokers(), sent, 30, WithSentLookup(ours))
 	if err != nil || len(rep.Dead()) != 0 || rep.Items[0].Kind != Unverified {
 		t.Fatalf("unknown id verified: %+v %v", rep, err)
-	}
-	rep, err = Scan(context.Background(), []config.InboxConfig{forged.Inbox}, testBrokers(), sent, 30, IncludeUnverified())
-	if err != nil || len(rep.Dead()) != 1 {
-		t.Fatalf("--include-unverified: %+v %v", rep, err)
 	}
 }
 
@@ -210,11 +206,11 @@ func TestClearReportsSaveFailures(t *testing.T) {
 
 	// The user's own entries can't be written: their folder is read-only.
 	home := t.TempDir()
-	delistdDir := filepath.Join(home, ".delistd")
-	if err := os.MkdirAll(delistdDir, 0o500); err != nil {
+	outisDir := filepath.Join(home, ".outis")
+	if err := os.MkdirAll(outisDir, 0o500); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(delistdDir, 0o700) }) //nolint:gosec // test fixture
+	t.Cleanup(func() { _ = os.Chmod(outisDir, 0o700) }) //nolint:gosec // test fixture
 	testenv.SetHome(t, home)
 	if _, err := Clear("", dead); err == nil || !strings.Contains(err.Error(), "failed to save") {
 		t.Errorf("unwritable user entries: %v", err)

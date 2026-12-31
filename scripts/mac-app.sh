@@ -27,7 +27,7 @@ end isUp
 on run
 	set serverPID to ""
 	if not isUp() then
-		set binary to quoted form of (POSIX path of (path to me) & "Contents/Resources/delistd")
+		set binary to quoted form of (POSIX path of (path to me) & "Contents/Resources/outis")
 		set logFile to "\"$HOME/Library/Logs/Outis.log\""
 		set serverPID to do shell script binary & " serve --port 8080 > " & logFile & " 2>&1 & echo $!"
 		repeat 40 times
@@ -58,7 +58,9 @@ on quit
 end quit
 APPLESCRIPT
 osacompile -s -o "$app" "$work/outis.applescript"
-go build -o "$app/Contents/Resources/delistd" ./cmd/delistd
+go build -o "$app/Contents/Resources/outis" ./cmd/outis
+# A schedule set up by an app from before the rename still starts this path.
+ln -s outis "$app/Contents/Resources/delistd"
 
 set="$work/icon.iconset"
 mkdir "$set"

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 // lawNotice is the banner telling a user their requests now cite their own

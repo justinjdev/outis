@@ -13,8 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/browser"
-	"github.com/drumandbytes/delistd/internal/testenv"
+	"github.com/justinjdev/outis/internal/browser"
+	"github.com/justinjdev/outis/internal/env"
+	"github.com/justinjdev/outis/internal/testenv"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -68,7 +69,7 @@ func TestDemoBrowserWorkflowOverMCP(t *testing.T) {
 		}
 		if r.IsError {
 			msg, _ := json.Marshal(r)
-			if name == "open_task" && os.Getenv("DELISTD_TEST_CHROME") == "" && os.Getenv("GITHUB_ACTIONS") != "true" && strings.Contains(string(msg), "start Chrome") {
+			if name == "open_task" && env.Get("TEST_CHROME") == "" && os.Getenv("GITHUB_ACTIONS") != "true" && strings.Contains(string(msg), "start Chrome") {
 				t.Skipf("Chrome unavailable: %s", msg)
 			}
 			t.Fatalf("%s: %s", name, msg)
@@ -79,7 +80,7 @@ func TestDemoBrowserWorkflowOverMCP(t *testing.T) {
 		}
 		if name == "open_task" && out["page"] == nil {
 			msg := fmt.Sprint(out["problem"])
-			if os.Getenv("DELISTD_TEST_CHROME") == "" && os.Getenv("GITHUB_ACTIONS") != "true" && strings.Contains(msg, "start Chrome") {
+			if env.Get("TEST_CHROME") == "" && os.Getenv("GITHUB_ACTIONS") != "true" && strings.Contains(msg, "start Chrome") {
 				t.Skipf("Chrome unavailable: %s", msg)
 			}
 			t.Fatalf("open task needs intervention: %s", msg)

@@ -177,7 +177,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
 
   # second MCP client (Inspector CLI + TS SDK, independent of the Go SDK) against
-  # `delistd mcp --demo`: tools/list matches the golden file, demo calls work, an
+  # `outis mcp --demo`: tools/list matches the golden file, demo calls work, an
   # unapproved batch can't start. Pinned versions, fake data, fresh server per
   # call; only npm ci is retried.
   mcp-interop:
@@ -199,7 +199,7 @@ jobs:
         with:
           node-version: "26"
 
-      - run: go build -o "$RUNNER_TEMP/delistd" ./cmd/delistd
+      - run: go build -o "$RUNNER_TEMP/outis" ./cmd/outis
 
       - name: Install the pinned clients
         working-directory: scripts/mcp-interop
@@ -207,7 +207,7 @@ jobs:
 
       - name: Smoke test
         working-directory: scripts/mcp-interop
-        run: node smoke.mjs "$RUNNER_TEMP/delistd"
+        run: node smoke.mjs "$RUNNER_TEMP/outis"
 
   # Dynamic analysis of the code that reads untrusted input: 30 seconds of Go
   # fuzzing on each target. A failure leaves the input in testdata/fuzz;

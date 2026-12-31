@@ -11,8 +11,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/drumandbytes/delistd/data"
-	"github.com/drumandbytes/delistd/internal/country"
+	"github.com/justinjdev/outis/data"
+	"github.com/justinjdev/outis/internal/country"
 	"gopkg.in/yaml.v3"
 )
 

@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/accountmail"
-	"github.com/drumandbytes/delistd/internal/email"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/social"
 	"github.com/go-chi/chi/v5"
+	"github.com/justinjdev/outis/internal/accountmail"
+	"github.com/justinjdev/outis/internal/email"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/social"
 )
 
 const (

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 func TestGetBrokersWithStatusRecipientFilters(t *testing.T) {

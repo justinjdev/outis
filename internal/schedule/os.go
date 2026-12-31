@@ -6,6 +6,7 @@ package schedule
 import (
 	"bytes"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -15,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 // Interval is how often cycles run, in every mode. Six hours rather than
@@ -57,11 +58,8 @@ func EveryFor(hours int) string {
 	return "every hour"
 }
 
-// NextOSRun is when the installed OS job next fires after now, on the default
-// interval.
-func NextOSRun(now time.Time) time.Time { return NextOSRunEvery(now, 0) }
-
-// NextOSRunEvery is NextOSRun for a job installed with an N-hour interval.
+// NextOSRunEvery is when an OS job installed with an N-hour interval (0 means
+// the default one) next fires after now.
 func NextOSRunEvery(now time.Time, hours int) time.Time {
 	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 7, 0, 0, now.Location())
 	for d := 0; d < 2; d++ {
@@ -75,38 +73,9 @@ func NextOSRunEvery(now time.Time, hours int) time.Time {
 }
 
 const (
-	launchdLabel = "com.drumandbytes.delistd.auto"
-	systemdUnit  = "delistd-auto"
-
-	// names the job had before the rename; Install and Remove clean them up
-	// so a schedule is never installed twice
-	legacyLaunchdLabel = "com.drumandbytes.eraser.auto"
-	legacySystemdUnit  = "eraser-auto"
+	launchdLabel = "com.justinjdev.outis.auto"
+	systemdUnit  = "outis-auto"
 )
-
-// removeLegacy unloads and deletes a job installed under the old names.
-func removeLegacy() {
-	switch goos {
-	case "darwin":
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return
-		}
-		_ = execCommand("launchctl", "bootout", "gui/"+strconv.Itoa(os.Getuid())+"/"+legacyLaunchdLabel).Run()
-		_ = removeFile(filepath.Join(home, "Library", "LaunchAgents", legacyLaunchdLabel+".plist"))
-	case "linux":
-		dir, err := systemdDir()
-		if err != nil {
-			return
-		}
-		if _, err := os.Stat(filepath.Join(dir, legacySystemdUnit+".timer")); err != nil {
-			return
-		}
-		_ = execCommand("systemctl", "--user", "disable", "--now", legacySystemdUnit+".timer").Run()
-		_ = removeFile(filepath.Join(dir, legacySystemdUnit+".timer"))
-		_ = removeFile(filepath.Join(dir, legacySystemdUnit+".service"))
-	}
-}
 
 // Job is what the OS scheduler runs: `<Exe> auto --once --config <ConfigPath>`.
 type Job struct {
@@ -123,7 +92,8 @@ func (j Job) args() []string {
 // UnderOSJob reports whether this process was started by the OS job, from
 // the environment launchd and systemd set for their services.
 func UnderOSJob() bool {
-	return os.Getenv("XPC_SERVICE_NAME") == launchdLabel || os.Getenv("INVOCATION_ID") != ""
+	label := os.Getenv("XPC_SERVICE_NAME")
+	return label == launchdLabel || label == delistdName.launchd || os.Getenv("INVOCATION_ID") != ""
 }
 
 // NewJob checks that cfg can run unattended and builds the OS job for it.
@@ -133,7 +103,7 @@ func NewJob(cfg *config.Config, configPath string) (Job, error) {
 		return Job{}, fmt.Errorf("fix your config before scheduling: %w", err)
 	}
 	if cfg.PassphraseProtected {
-		return Job{}, fmt.Errorf("a passphrase protects your mail password, and an OS job can't enter it; use `delistd auto` or `delistd serve` (they ask once at startup), or run `delistd passphrase clear`")
+		return Job{}, fmt.Errorf("a passphrase protects your mail password, and your OS can't enter it; let Outis run while it is open instead, or remove the passphrase in Settings")
 	}
 	if !cfg.Schedule.Sends() && len(cfg.ConfiguredInboxes()) == 0 {
 		return Job{}, fmt.Errorf("nothing to automate: automatic runs only check your mailbox, and none is connected")
@@ -152,13 +122,13 @@ func NewJob(cfg *config.Config, configPath string) (Job, error) {
 	return Job{Exe: exe, ConfigPath: abs, LogPath: filepath.Join(filepath.Dir(abs), "auto.log"), Hours: cfg.Schedule.Hours()}, nil
 }
 
-// StableExecutable is the path the OS job should run. It prefers the delistd
+// StableExecutable is the path the OS job should run. It prefers the outis
 // on PATH (e.g. Homebrew's symlink, which survives upgrades) when that's the
 // same binary as this one, and refuses a 'go run' temp build.
 func StableExecutable() (string, error) {
 	self, err := executable()
 	if err != nil {
-		return "", fmt.Errorf("failed to find the delistd binary: %w", err)
+		return "", fmt.Errorf("failed to find the outis program: %w", err)
 	}
 	selfReal, err := filepath.EvalSymlinks(self)
 	if err != nil {
@@ -169,9 +139,9 @@ func StableExecutable() (string, error) {
 		tmp = os.TempDir()
 	}
 	if strings.HasPrefix(selfReal, filepath.Clean(tmp)+string(filepath.Separator)) || strings.Contains(selfReal, "go-build") {
-		return "", fmt.Errorf("this is a temporary 'go run' build (%s) - build or install delistd first, then set up the schedule from that binary", selfReal)
+		return "", fmt.Errorf("this is a temporary 'go run' build (%s) - build or install outis first, then set up the schedule from that binary", selfReal)
 	}
-	if onPath, err := exec.LookPath("delistd"); err == nil {
+	if onPath, err := exec.LookPath("outis"); err == nil {
 		if abs, err := filepath.Abs(onPath); err == nil {
 			if real, err := filepath.EvalSymlinks(abs); err == nil && real == selfReal {
 				return abs, nil
@@ -183,8 +153,7 @@ func StableExecutable() (string, error) {
 
 // Supported reports whether Install can set up an OS job on this platform.
 func Supported() bool {
-	// a container has no launchd/systemd: use serve's in-app scheduler or
-	// `delistd auto` there instead
+	// a container has no launchd/systemd: serve's in-app scheduler does it there
 	if config.InContainer() {
 		return false
 	}
@@ -222,20 +191,23 @@ func unitFile() (string, error) {
 	return "", fmt.Errorf("no OS scheduler support on %s", goos)
 }
 
-// Installed reports whether the OS job is set up. False on unsupported
-// platforms.
+// Installed reports whether an OS job is set up, under the current name or as
+// one from before the rename that still runs. False on unsupported platforms.
 func Installed() bool {
 	path, err := unitFile()
-	if err != nil {
-		return false
-	}
-	_, err = os.Stat(path)
-	return err == nil
+	return err == nil && (exists(path) || delistdJobRuns())
 }
 
-// Install writes and loads the OS job, replacing any earlier one.
+// Install writes and loads the OS job, replacing any earlier one. A job under
+// an old name goes only once the new one is loaded.
 func Install(j Job) error {
-	removeLegacy()
+	if err := install(j); err != nil {
+		return err
+	}
+	return removeLegacy()
+}
+
+func install(j Job) error {
 	switch goos {
 	case "darwin":
 		path, err := launchdPath()
@@ -271,7 +243,10 @@ func Install(j Job) error {
 // Remove unloads and deletes the OS job. Removing a job that isn't
 // installed is not an error.
 func Remove() error {
-	removeLegacy()
+	return errors.Join(removeLegacy(), removeCurrent())
+}
+
+func removeCurrent() error {
 	switch goos {
 	case "darwin":
 		path, err := launchdPath()

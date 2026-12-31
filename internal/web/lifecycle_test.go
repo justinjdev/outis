@@ -100,13 +100,13 @@ func TestStartPortInUse(t *testing.T) {
 }
 
 func TestBrowserCommand(t *testing.T) {
-	t.Setenv(noBrowserEnv, "")
+	t.Setenv("OUTIS_"+noBrowserEnv, "")
 	for goos, want := range map[string]string{"darwin": "open", "linux": "xdg-open", "windows": "cmd", "plan9": ""} {
 		if cmd, _ := browserCommand(goos, "http://localhost:8080"); cmd != want {
 			t.Errorf("%s: %q, want %q", goos, cmd, want)
 		}
 	}
-	t.Setenv(noBrowserEnv, "1")
+	t.Setenv("OUTIS_"+noBrowserEnv, "1")
 	if cmd, _ := browserCommand("darwin", "http://localhost:8080"); cmd != "" {
 		t.Errorf("%s set: %q, want no command", noBrowserEnv, cmd)
 	}

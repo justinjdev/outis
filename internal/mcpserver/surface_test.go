@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/browser"
 	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/justinjdev/outis/internal/browser"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

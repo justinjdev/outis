@@ -75,8 +75,8 @@
     });
 
     // Job polling. The job runs on the server whatever is watching it. A page
-    // that starts a job calls window.delistdJobPoll.start(id) and listens for
-    // the "delistd:job-update" event on window, so there is one poll loop per
+    // that starts a job calls window.outisJobPoll.start(id) and listens for
+    // the "outis:job-update" event on window, so there is one poll loop per
     // page and not one per script.
     let jobId = null;
     let timer = null;
@@ -105,12 +105,12 @@
                 // stop, and tell the page so no card hangs "in progress"
                 stop();
                 showIndicator(null);
-                window.dispatchEvent(new CustomEvent('delistd:job-update', {detail: {id: jobId, status: 'error', error_type: 'lost'}}));
+                window.dispatchEvent(new CustomEvent('outis:job-update', {detail: {id: jobId, status: 'error', error_type: 'lost'}}));
                 return;
             }
             const job = await resp.json();
             showIndicator(job);
-            window.dispatchEvent(new CustomEvent('delistd:job-update', {detail: job}));
+            window.dispatchEvent(new CustomEvent('outis:job-update', {detail: job}));
             if (job.status !== 'running') stop();
         } catch (err) {
             console.error('job poll error:', err);
@@ -124,7 +124,7 @@
         timer = setInterval(poll, 1500);
     }
 
-    window.delistdJobPoll = {start, stop, get jobId() { return jobId; }};
+    window.outisJobPoll = {start, stop, get jobId() { return jobId; }};
 
     document.addEventListener('DOMContentLoaded', async () => {
         if (!document.getElementById('global-job-indicator')) return; // the login page

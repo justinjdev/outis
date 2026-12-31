@@ -132,7 +132,7 @@ func classify(email *Email) (ClassifiedResponse, points) {
 
 	if anyPattern(testEmailPatterns, subject) || anyPattern(testEmailPatterns, content) {
 		res.Type, res.Confidence = ResponseSuccess, 1.0
-		res.Reason = "Test email from Delistd - email configuration verified"
+		res.Reason = "Test email from Outis - email configuration verified"
 		return res, nil
 	}
 

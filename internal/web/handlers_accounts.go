@@ -8,11 +8,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/country"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/social"
 	"github.com/go-chi/chi/v5"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/country"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/social"
 )
 
 type accountRow struct {
@@ -44,7 +44,7 @@ type categoryChip struct {
 	Active bool
 }
 
-// handleAccounts is the web view of `delistd social`: the platforms popular
+// handleAccounts is the Accounts tab: the platforms popular
 // where the profile lives (limited to the saved categories) by default,
 // everything by search or category.
 func (s *Server) handleAccounts(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +56,7 @@ func (s *Server) handleAccounts(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/settings#social", http.StatusSeeOther)
 		return
 	}
-	// ?country= is `delistd social --country`: see another country's routes
+	// ?country= lets a person see another country's routes
 	own := s.activeProfile(r).Country
 	code := own
 	if c, ok := country.Code(r.URL.Query().Get("country")); ok {

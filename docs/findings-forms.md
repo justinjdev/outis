@@ -18,7 +18,7 @@ Read-only checks on 2026-12-31 from a home connection in Texas. Nothing was type
 ## Better by email
 
 - Spokeo (and AnyWho, which redirects to it): the form requires the URL of your listing. The inherited list also has privacy@spokeo.com.
-- BeenVerified, PeopleFinders, Nuwber, NumLookup, MyLife: Delistd lists an address. MyLife's has bounced.
+- BeenVerified, PeopleFinders, Nuwber, NumLookup, MyLife: Outis lists an address. MyLife's has bounced.
 
 ## Not suitable for unattended use
 
@@ -38,12 +38,12 @@ Human check test: TruePeopleSearch and FastPeopleSearch timed out with the user 
 Source: `pir/pir-impl/src/main/assets/brokers` in duckduckgo/Android at ff6560d (Apache-2.0). 101 playbooks, 42 active. Read only, not run.
 
 - **PeopleFinders is the parent opt-out for six of the eight uncovered sites:** TruePeopleSearch, FastPeopleSearch, USPhonebook, SearchPeopleFree, SmartBackgroundChecks and PeopleSearchNow. Also for advancedbackgroundchecks, cyberbackgroundchecks, fastbackgroundcheck and usa-people-search. This is DuckDuckGo's modelling, not a statement by PeopleFinders.
-- The PeopleFinders form shows our browser a human check. Delistd lists customercare@peoplefinders.com, taken from the California and Oregon broker registries. Whether an emailed request also clears the six sites is unknown.
+- The PeopleFinders form shows our browser a human check. Outis lists customercare@peoplefinders.com, taken from the California and Oregon broker registries. Whether an emailed request also clears the six sites is unknown.
 - **Whitepages has a second route:** a Zendesk request form with no CAPTCHA step in the playbook and a Texas option. It is also the parent for 411.com and peoplesearch.com. This replaces the "not suitable" entry above, subject to a check in our browser.
 - Five other active playbooks have their own form and no CAPTCHA step: americaphonebook, floridaparcels, menstoppingviolence, nictusa, unitedstatesphonebook. All five need the person's listing found first. Not opened by us. InfoTracer and KidsLiveSafe were listed here at first, but both have a Turnstile check.
 - NationalPublicData needs the listing URL and a Turnstile token. FamilyTreeNow has no playbook. Both stay uncovered.
 - Steps that call DuckDuckGo's CAPTCHA solving are not reused.
-- Intelius: Delistd lists privacy@intelius.com as well as the PeopleConnect form.
+- Intelius: Outis lists privacy@intelius.com as well as the PeopleConnect form.
 
 ## Live check of the 411.com form, 2026-12-31
 

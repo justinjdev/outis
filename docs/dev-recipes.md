@@ -5,7 +5,7 @@ Checklists for the changes that come up again and again, for people and for AI a
 Rules for every recipe, and for an assistant doing them:
 
 - Work on a branch and don't push, open a PR or trigger CI unless the person asked you to in that message.
-- Never send email, submit a form or approve an MCP batch from a development session. Use `--dry-run`, `delistd draft`, `delistd mcp --demo` or a scratch `--config`. Never put `config.yaml`, `history.db` or an app password in a prompt ([ai-assistants.md](ai-assistants.md#risks)).
+- Never send email, submit a form or approve an MCP batch from a development session. Use `outis mcp --demo` or a scratch home folder ([CONTRIBUTING.md](../CONTRIBUTING.md#safe-setup)). Never put `config.yaml`, `history.db` or an app password in a prompt ([ai-assistants.md](ai-assistants.md#risks)).
 - Commit messages are Conventional Commits with a scope (`fix(brokers):`, `feat(template):`, `docs:`), with no `Co-Authored-By` or other attribution trailer.
 - Update the tests and the docs in the same change.
 
@@ -15,18 +15,18 @@ Toolchain: Go 1.26 and golangci-lint 2.x, pinned in `mise.toml` and CI.
 
 Entries live in `data/brokers.yaml` (and the smaller `data/brokers-verified.yaml`). Fields are in [architecture.md](architecture.md#broker).
 
-1. Find the entry, or confirm it's new: `grep -n 'id: <id>' data/brokers.yaml`, `go run ./cmd/delistd brokers list --search <name>`.
+1. Find the entry, or confirm it's new: `grep -n 'id: <id>' data/brokers.yaml`, `grep -n -i '<name>' data/brokers.yaml`.
 2. Verify the channel yourself: fetch the broker's privacy page or registry entry and record the date and source in `notes:` (`notes: '<summary> (YYYY-MM-DD): <source>'`). A channel with no dated verification is unconfirmed.
-3. Edit the entry, or use `go run ./cmd/delistd brokers add` for a new one (it writes `./data/brokers.yaml` in a checkout).
+3. Edit the entry, or write a new one.
    - Email route: `email: privacy@example.com`.
-   - Form-only: `email: ""` plus `opt_out_url:`. `send` skips it; it appears as a task.
+   - Form-only: `email: ""` plus `opt_out_url:`. Sending skips it; it appears as a task.
    - One-country holder: add `countries: [XX]` (upper-case ISO code) only where the broker's own reply, policy or registry entry says so, and say where in `notes:`. Unscoped single-country bureaus get a request from every profile and complain.
    - `language: <iso639-1>` only if a `gdpr.<lang>` letter exists.
    - Category: one of `people-search`, `marketing`, `background-check`, `financial-b2b`, `data-intermediary`, `device-id-only`, `requires-id`, `ai-provider` (AI companies, opt-in through `options.ai_providers`; ChooseLetter sends them the English `ai-provider` letter, not the profile's). `financial-b2b` is credit reference, fraud prevention, identity verification and B2B data (users can exclude it via `options.excluded_categories`); put a bureau's marketing route in a separate `marketing` entry and say in `notes` what a request can achieve.
 4. Put the file in canonical form, then validate:
    ```bash
    go test ./internal/broker -run TestEmbeddedListsCanonical -update
-   go run ./cmd/delistd validate-brokers
+   go run ./scripts/brokercheck validate
    go test ./internal/broker
    ```
    `TestEmbeddedListsCanonical` fails until the YAML matches what `yaml.Marshal` writes. `TestEmbeddedBrokerDataValid` and `TestEmbeddedVerifiedDataValid` run the structure checks (ids unique, regions, emails, URLs, entry count).
@@ -47,7 +47,7 @@ A new request letter (for example another country's law). Use an existing one as
 4. `internal/evidence/evidence.go`: for a local-law letter put the citation in its `LocalLaws` row (see step 6); otherwise add a case to `legalBasisFor` with the citation and the deadline the export should use. Check the later `switch` cases there that group templates by regulator (`ccpa`, `cpa`).
 5. A new authority goes in `data/authorities.yaml` (`country`, `code`, `region`, `authority`, `acronym`, `website`, `law` for non-GDPR). `internal/dpa` reads it. Run `go test ./internal/dpa` (add the new `code` to `TestForCountry` if it's a lookup you rely on).
 6. A local-law letter for a country (replaces `gdpr` automatically): also one row in `LocalLaws` in `internal/config/locallaw.go` (country, language, name, authority, subject, basis) and a `complaint.<name>.tmpl` in `internal/complaint` ([architecture.md](architecture.md#templates)).
-7. User-facing text naming the templates: `config.Options.Template` comment in `internal/config/options.go`, the `init` prompt in `cmd/delistd/cmd_init.go`, `config.example.yaml`, [templates.md](templates.md), [commands.md](commands.md), [configuration.md](configuration.md).
+7. User-facing text naming the templates: `config.Options.Template` comment in `internal/config/options.go`, `config.example.yaml`, [templates.md](templates.md), [commands.md](commands.md), [configuration.md](configuration.md).
 8. Tests: add the name to the loops in `internal/template/smoke_test.go` and `errors_test.go`, add a render test beside `cpa_test.go`, an evidence case in `internal/evidence/evidence_test.go`, an options case in `internal/config/options_test.go`, and a settings case in `internal/web/handlers_settings_test.go`.
 9. The Settings page changed, so refresh the web snapshot and i18n keys (next recipe).
    ```bash
@@ -76,7 +76,7 @@ The UI is English in the templates and translated afterwards from `internal/i18n
 6. Styling: no inline styles, no new CSS toolchain. A class used in a template needs a rule and vice versa: `go test ./internal/web -run 'TestStylesheetClasses|TestTemplateUtility'` ([architecture.md](architecture.md#web-ui-static-assets)).
 7. Accessibility: `scripts/a11y/run.sh` builds the app on fictional data and runs axe-core (needs Go, Node and Chrome; pass the Chrome path as an argument if it isn't on `PATH`). Add a new page to its URL list.
 8. Layout: `scripts/a11y/overflow.sh [chrome]` loads the app's pages (one and two profiles, and the setup wizard) in all 35 languages at nine widths from 320 to 1280 px and fails on sideways page scroll, text clipped by an `overflow: hidden` box, a button label wider than its button, and an unisolated `{{.Token}}` on a right-to-left page. Allow-list (in the header of `scripts/a11y/overflow.mjs`): an ellipsized element that carries a `title`. A long translated label should wrap or ellipsize in CSS, not be shortened. Add a new page to its URL list too.
-9. Browser tests (`internal/browser`, `internal/mcpserver`) use Chrome or Chromium. They look for one on `PATH`, in `/Applications`, then in a Playwright download (`npx playwright install chromium`); set `DELISTD_TEST_CHROME=/path/to/chrome` to pick another, otherwise they skip. CI requires it.
+9. Browser tests (`internal/browser`, `internal/mcpserver`) use Chrome or Chromium. They look for one on `PATH`, in `/Applications`, then in a Playwright download (`npx playwright install chromium`); set `OUTIS_TEST_CHROME=/path/to/chrome` to pick another, otherwise they skip. CI requires it.
 
 A new language also needs an entry in `i18n.Names` and `docs/languages.md`.
 

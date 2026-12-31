@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        `delistd social` lists where to delete an account or ask for your data to be deleted on services that don't take removal emails: social networks, dating, shopping, transport, delivery and more, per country where a brand runs separate sites. Entries live in [data/social.yaml](https://github.com/justinjdev/outis/blob/outis/data/social.yaml). A pull request is welcome too; each entry needs an https delete or request URL, a source page and a researched date.
+        The Accounts page lists where to delete an account or ask for your data to be deleted on services that don't take removal emails: social networks, dating, shopping, transport, delivery and more, per country where a brand runs separate sites. Entries live in [data/social.yaml](https://github.com/justinjdev/outis/blob/outis/data/social.yaml). A pull request is welcome too; each entry needs an https delete or request URL, a source page and a researched date.
   - type: dropdown
     id: kind
     attributes:

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/testenv"
+	"github.com/justinjdev/outis/internal/testenv"
 )
 
 func TestProfileHelpers(t *testing.T) {
@@ -116,11 +116,6 @@ func TestApplyInboxDefaults(t *testing.T) {
 	if in.Server != "imap.fastmail.com" || in.Port != 993 || in.Folder != "INBOX" || in.ArchiveFolder != "Outis" {
 		t.Errorf("fastmail defaults = %+v", in)
 	}
-	legacy := InboxConfig{Provider: "outlook"}
-	ApplyInboxDefaults(&legacy)
-	if legacy.Server != "outlook.office365.com" {
-		t.Errorf("legacy outlook = %+v", legacy)
-	}
 	kept := InboxConfig{Provider: "fastmail", Server: "imap.custom.example", Port: 143}
 	ApplyInboxDefaults(&kept)
 	if kept.Server != "imap.custom.example" || kept.Port != 143 {
@@ -166,7 +161,7 @@ func TestTLSHelpers(t *testing.T) {
 func TestDefaultConfigPathAndPermissions(t *testing.T) {
 	home := t.TempDir()
 	testenv.SetHome(t, home)
-	if got := DefaultConfigPath(); got != filepath.Join(home, ".delistd", "config.yaml") {
+	if got := DefaultConfigPath(); got != filepath.Join(home, ".outis", "config.yaml") {
 		t.Errorf("DefaultConfigPath = %q", got)
 	}
 

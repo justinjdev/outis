@@ -25,15 +25,12 @@ func TestStartGivesUpWhenChromeNeverAnswers(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Timeout = time.Second
 	cfg.ExecutablePath = script
-	b, err := New(cfg, testProfile(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := New(cfg)
 	defer b.Close()
 	first := b.ctx
 
 	began := time.Now()
-	err = b.start()
+	err := b.start()
 	if !errors.Is(err, errStartTimeout) {
 		t.Fatalf("start() = %v, want errStartTimeout", err)
 	}

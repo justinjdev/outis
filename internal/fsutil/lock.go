@@ -42,7 +42,7 @@ func Lock(path string, timeout time.Duration) (release func(), err error) {
 			return release, nil
 		}
 		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("timed out after %s waiting for %s (another delistd process holds it)", timeout, path)
+			return nil, fmt.Errorf("timed out after %s waiting for %s (another Outis process holds it)", timeout, path)
 		}
 		// polling keeps one non-blocking primitive per platform and a wait that can't hang
 		time.Sleep(20 * time.Millisecond)

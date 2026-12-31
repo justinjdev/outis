@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/drumandbytes/delistd/internal/browser"
-	"github.com/drumandbytes/delistd/internal/history"
 	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/justinjdev/outis/internal/browser"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 // Schema-only types for tools/list; handlers still build maps. The SDK validates

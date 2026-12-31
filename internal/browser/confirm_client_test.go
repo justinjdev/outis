@@ -167,18 +167,3 @@ func TestMustCIDRPanicsOnGarbage(t *testing.T) {
 	}()
 	mustCIDR("not-a-cidr")
 }
-
-func TestCaptchaDescriptionsAreDistinct(t *testing.T) {
-	seen := map[string]string{}
-	for _, typ := range []string{CaptchaTypeRecaptchaV2, CaptchaTypeRecaptchaV3, CaptchaTypeHCaptcha, CaptchaTypeTurnstile,
-		CaptchaTypeFunCaptcha, CaptchaTypeCloudflare, CaptchaTypeImageCaptcha, CaptchaTypeTextCaptcha, CaptchaTypeUnknown} {
-		d := CaptchaInfo{Found: true, Type: typ}.GetCaptchaDescription()
-		if d == "" {
-			t.Errorf("%s: empty description", typ)
-		}
-		if prev, dup := seen[d]; dup && typ != CaptchaTypeUnknown {
-			t.Errorf("%s and %s share a description", typ, prev)
-		}
-		seen[d] = typ
-	}
-}

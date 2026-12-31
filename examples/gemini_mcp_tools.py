@@ -1,14 +1,14 @@
-"""Convert `delistd mcp` tools for the Google GenAI Python SDK.
+"""Convert `outis mcp` tools for the Google GenAI Python SDK.
 
 google-genai 3.12.0 crashes in mcp_to_gemini_tool on any schema that has
 `additionalProperties: false` (AttributeError: 'bool' object has no attribute
-'items'). Delistd keeps that keyword on purpose, so strip it from the
+'items'). Outis keeps that keyword on purpose, so strip it from the
 client-side copy before converting. The server is unchanged.
 
     pip install google-genai mcp
-    python examples/gemini_mcp_tools.py /path/to/delistd
+    python examples/gemini_mcp_tools.py /path/to/outis
 
-The demo starts `delistd mcp --demo` (fake data) and makes no network calls.
+The demo starts `outis mcp --demo` (fake data) and makes no network calls.
 """
 import asyncio
 import sys
@@ -43,4 +43,4 @@ async def main(binary):
 
 
 if __name__ == "__main__":
-    asyncio.run(main(sys.argv[1] if len(sys.argv) > 1 else "delistd"))
+    asyncio.run(main(sys.argv[1] if len(sys.argv) > 1 else "outis"))

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/testenv"
+	"github.com/justinjdev/outis/internal/testenv"
 )
 
 func TestValidateCatchesFieldProblems(t *testing.T) {

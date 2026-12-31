@@ -17,11 +17,11 @@ import (
 // --- no Chrome needed ---------------------------------------------------
 
 func TestNewAutomationSessionNeedsApprovedDomains(t *testing.T) {
-	if _, err := NewAutomationSession(DefaultConfig(), testProfile(), URLPolicy{}); err == nil || !strings.Contains(err.Error(), "no approved domains") {
+	if _, err := NewAutomationSession(DefaultConfig(), URLPolicy{}); err == nil || !strings.Contains(err.Error(), "no approved domains") {
 		t.Fatalf("a broker with no domains: %v", err)
 	}
 	// Chrome starts lazily, so building and closing a session needs no browser.
-	s, err := NewAutomationSession(DefaultConfig(), testProfile(), NewURLPolicy("https://broker.example", ""))
+	s, err := NewAutomationSession(DefaultConfig(), NewURLPolicy("https://broker.example", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestPolicyEdgeCases(t *testing.T) {
 func TestOpenReportsChromeThatCannotStart(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.ExecutablePath = "/nonexistent/chrome"
-	s, err := NewAutomationSession(cfg, testProfile(), URLPolicy{LocalOrigin: "http://127.0.0.1:1"})
+	s, err := NewAutomationSession(cfg, URLPolicy{LocalOrigin: "http://127.0.0.1:1"})
 	if err != nil {
 		t.Fatal(err)
 	}

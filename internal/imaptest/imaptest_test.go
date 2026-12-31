@@ -9,7 +9,7 @@ import (
 
 	"github.com/emersion/go-imap/client"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 // A client that hangs up right after STARTTLS leaves the server still upgrading

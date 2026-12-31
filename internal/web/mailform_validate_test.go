@@ -6,7 +6,7 @@ package web
 import (
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 func TestMailFormValidateBranches(t *testing.T) {
@@ -25,9 +25,6 @@ func TestMailFormValidateBranches(t *testing.T) {
 		{"no password when required", with(func(f *mailForm) { f.Password = "" }), "smtp", true, "mail_password"},
 		{"no password needed on edit", with(func(f *mailForm) { f.Password = "" }), "smtp", false, ""},
 		{"relay without TLS needs no login", with(func(f *mailForm) { f.Password = ""; f.NoTLS = true }), "smtp", true, ""},
-		{"relay without TLS cannot use Microsoft sign-in", with(func(f *mailForm) { f.NoTLS, f.OAuth = true, true }), "smtp", true, "smtp_tls"},
-		{"oauth not signed in", with(func(f *mailForm) { f.OAuth, f.Password = true, "" }), "smtp", true, "oauth"},
-		{"oauth signed in", with(func(f *mailForm) { f.OAuth = true }), "smtp", true, ""},
 		{"no smtp host", with(func(f *mailForm) { f.SMTPHost = "" }), "smtp", true, "smtp_host"},
 		{"bad smtp port", with(func(f *mailForm) { f.SMTPPort = 0 }), "smtp", true, "smtp_host"},
 		{"imap mode ignores smtp", with(func(f *mailForm) { f.SMTPHost, f.SMTPPort = "", 0 }), "imap", true, ""},

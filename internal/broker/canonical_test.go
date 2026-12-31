@@ -8,7 +8,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/drumandbytes/delistd/data"
+	"github.com/justinjdev/outis/data"
 	"gopkg.in/yaml.v3"
 )
 

@@ -10,9 +10,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/dpa"
-	"github.com/drumandbytes/delistd/internal/email"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/dpa"
+	"github.com/justinjdev/outis/internal/email"
 )
 
 // Setup wizard handlers
@@ -107,7 +107,7 @@ func (s *Server) handleSetupEmail(w http.ResponseWriter, r *http.Request) {
 
 		form := readMailForm(r)
 		if form.Username != "" {
-			form.keepStored(prev.SMTP.Username, prev.SMTP.Password, prev.SMTP.Auth, prev.SMTP.ClientID,
+			form.keepStored(prev.SMTP.Username, prev.SMTP.Password, prev.SMTP.Auth,
 				sameServer(form.SMTPHost, form.SMTPPort, prev.SMTP.Host, prev.SMTP.Port))
 		}
 		if errors := form.validate("smtp", true); len(errors) > 0 {
@@ -308,7 +308,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) getOrCreateSession(w http.ResponseWriter, r *http.Request) *Session {
 	// Check for existing session
-	cookie, err := r.Cookie("delistd_session")
+	cookie, err := r.Cookie("outis_session")
 	if err == nil && cookie.Value != "" {
 		session := s.sessions.Get(cookie.Value)
 		if session != nil {
@@ -323,7 +323,7 @@ func (s *Server) getOrCreateSession(w http.ResponseWriter, r *http.Request) *Ses
 
 	// Set secure session cookie (ID only, no credentials)
 	http.SetCookie(w, &http.Cookie{ //nolint:gosec // setup-session ID on a localhost HTTP UI; HttpOnly and SameSite=Strict are set
-		Name:     "delistd_session",
+		Name:     "outis_session",
 		Value:    sessionID,
 		Path:     "/",
 		MaxAge:   1800, // 30 minutes
@@ -336,13 +336,13 @@ func (s *Server) getOrCreateSession(w http.ResponseWriter, r *http.Request) *Ses
 	// updateSession(r) right after this, and on a fresh install r has no
 	// session cookie yet - without this the profile never persists and the
 	// wizard loops back to step one.
-	r.AddCookie(&http.Cookie{Name: "delistd_session", Value: sessionID}) //nolint:gosec // setup-session ID on a localhost HTTP UI; HttpOnly and SameSite=Strict are set
+	r.AddCookie(&http.Cookie{Name: "outis_session", Value: sessionID}) //nolint:gosec // setup-session ID on a localhost HTTP UI; HttpOnly and SameSite=Strict are set
 
 	return s.sessions.Get(sessionID)
 }
 
 func (s *Server) getSession(r *http.Request) *Session {
-	cookie, err := r.Cookie("delistd_session")
+	cookie, err := r.Cookie("outis_session")
 	if err != nil || cookie.Value == "" {
 		return nil
 	}
@@ -350,7 +350,7 @@ func (s *Server) getSession(r *http.Request) *Session {
 }
 
 func (s *Server) updateSession(r *http.Request, updateFn func(*Session)) bool {
-	cookie, err := r.Cookie("delistd_session")
+	cookie, err := r.Cookie("outis_session")
 	if err != nil || cookie.Value == "" {
 		return false
 	}
@@ -358,13 +358,13 @@ func (s *Server) updateSession(r *http.Request, updateFn func(*Session)) bool {
 }
 
 func (s *Server) clearSession(w http.ResponseWriter, r *http.Request) {
-	cookie, err := r.Cookie("delistd_session")
+	cookie, err := r.Cookie("outis_session")
 	if err == nil && cookie.Value != "" {
 		s.sessions.Delete(cookie.Value)
 	}
 
 	http.SetCookie(w, &http.Cookie{ //nolint:gosec // setup-session ID on a localhost HTTP UI; HttpOnly and SameSite=Strict are set
-		Name:     "delistd_session",
+		Name:     "outis_session",
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,

@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
+	"github.com/justinjdev/outis/internal/broker"
 )
 
 // reviewed is the state of a vendor's entry when someone last looked at it.

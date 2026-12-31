@@ -21,7 +21,6 @@ import (
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
-	"github.com/drumandbytes/delistd/internal/config"
 )
 
 // URLPolicy is scoped to one broker, never the whole directory. Only the hosts in
@@ -186,15 +185,11 @@ type AutomationSession struct {
 	networkBlocked string
 }
 
-func NewAutomationSession(cfg BrowserConfig, p *config.Profile, policy URLPolicy) (*AutomationSession, error) {
+func NewAutomationSession(cfg BrowserConfig, policy URLPolicy) (*AutomationSession, error) {
 	if len(policy.Domains) == 0 && policy.LocalOrigin == "" {
 		return nil, fmt.Errorf("broker has no approved domains")
 	}
-	b, err := New(cfg, p, policy.Domains)
-	if err != nil {
-		return nil, err
-	}
-	return &AutomationSession{b: b, policy: policy}, nil
+	return &AutomationSession{b: New(cfg), policy: policy}, nil
 }
 
 func (s *AutomationSession) Close() { s.b.Close() }
@@ -360,7 +355,7 @@ func (s *AutomationSession) Observe(caller context.Context) (*Snapshot, error) {
 		if err != nil {
 			return err
 		}
-		world, err := cdp.Call(ctx, t, page.CreateIsolatedWorld, page.CreateIsolatedWorldParams{FrameID: tree.FrameTree.Frame.ID, WorldName: "delistd-automation"})
+		world, err := cdp.Call(ctx, t, page.CreateIsolatedWorld, page.CreateIsolatedWorldParams{FrameID: tree.FrameTree.Frame.ID, WorldName: "outis-automation"})
 		s.world = world.ExecutionContextID
 		return err
 	})); err != nil {
@@ -376,7 +371,7 @@ func (s *AutomationSession) Observe(caller context.Context) (*Snapshot, error) {
 	if err := s.evaluate(ctx, detectCaptchaJS, &captcha); err != nil {
 		return nil, err
 	}
-	if (CaptchaInfo{Found: captcha != "", Type: captcha}).IsCaptchaBlocking() {
+	if captchaBlocks(captcha) {
 		var solved bool
 		if err := s.evaluate(ctx, `Array.from(document.querySelectorAll('[name="g-recaptcha-response"], [name="h-captcha-response"], [name="cf-turnstile-response"]')).some(e => !!e.value)`, &solved); err != nil {
 			return nil, err
@@ -391,7 +386,7 @@ func (s *AutomationSession) Observe(caller context.Context) (*Snapshot, error) {
 	}
 	s.mu.Unlock()
 	if s.b.config.ScreenshotDir != "" && !snap.SensitiveControls {
-		name, err := s.b.takeScreenshotQuality(ctx, "mcp", rand.Text(), 100)
+		name, err := s.b.takeScreenshot(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("save task evidence: %w", err)
 		}
@@ -414,7 +409,7 @@ func (s *AutomationSession) Act(caller context.Context, snapshot, ref, action, v
 		URL   string `json:"url"`
 		Error string `json:"error"`
 	}
-	if err := s.evaluate(ctx, `((a) => { const e = globalThis.__delistdNodes?.[Number(a.ref.slice(1))]; if (!e || !e.isConnected || !/^e\d+$/.test(a.ref)) return {error:'Control changed; observe again'}; return {url: e.href || e.formAction || e.form?.action || location.href}; })(`+string(arg)+`)`, &target); err != nil {
+	if err := s.evaluate(ctx, `((a) => { const e = globalThis.__outisNodes?.[Number(a.ref.slice(1))]; if (!e || !e.isConnected || !/^e\d+$/.test(a.ref)) return {error:'Control changed; observe again'}; return {url: e.href || e.formAction || e.form?.action || location.href}; })(`+string(arg)+`)`, &target); err != nil {
 		return nil, err
 	}
 	if target.Error != "" {
@@ -449,7 +444,7 @@ func (s *AutomationSession) Act(caller context.Context, snapshot, ref, action, v
 const observeAutomationJS = `(() => {
  const visible = e => !!(e.getClientRects().length) && getComputedStyle(e).visibility !== 'hidden';
  const nodes = Array.from(document.querySelectorAll('input,select,textarea,button,a[href],[role="button"]')).filter(visible).slice(0,150);
- globalThis.__delistdNodes = nodes;
+ globalThis.__outisNodes = nodes;
  const label = e => { if(e.labels?.[0]) { const l=e.labels[0].cloneNode(true); l.querySelectorAll('input,select,textarea,button').forEach(n=>n.remove()); return l.textContent; } return e.getAttribute('aria-label')||e.innerText||e.placeholder||e.name||''; };
  const sensitive = e => ['password','file'].includes(e.type)||['one-time-code','current-password','new-password'].includes(e.autocomplete)||/^(otp|passcode|ssn|passport|national.?id|id.?number)$/i.test(e.name||e.id||'');
  const controls = nodes.map((e,i) => ({ref:'e'+i, tag:e.tagName.toLowerCase(), type:e.type||'', label:label(e).trim().replace(/\s+/g,' ').slice(0,200), value:sensitive(e)?'':String(e.value||'').slice(0,500), required:!!e.required, options:e.options?Array.from(e.options).map(o=>o.text):undefined}));
@@ -464,7 +459,7 @@ const observeAutomationJS = `(() => {
 })()`
 
 const actAutomationJS = `(a) => {
- const e = globalThis.__delistdNodes?.[Number(a.ref.slice(1))];
+ const e = globalThis.__outisNodes?.[Number(a.ref.slice(1))];
  if (!e || !e.isConnected || e.disabled || !e.getClientRects().length) return 'Control unavailable; observe again';
  if (['password','file'].includes(e.type)||['one-time-code','current-password','new-password'].includes(e.autocomplete)||/^(otp|passcode|ssn|passport|national.?id|id.?number)$/i.test(e.name||e.id||'')) return 'This field requires the user';
  if (a.action==='click') {

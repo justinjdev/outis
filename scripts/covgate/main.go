@@ -24,7 +24,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const module = "github.com/drumandbytes/delistd/"
+const module = "github.com/justinjdev/outis/"
 
 type block struct {
 	file       string

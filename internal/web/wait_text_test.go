@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 // The pages tell people how long a broker is left alone. Those numbers are

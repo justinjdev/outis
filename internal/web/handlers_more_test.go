@@ -5,7 +5,7 @@ package web
 
 import (
 	"errors"
-	"github.com/drumandbytes/delistd/data"
+	"github.com/justinjdev/outis/data"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/schedule"
-	"github.com/drumandbytes/delistd/internal/smtptest"
-	"github.com/drumandbytes/delistd/internal/testenv"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/schedule"
+	"github.com/justinjdev/outis/internal/smtptest"
+	"github.com/justinjdev/outis/internal/testenv"
 )
 
 // sessionRequest builds a request carrying a wizard session set up by fill.
@@ -33,7 +33,7 @@ func sessionRequest(t *testing.T, s *Server, method, target string, fill func(*S
 		t.Fatal(err)
 	}
 	s.sessions.Update(id, fill)
-	req.AddCookie(&http.Cookie{Name: "delistd_session", Value: id}) //nolint:gosec // test client cookie
+	req.AddCookie(&http.Cookie{Name: "outis_session", Value: id}) //nolint:gosec // test client cookie
 	return req
 }
 

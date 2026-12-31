@@ -9,10 +9,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/history"
 )
 
-// handleAPIListingCheck is the web twin of `delistd listed mark`. Never contacts
+// handleAPIListingCheck records whether a broker still lists the person. Never contacts
 // the broker; logs neither link nor name. Re-renders the row's check block and
 // the mobile one (out of band).
 func (s *Server) handleAPIListingCheck(w http.ResponseWriter, r *http.Request) {

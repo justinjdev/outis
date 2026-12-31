@@ -13,8 +13,8 @@ import (
 	"github.com/chromedp/chromedp/remote"
 )
 
-// DELISTD_CHROME_URL path: Delistd attaches to a Chrome somebody else started
-// (the compose sidecar) and applies the user agent and window over CDP.
+// OUTIS_CHROME_URL path: Outis attaches to a Chrome somebody else started
+// (the compose sidecar) and applies the window size over CDP.
 func TestRemoteChromeIsDrivenOverCDP(t *testing.T) {
 	requireChrome(t).Close() // skips when there is no browser
 
@@ -39,11 +39,7 @@ func TestRemoteChromeIsDrivenOverCDP(t *testing.T) {
 
 	cfg := DefaultConfig()
 	cfg.RemoteURL = "http://127.0.0.1:" + strconv.Itoa(port)
-	cfg.UserAgent = "delistd-remote-test"
-	b, err := New(cfg, testProfile(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := New(cfg)
 	defer b.Close()
 	if err := b.start(); err != nil {
 		t.Fatalf("start against the remote Chrome: %v", err)
@@ -55,8 +51,8 @@ func TestRemoteChromeIsDrivenOverCDP(t *testing.T) {
 	if err != nil || title != "remote" {
 		t.Fatalf("title = %q, %v", title, err)
 	}
-	ua, err := chromedp.Run(b.ctx, chromedp.Evaluate[string]("navigator.userAgent"))
-	if err != nil || ua != "delistd-remote-test" {
-		t.Errorf("user agent = %q, %v; start() should override it over CDP", ua, err)
+	width, err := chromedp.Run(b.ctx, chromedp.Evaluate[int]("window.innerWidth"))
+	if err != nil || width != cfg.WindowWidth {
+		t.Errorf("window width = %d, %v; start() should set it over CDP", width, err)
 	}
 }

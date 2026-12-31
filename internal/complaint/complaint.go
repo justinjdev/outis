@@ -15,11 +15,11 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/dpa"
-	"github.com/drumandbytes/delistd/internal/evidence"
-	"github.com/drumandbytes/delistd/internal/history"
-	emailtmpl "github.com/drumandbytes/delistd/internal/template"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/dpa"
+	"github.com/justinjdev/outis/internal/evidence"
+	"github.com/justinjdev/outis/internal/history"
+	emailtmpl "github.com/justinjdev/outis/internal/template"
 )
 
 //go:embed templates/*.tmpl

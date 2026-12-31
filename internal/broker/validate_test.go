@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/data"
+	"github.com/justinjdev/outis/data"
 )
 
 func TestEmbeddedBrokerDataValid(t *testing.T) {

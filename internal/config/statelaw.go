@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/country"
+	"github.com/justinjdev/outis/internal/country"
 )
 
 // StateLaw is one US state's privacy law, as its letter cites it. California,

@@ -21,8 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/oauth"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 // Sender is the part of SMTPSender that callers (and their test stubs) need.
@@ -57,7 +56,7 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) Result {
 		return fail(fmt.Errorf("subject contains invalid characters"))
 	}
 
-	auth, err := s.authenticator(ctx)
+	auth, err := s.authenticator()
 	if err != nil {
 		return fail(err)
 	}
@@ -80,10 +79,9 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) Result {
 	return Result{Success: true, MessageID: messageID}
 }
 
-// authenticator is the login for the configured account: a password or an
-// OAuth token. It is nil when the connection is not TLS, since credentials
-// must never cross in plaintext.
-func (s *SMTPSender) authenticator(ctx context.Context) (smtp.Auth, error) {
+// authenticator is the login for the configured account. It is nil when the
+// connection is not TLS, since credentials must never cross in plaintext.
+func (s *SMTPSender) authenticator() (smtp.Auth, error) {
 	if !s.config.TLS() {
 		return nil, nil
 	}
@@ -91,14 +89,7 @@ func (s *SMTPSender) authenticator(ctx context.Context) (smtp.Auth, error) {
 	if err != nil {
 		return nil, err
 	}
-	if s.config.Auth != config.AuthOAuth2 {
-		return smtp.PlainAuth("", s.config.Username, secret, s.config.Host), nil
-	}
-	token, err := oauth.AccessFor(ctx, config.OAuthClientID(s.config.ClientID), secret)
-	if err != nil {
-		return nil, err
-	}
-	return oauth.SMTPAuth(s.config.Username, token), nil
+	return smtp.PlainAuth("", s.config.Username, secret, s.config.Host), nil
 }
 
 // formatMessage builds the RFC 5322 message. A non-ASCII subject is encoded
@@ -236,10 +227,7 @@ var rateLimitFragments = []string{
 // the SMTP host: a known preset is named, a custom server stays generic.
 func rateLimitError(host string) error {
 	name := "The SMTP server"
-	switch {
-	case strings.EqualFold(host, config.OutlookOAuth.SMTPHost):
-		name = "Outlook.com" // not in Providers: the web forms add it
-	case host != "" && config.ProviderIDForHosts(host, "") != "custom":
+	if host != "" && config.ProviderIDForHosts(host, "") != "custom" {
 		name = config.ProviderName(host)
 	}
 	return fmt.Errorf("%s says the sending limit was reached (hourly or daily cap, or too many attempts), not that the settings are wrong; caps usually reset within an hour or a day, or send from another account", name)
@@ -334,30 +322,6 @@ func (s *SMTPSender) connect(ctx context.Context, useTLS bool) (*smtp.Client, fu
 		}
 	}
 	return client, stop, nil
-}
-
-// VerifyLogin connects and authenticates without sending anything, so setup can
-// tell a bad login from a working one. The error keeps the server's own words
-// (Send's is sanitized) because it is shown to the person who just set the
-// account up.
-func (s *SMTPSender) VerifyLogin(ctx context.Context) error {
-	if !s.config.TLS() {
-		return errors.New("SMTP login needs TLS")
-	}
-	auth, err := s.authenticator(ctx)
-	if err != nil {
-		return err
-	}
-	client, stop, err := s.connect(ctx, true)
-	if err != nil {
-		return err
-	}
-	defer stop()
-	defer func() { _ = client.Close() }()
-	if err := client.Auth(auth); err != nil {
-		return err
-	}
-	return client.Quit()
 }
 
 // transact runs one SMTP transaction under ctx: login if auth is set, then

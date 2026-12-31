@@ -23,7 +23,7 @@ import (
 // AES-256-GCM under a key derived from this machine's ID and the current
 // user. A config copied to another machine (backup, dotfile sync, a pasted
 // file) can't be decrypted there; someone logged in as you on this machine
-// still can, as they could by running Delistd. That is the trade for sending
+// still can, as they could by running Outis. That is the trade for sending
 // unattended without a passphrase or keychain.
 const secretPrefix = "enc:v1:"
 
@@ -93,9 +93,12 @@ func randomBytes(n int) []byte {
 	return b
 }
 
+// machineKey seals the stored passwords. The string is an input to the key, so
+// it keeps the program's old name: changing it would stop every password
+// already stored from opening.
 func machineKey() cipher.AEAD { return machineKeyFor("delistd/config-secret/v1") }
 
-// legacyMachineKey opens passwords stored before the rename; they are
+// legacyMachineKey opens passwords stored under the very first name; they are
 // re-encrypted under machineKey the next time the config is saved.
 func legacyMachineKey() cipher.AEAD { return machineKeyFor("eraser/config-secret/v1") }
 
@@ -204,7 +207,7 @@ func (c *Config) Clone() *Config {
 
 // ErrLocked means a passphrase-protected password was needed but nobody could
 // be asked (an unattended run).
-var ErrLocked = errors.New("the stored passwords are protected by a passphrase and this run can't ask for it; run `delistd auto` or `delistd serve` and enter it there, or remove it with `delistd passphrase clear`")
+var ErrLocked = errors.New("the stored passwords are protected by a passphrase and this run can't ask for it; open Outis and enter it there, or remove it in Settings")
 
 var (
 	unlockMu sync.Mutex
@@ -361,21 +364,4 @@ func (c *Config) CheckPassphrase(pass string) error {
 		_, err := decryptV2(*p, pass)
 		return err
 	})
-}
-
-// ReplaceSecret swaps every stored password equal to old for new, and reports
-// whether any matched. The OAuth refresh token lives in the password field,
-// and the provider rotates it.
-func (c *Config) ReplaceSecret(old, new string) bool {
-	found := false
-	c.eachSecret(func(p *string) {
-		if *p == "" {
-			return
-		}
-		if plain, err := Reveal(*p); err == nil && plain == old {
-			*p = new
-			found = true
-		}
-	})
-	return found
 }

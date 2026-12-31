@@ -15,8 +15,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 // Saving inbox settings must set server/port: the form stores straight into
@@ -392,33 +392,6 @@ func TestHandleSettingsOptionsAIProviders(t *testing.T) {
 	}
 }
 
-func TestHandleSettingsPipeline(t *testing.T) {
-	s := newTestServer(t, testConfig())
-	s.configPath = filepath.Join(t.TempDir(), "config.yaml")
-	post := func(form url.Values) string {
-		req := httptest.NewRequest(http.MethodPost, "/settings/pipeline", strings.NewReader(form.Encode()))
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		w := httptest.NewRecorder()
-		s.handleSettingsPipeline(w, req)
-		return w.Body.String()
-	}
-	if body := post(url.Values{"browser_headless": {"false"}, "browser_timeout_sec": {"45"}}); !strings.Contains(body, "Browser settings saved.") {
-		t.Fatalf("not saved: %s", body)
-	}
-	p := s.getConfig().Pipeline
-	if p.Headless() || p.BrowserTimeoutSec != 45 {
-		t.Errorf("pipeline = %+v", p)
-	}
-	for _, bad := range []string{"0", "abc", "99999"} {
-		if body := post(url.Values{"browser_headless": {"true"}, "browser_timeout_sec": {bad}}); !strings.Contains(body, "Browser timeout must be") {
-			t.Errorf("timeout %q accepted", bad)
-		}
-	}
-	if s.getConfig().Pipeline.BrowserTimeoutSec != 45 {
-		t.Error("a rejected post changed the timeout")
-	}
-}
-
 func TestHandleSettingsInboxCanBeTurnedOff(t *testing.T) {
 	s := newTestServer(t, testConfig())
 	s.configPath = filepath.Join(t.TempDir(), "config.yaml")
@@ -525,39 +498,5 @@ func TestSettingsEnglishCopyDrivesTheDraftPreview(t *testing.T) {
 	postOptions(t, s, form)
 	if got := draft(); !strings.Contains(got, "English version") || !strings.Contains(got, "Dear Spokeo privacy team") {
 		t.Errorf("combined letter missing from the draft:\n%s", got)
-	}
-}
-
-func TestSettingsGlobalRegionsNote(t *testing.T) {
-	page := func(regions []string) string {
-		cfg := testConfig()
-		cfg.Options.Regions = regions
-		return do(t, newTestServer(t, cfg), http.MethodGet, "/settings", false).Body.String()
-	}
-	const global = "stops matching every broker"
-	if b := page([]string{"eu", "global"}); !strings.Contains(b, global) {
-		t.Error("eu+global should show the note")
-	}
-	for _, r := range [][]string{nil, {"global"}, {"eu"}} {
-		if strings.Contains(page(r), global) {
-			t.Errorf("regions %v must not show the note", r)
-		}
-	}
-}
-
-func TestSettingsEraserDirNote(t *testing.T) {
-	page := func(dataDir string) string {
-		s := newTestServer(t, testConfig())
-		if dataDir != "" {
-			s.dataDir = dataDir
-		}
-		return do(t, s, http.MethodGet, "/settings", false).Body.String()
-	}
-	const eraser = "Your data is in"
-	if !strings.Contains(page(filepath.Join(t.TempDir(), ".eraser")), eraser) {
-		t.Error("~/.eraser should show the note")
-	}
-	if strings.Contains(page(""), eraser) {
-		t.Error("a current data dir must not show the note")
 	}
 }

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 func scanStore(t *testing.T, platform, to string) *history.Store {
@@ -50,8 +50,8 @@ func TestScanAndStoreFetchesOnceForBrokersAndAccounts(t *testing.T) {
 		t.Errorf("account reply not recorded: %+v", got["kick"])
 	}
 	// account reply moved (default mode); the broker reply stays without AutoArchive
-	if f.Count(t, "Delistd") != 1 || f.Count(t, "INBOX") != 3-1+1 { // +1: the memory backend's sample message
-		t.Errorf("Delistd %d, INBOX %d", f.Count(t, "Delistd"), f.Count(t, "INBOX"))
+	if f.Count(t, "Outis") != 1 || f.Count(t, "INBOX") != 3-1+1 { // +1: the memory backend's sample message
+		t.Errorf("Outis %d, INBOX %d", f.Count(t, "Outis"), f.Count(t, "INBOX"))
 	}
 }
 
@@ -94,8 +94,8 @@ func TestScanAndStoreMailMatchingBrokerAndAccount(t *testing.T) {
 			t.Errorf("auto=%v: account replies %d (want %d), searches %d", auto, res.AccountReplies, wantAcct, f.Searches())
 		}
 		// auto: archived once by the broker step; else moved once by the account tidy. Never twice.
-		if f.Count(t, "Delistd") != 1 {
-			t.Errorf("auto=%v: Delistd has %d, want 1", auto, f.Count(t, "Delistd"))
+		if f.Count(t, "Outis") != 1 {
+			t.Errorf("auto=%v: Outis has %d, want 1", auto, f.Count(t, "Outis"))
 		}
 	}
 }
@@ -104,8 +104,8 @@ func TestScanAndStoreMailMatchingBrokerAndAccount(t *testing.T) {
 // that sits there is not stored as an account reply.
 func TestScanAndStoreArchiveFolderIsNotScannedForAccountReplies(t *testing.T) {
 	f := newIMAPFixture(t, true)
-	f.Deliver(t, "Delistd", "support@kick.com", "Re: Account deletion request", "We have deleted your account and all data.")
-	f.Deliver(t, "Delistd", "privacy@acme.example", "Re: Erasure request", "Your data has been deleted.")
+	f.Deliver(t, "Outis", "support@kick.com", "Re: Account deletion request", "We have deleted your account and all data.")
+	f.Deliver(t, "Outis", "privacy@acme.example", "Re: Erasure request", "Your data has been deleted.")
 	m := f.connect(t)
 	store := scanStore(t, "kick", "support@kick.com")
 

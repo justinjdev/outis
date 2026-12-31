@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/testenv"
+	"github.com/justinjdev/outis/internal/testenv"
 )
 
 func TestParseAndEmbeddedLoad(t *testing.T) {
@@ -81,7 +81,7 @@ func TestLoadPrecedence(t *testing.T) {
 
 func TestLoadList(t *testing.T) {
 	tmp := t.TempDir()
-	testenv.SetHome(t, tmp) // isolate from any real ~/.delistd/brokers.yaml
+	testenv.SetHome(t, tmp) // isolate from any real ~/.outis/brokers.yaml
 
 	full, err := LoadList("", "", "")
 	if err != nil {

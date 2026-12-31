@@ -10,9 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/browser"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/browser"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 // stepPage is a form with a second step: a click moves to a new page that still
@@ -31,7 +30,7 @@ func (f *stepPage) Act(context.Context, string, string, string, string) (*browse
 func openedBatch(t *testing.T, page pageSession) (*Service, string) {
 	t.Helper()
 	s := testService(t)
-	s.newPage = func(browser.BrowserConfig, *config.Profile, browser.URLPolicy) (pageSession, error) { return page, nil }
+	s.newPage = func(browser.BrowserConfig, browser.URLPolicy) (pageSession, error) { return page, nil }
 	id := beginTestBatch(t, s, prepareInput{TaskIDs: []string{"broker:one"}})
 	if _, err := s.openTask(context.Background(), openInput{id, "broker:one"}); err != nil {
 		t.Fatal(err)
@@ -133,7 +132,7 @@ func TestRecordResultOutcomes(t *testing.T) {
 func TestOpenConfirmationTaskClaimsTheAction(t *testing.T) {
 	page := formPage()
 	s := testService(t)
-	s.newPage = func(browser.BrowserConfig, *config.Profile, browser.URLPolicy) (pageSession, error) { return page, nil }
+	s.newPage = func(browser.BrowserConfig, browser.URLPolicy) (pageSession, error) { return page, nil }
 	task := &history.PendingTask{ProfileID: "alice", BrokerID: "one", BrokerName: "One", TaskType: history.TaskConfirm, FormURL: "https://8.8.8.8/confirm"}
 	if err := s.store.AddPendingTask(task); err != nil {
 		t.Fatal(err)

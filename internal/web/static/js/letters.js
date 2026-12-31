@@ -32,7 +32,7 @@
     const running = $('letters-running');
     if (!running) return;
     const job = running.dataset.job;
-    window.addEventListener('delistd:job-update', ({detail}) => {
+    window.addEventListener('outis:job-update', ({detail}) => {
         if (detail.id !== job) return;
         if (detail.status !== 'running') {
             location.replace('/letters?job=' + encodeURIComponent(job));
@@ -43,5 +43,5 @@
     });
     $('letters-stop').addEventListener('click', () => fetch(`/api/job/${job}/cancel`, {method: 'POST'}));
     // app.js, which has the poll, loads after this script
-    document.addEventListener('DOMContentLoaded', () => window.delistdJobPoll.start(job));
+    document.addEventListener('DOMContentLoaded', () => window.outisJobPoll.start(job));
 })();

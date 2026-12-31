@@ -16,9 +16,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/drumandbytes/delistd/internal/datadir"
-	"github.com/drumandbytes/delistd/internal/deprecate"
-	"github.com/drumandbytes/delistd/internal/fsutil"
+	"github.com/justinjdev/outis/internal/datadir"
+	"github.com/justinjdev/outis/internal/deprecate"
+	"github.com/justinjdev/outis/internal/fsutil"
 )
 
 const (
@@ -27,8 +27,6 @@ const (
 	// DefaultDailySendLimit stays under Gmail's ~500/day for a regular account,
 	// leaving room for the other mail sent that day.
 	DefaultDailySendLimit = 450
-
-	defaultBrowserTimeoutSec = 30
 )
 
 // Config is the contents of config.yaml.
@@ -37,19 +35,18 @@ type Config struct {
 	// the mail account and the options; history is kept per profile.
 	Profiles []NamedProfile `yaml:"profiles,omitempty"`
 	// PassphraseProtected means the mail passwords are encrypted with a
-	// passphrase on top of the machine binding (secret.go). Set by `delistd
-	// passphrase set`.
+	// passphrase on top of the machine binding (secret.go). Set on the
+	// Settings page.
 	PassphraseProtected bool        `yaml:"passphrase_protected,omitempty"`
 	Email               EmailConfig `yaml:"email"`              // shared SMTP account
 	Options             Options     `yaml:"options"`            // sending and selection
 	Inbox               InboxConfig `yaml:"inbox,omitempty"`    // shared IMAP account
-	Pipeline            Pipeline    `yaml:"pipeline,omitempty"` // browser automation
 	Schedule            Schedule    `yaml:"schedule,omitempty"` // in-app scheduler
 	Social              SocialPrefs `yaml:"social,omitempty"`   // account deletion checklist
 	AIReplies           AIReplies   `yaml:"ai_replies,omitempty"`
 }
 
-// DefaultConfigPath is ~/.delistd/config.yaml (or the legacy directory), or a
+// DefaultConfigPath is ~/.outis/config.yaml (or the folder of an earlier version, see datadir), or a
 // bare config.yaml when there is no home directory.
 func DefaultConfigPath() string {
 	home, err := os.UserHomeDir()
@@ -114,8 +111,8 @@ func load(path string, decrypt bool) (*Config, error) {
 	cfg.applyDefaults()
 	plaintext, legacyKey := cfg.decryptPasswords(decrypt)
 	saved := migrateFrom1x(path, raw, &cfg, plaintext, decrypt)
-	if legacyKey && !saved && !reencryptLegacy(path, raw, &cfg) {
-		deprecate.Warn(os.Stderr, "legacy-key", deprecate.LegacyKey)
+	if legacyKey && !saved {
+		reencryptLegacy(path, raw, &cfg) // if it can't, the next load tries again
 	}
 	deprecate.CheckRegions(os.Stderr, cfg.Options.Regions)
 	cfg.applyInboxDefaults()
@@ -124,8 +121,6 @@ func load(path string, decrypt bool) (*Config, error) {
 
 // applyDefaults fills only genuinely missing fields; an explicit value wins.
 // The template default is gdpr because the tool is aimed at EU use.
-// BrowserHeadless stays nil when unset: Pipeline.Headless supplies true
-// without overwriting an explicit false.
 func (c *Config) applyDefaults() {
 	if c.Options.Template == "" {
 		c.Options.Template = "gdpr"
@@ -135,9 +130,6 @@ func (c *Config) applyDefaults() {
 	}
 	if c.Options.DailySendLimit == 0 {
 		c.Options.DailySendLimit = DefaultDailySendLimit
-	}
-	if c.Pipeline.BrowserTimeoutSec == 0 {
-		c.Pipeline.BrowserTimeoutSec = defaultBrowserTimeoutSec
 	}
 }
 
@@ -158,7 +150,7 @@ func (c *Config) decryptPasswords(decrypt bool) (foundPlaintext, foundLegacyKey 
 				// keep the ciphertext: blanking it would let the next Save
 				// erase the password for good (say the machine ID read failed
 				// this once). Reveal refuses it, so it is never sent as-is.
-				fmt.Fprintf(os.Stderr, "WARNING: %v; re-enter it with `delistd init` or in Settings\n", err)
+				fmt.Fprintf(os.Stderr, "WARNING: %v; re-enter it in Settings\n", err)
 				return
 			}
 			*p = plain

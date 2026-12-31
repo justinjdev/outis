@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 func manualTestServer(t *testing.T) *Server {
@@ -51,7 +51,7 @@ func TestSetupCompleteManual(t *testing.T) {
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/setup/complete", nil)
-	req.AddCookie(&http.Cookie{Name: "delistd_session", Value: id}) //nolint:gosec // test client cookie
+	req.AddCookie(&http.Cookie{Name: "outis_session", Value: id}) //nolint:gosec // test client cookie
 	w := httptest.NewRecorder()
 	s.handleSetupComplete(w, req)
 

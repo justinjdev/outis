@@ -64,8 +64,8 @@ type Options struct {
 	// text/template with the built-in fields); an optional first line
 	// "Subject: ..." sets the subject. Used when Template is "custom".
 	CustomTemplate string `yaml:"custom_template,omitempty"`
-	// SendMode is "" or "smtp" (Delistd sends over the SMTP account) or "manual":
-	// Delistd renders the emails for you to send and record with `mark-sent`,
+	// SendMode is "" or "smtp" (Outis sends over the SMTP account) or "manual":
+	// Outis renders the emails for you to send and mark as sent,
 	// and needs no email: block, for people who won't share mailbox credentials.
 	SendMode    string `yaml:"send_mode,omitempty"`
 	DryRun      bool   `yaml:"dry_run,omitempty"` // render only, send nothing
@@ -91,31 +91,20 @@ type Options struct {
 	ExcludedCategories []string `yaml:"excluded_categories,omitempty"`
 }
 
-// IsManualSend reports whether Delistd only renders the emails and never
+// IsManualSend reports whether Outis only renders the emails and never
 // transmits them.
 func (c *Config) IsManualSend() bool {
 	return strings.EqualFold(c.Options.SendMode, "manual")
 }
 
-// Pipeline holds the browser-automation settings.
-type Pipeline struct {
-	// BrowserHeadless is a pointer so an explicit false survives loading;
-	// read it through Headless().
-	BrowserHeadless   *bool `yaml:"browser_headless,omitempty"`
-	BrowserTimeoutSec int   `yaml:"browser_timeout_sec"` // per browser operation
-}
-
-// Headless is the effective setting: true unless the config says false.
-func (p Pipeline) Headless() bool { return p.BrowserHeadless == nil || *p.BrowserHeadless }
-
 // Schedule is the in-app fallback for automated cycles when no OS job is installed.
 type Schedule struct {
-	// Enabled makes a running `delistd serve` run a cycle every 6 hours. It is
+	// Enabled makes a running web app run a cycle every 6 hours. It is
 	// ignored while the OS job is installed.
 	Enabled bool `yaml:"enabled,omitempty"`
 	// IntervalHours is how often a cycle runs, in every mode: one of
 	// IntervalChoices, 0 meaning the default of 6. An installed OS job keeps
-	// its old slots until `delistd schedule install` runs again.
+	// its old slots until it is scheduled again in Settings.
 	IntervalHours int `yaml:"interval_hours,omitempty"`
 	// SendRequests makes a cycle also email every broker in scope that is due,
 	// hundreds of them for most people. Off, a cycle only reads the mailbox.

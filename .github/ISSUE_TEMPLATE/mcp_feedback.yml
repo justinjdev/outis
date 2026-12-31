@@ -1,11 +1,11 @@
 name: MCP feedback
-description: Tell us how the experimental delistd mcp agent integration worked, or what broke
+description: Tell us how the experimental outis mcp agent integration worked, or what broke
 labels: [mcp]
 body:
   - type: markdown
     attributes:
       value: |
-        `delistd mcp` is experimental, so reports of what worked are as useful as bugs. See [docs/mcp.md](https://github.com/justinjdev/outis/blob/outis/docs/mcp.md) for the known limits.
+        `outis mcp` is experimental, so reports of what worked are as useful as bugs. See [docs/mcp.md](https://github.com/justinjdev/outis/blob/outis/docs/mcp.md) for the known limits.
 
         **Don't paste personal data**: no profile details, mailbox content or screenshots that show your information. Report security problems privately, not here.
   - type: dropdown
@@ -31,8 +31,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Delistd version
-      description: Run `delistd --version`.
+      label: Outis version
+      description: Run `outis --version`.
       placeholder: e.g. 1.3.1
     validations:
       required: true

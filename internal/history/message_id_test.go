@@ -16,7 +16,7 @@ func TestHasMessageID(t *testing.T) {
 	}
 	defer func() { _ = store.Close() }()
 	if err := store.Add(&Record{ProfileID: "jane", BrokerID: "acme", BrokerName: "Acme", Email: "p@acme.example", Template: "gdpr",
-		Status: StatusSent, SentAt: time.Now(), MessageID: "<Ours-1@delistd.example>"}); err != nil {
+		Status: StatusSent, SentAt: time.Now(), MessageID: "<Ours-1@outis.example>"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -24,11 +24,11 @@ func TestHasMessageID(t *testing.T) {
 		ids             []string
 		want            bool
 	}{
-		{"jane", "acme", []string{"<ours-1@delistd.example>"}, true},
-		{"jane", "acme", []string{"", "x@y", " OURS-1@delistd.example "}, true},
+		{"jane", "acme", []string{"<ours-1@outis.example>"}, true},
+		{"jane", "acme", []string{"", "x@y", " OURS-1@outis.example "}, true},
 		{"jane", "acme", []string{"other@x"}, false},
-		{"jane", "other", []string{"ours-1@delistd.example"}, false},
-		{"john", "acme", []string{"ours-1@delistd.example"}, false},
+		{"jane", "other", []string{"ours-1@outis.example"}, false},
+		{"john", "acme", []string{"ours-1@outis.example"}, false},
 		{"jane", "acme", nil, false},
 		{"jane", "acme", []string{"", "<>"}, false},
 	} {

@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/browser"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/smtptest"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/browser"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/smtptest"
 )
 
 // smtpService returns a service whose config sends through relay.
@@ -176,7 +176,7 @@ func TestPrepareDropsStalePreviews(t *testing.T) {
 func TestOpenTaskRefusals(t *testing.T) {
 	ctx := context.Background()
 	s := testService(t)
-	s.newPage = func(browser.BrowserConfig, *config.Profile, browser.URLPolicy) (pageSession, error) {
+	s.newPage = func(browser.BrowserConfig, browser.URLPolicy) (pageSession, error) {
 		return formPage(), nil
 	}
 	id := beginTestBatch(t, s, prepareInput{TaskIDs: []string{"broker:one"}})
@@ -215,7 +215,7 @@ func TestOpenTaskRefusals(t *testing.T) {
 
 func TestOpenTaskNewPageFailureLeavesNoPage(t *testing.T) {
 	s := testService(t)
-	s.newPage = func(browser.BrowserConfig, *config.Profile, browser.URLPolicy) (pageSession, error) {
+	s.newPage = func(browser.BrowserConfig, browser.URLPolicy) (pageSession, error) {
 		return nil, errors.New("chrome missing")
 	}
 	id := beginTestBatch(t, s, prepareInput{TaskIDs: []string{"broker:one"}})
@@ -241,7 +241,7 @@ func TestObserveErrorsAndCompletedTask(t *testing.T) {
 		t.Fatalf("observe error not surfaced: %v", err)
 	}
 
-	// finishing the task in Delistd's UI kills the live page
+	// finishing the task in Outis's UI kills the live page
 	tp := s.pages["broker:one"]
 	if err := s.store.UpdateAutomationTask("alice", tp.storedID, "human", "", "done by hand", "", true); err != nil {
 		t.Fatal(err)

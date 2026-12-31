@@ -12,7 +12,7 @@ import (
 )
 
 // matchesAllowedDomain reports whether rawURL's host is an allowed domain or a
-// subdomain of one. Shared by ValidateDomain and NavigateAndFill.
+// subdomain of one. Shared by ValidateDomain and the confirmation links.
 func matchesAllowedDomain(rawURL string, allowedDomains []string) (bool, string, error) {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {

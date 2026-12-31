@@ -10,16 +10,18 @@ import (
 	"encoding/hex"
 	"os"
 	"strings"
+
+	"github.com/justinjdev/outis/internal/env"
 )
 
 // MachineIDFileEnv points at a file holding the machine ID, created on first
-// use. The Docker image sets it to a path in the data volume: a container has
+// use. A container image sets it to a path in the data volume: a container has
 // no /etc/machine-id and a new hostname on every recreate, so without it the
 // key for the encrypted mail passwords would change with the container.
-const MachineIDFileEnv = "DELISTD_MACHINE_ID_FILE"
+const MachineIDFileEnv = "OUTIS_MACHINE_ID_FILE"
 
 func readMachineID() (string, error) {
-	if p := os.Getenv(MachineIDFileEnv); p != "" {
+	if p := env.Get("MACHINE_ID_FILE"); p != "" {
 		return ensureMachineIDFile(p)
 	}
 	for _, p := range []string{"/etc/machine-id", "/var/lib/dbus/machine-id"} {

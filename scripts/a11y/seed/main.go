@@ -3,7 +3,8 @@
 
 // Seeds a throwaway HOME with a fictional profile and a spread of history so
 // the accessibility scan sees every status colour, badge and task type.
-// usage: go run ./scripts/a11y/seed <home-dir>
+// With "two" there is a second profile, so the nav shows the switcher.
+// usage: go run ./scripts/a11y/seed <home-dir> [two]
 package main
 
 import (
@@ -11,9 +12,10 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 const cfg = `profiles:
@@ -36,13 +38,27 @@ social:
   enabled: true
 `
 
-func main() {
-	if len(os.Args) != 2 {
-		log.Fatal("usage: seed <home-dir>")
+const second = `  - id: spouse
+    first_name: Alexandra
+    last_name: Longname-Example
+    email: alex@example.com
+    country: LV
+`
+
+func seedConfig(two bool) string {
+	if !two {
+		return cfg
 	}
-	dir := filepath.Join(os.Args[1], ".delistd")
+	return strings.Replace(cfg, "email:\n  from:", second+"email:\n  from:", 1)
+}
+
+func main() {
+	if len(os.Args) < 2 {
+		log.Fatal("usage: seed <home-dir> [two]")
+	}
+	dir := filepath.Join(os.Args[1], ".outis")
 	must(os.MkdirAll(dir, 0o700))
-	must(os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(cfg), 0o600))
+	must(os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(seedConfig(len(os.Args) > 2 && os.Args[2] == "two")), 0o600))
 	s, err := history.NewStore(filepath.Join(dir, "history.db"))
 	must(err)
 	defer func() { must(s.Close()) }()

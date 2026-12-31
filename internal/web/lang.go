@@ -13,12 +13,15 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/drumandbytes/delistd/internal/i18n"
+	"github.com/justinjdev/outis/internal/i18n"
 )
 
 // langCookie holds the web UI's language choice. Without it the browser's
 // Accept-Language decides; English when nothing matches.
-const langCookie = "delistd_lang"
+const (
+	langCookie    = "outis_lang"
+	oldLangCookie = "delistd_lang" // still read: choices made before the rename
+)
 
 type langOption struct{ Code, Name string }
 
@@ -36,8 +39,10 @@ var latinAmerica = map[string]bool{"419": true, "mx": true, "ar": true, "co": tr
 	"sv": true, "hn": true, "ni": true, "cu": true, "pr": true, "us": true}
 
 func requestLang(r *http.Request) string {
-	if c, err := r.Cookie(langCookie); err == nil && i18n.Supported(c.Value) {
-		return c.Value
+	for _, name := range []string{langCookie, oldLangCookie} {
+		if c, err := r.Cookie(name); err == nil && i18n.Supported(c.Value) {
+			return c.Value
+		}
 	}
 	type cand struct {
 		lang string

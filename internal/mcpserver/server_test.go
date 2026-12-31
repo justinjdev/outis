@@ -14,18 +14,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/browser"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/smtptest"
-	"github.com/drumandbytes/delistd/internal/testenv"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/browser"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/smtptest"
+	"github.com/justinjdev/outis/internal/testenv"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func testService(t *testing.T) *Service {
 	t.Helper()
-	testenv.SetHome(t, t.TempDir()) // no stray ~/.delistd/brokers.local.yaml
+	testenv.SetHome(t, t.TempDir()) // no stray ~/.outis/brokers.local.yaml
 	dir := t.TempDir()
 	bp := filepath.Join(dir, "brokers.yaml")
 	db := &broker.BrokerDatabase{Brokers: []broker.Broker{{ID: "one", Name: "One", Email: "privacy@one.example", Website: "https://8.8.8.8", OptOutURL: "https://8.8.8.8/form", Region: "eu"}, {ID: "two", Name: "Two", Email: "privacy@two.example", Website: "https://8.8.8.8", Region: "eu"}}}
@@ -94,7 +94,7 @@ func TestRetryApprovalsAreCapped(t *testing.T) {
 	}
 }
 
-// approveTestPlan stands in for the web UI or `delistd mcp approve`.
+// approveTestPlan stands in for the web UI.
 func approveTestPlan(t *testing.T, s *Service, planID string) {
 	t.Helper()
 	if err := s.store.ApproveBatch(planID, "test"); err != nil {
@@ -131,7 +131,7 @@ func TestMCPTransportDiscoverySchemasAndCredentialRedaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = cs.Close() }()
-	if info := cs.InitializeResult().ServerInfo; info.Name != "delistd" || info.Version != Version || !strings.Contains(info.Title, "experimental") {
+	if info := cs.InitializeResult().ServerInfo; info.Name != "outis" || info.Version != Version || !strings.Contains(info.Title, "experimental") {
 		t.Fatalf("server info = %+v", info)
 	}
 	list, err := cs.ListTools(ctx, nil)
@@ -250,7 +250,7 @@ func TestSubmissionEvidenceAndUnknownAttemptRecovery(t *testing.T) {
 	s := testService(t)
 	ctx := context.Background()
 	fake := &fakePage{snap: browser.Snapshot{ID: "before", URL: "https://8.8.8.8/form", Text: "Remove my information", Controls: []browser.Control{{Ref: "e0", Label: "Submit"}}}}
-	s.newPage = func(browser.BrowserConfig, *config.Profile, browser.URLPolicy) (pageSession, error) { return fake, nil }
+	s.newPage = func(browser.BrowserConfig, browser.URLPolicy) (pageSession, error) { return fake, nil }
 	id := beginTestBatch(t, s, prepareInput{TaskIDs: []string{"broker:one"}})
 	if _, err := s.openTask(ctx, openInput{id, "broker:one"}); err != nil {
 		t.Fatal(err)
@@ -388,7 +388,7 @@ func TestDemoIsolation(t *testing.T) {
 func TestFailedOpenReleasesThePageAndSlot(t *testing.T) {
 	s := testService(t)
 	fake := &fakePage{openFail: true}
-	s.newPage = func(browser.BrowserConfig, *config.Profile, browser.URLPolicy) (pageSession, error) { return fake, nil }
+	s.newPage = func(browser.BrowserConfig, browser.URLPolicy) (pageSession, error) { return fake, nil }
 	id := beginTestBatch(t, s, prepareInput{TaskIDs: []string{"broker:one"}})
 	out, err := s.openTask(context.Background(), openInput{BatchID: id, TaskID: "broker:one"})
 	if err != nil || out["problem"] == nil {

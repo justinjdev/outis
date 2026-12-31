@@ -12,12 +12,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/data"
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/testenv"
+	"github.com/justinjdev/outis/data"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/testenv"
 )
 
-// Same as `delistd update --check` / `--force`.
+// Checking, and applying a refused update anyway.
 func TestSettingsBrokersCheckAndForce(t *testing.T) {
 	testenv.SetHome(t, t.TempDir())
 	// Most addresses changed: past the 20% safety limit.

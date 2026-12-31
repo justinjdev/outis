@@ -16,11 +16,11 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/email"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/inbox"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/email"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/inbox"
 )
 
 // Draft is exactly what Send will mail, for the preview.
@@ -113,7 +113,7 @@ func Plan(store *history.Store, np config.NamedProfile, resp *history.BrokerResp
 func pick(ids []config.AdvertisingID, label string) (config.AdvertisingID, error) {
 	switch {
 	case len(ids) == 0:
-		return config.AdvertisingID{}, errors.New("this profile has no advertising ID; add one in Settings or with `delistd profile edit`")
+		return config.AdvertisingID{}, errors.New("this profile has no advertising ID; add one in Settings")
 	case label == "" && len(ids) == 1:
 		return ids[0], nil
 	case label == "":
@@ -151,7 +151,7 @@ func Subject(s string) string {
 // Send mails d once. The history slot is claimed first, so a double click or a
 // retry cannot send twice. A send that failed before anything left frees the
 // slot; one that timed out or got no final reply may have gone out, so its
-// slot stays until Reset.
+// slot stays taken.
 func Send(ctx context.Context, cfg *config.Config, store *history.Store, sender email.Sender, np config.NamedProfile, d *Draft) (messageID string, err error) {
 	if cfg.Options.DryRun {
 		return "", errors.New("sending is disabled while options.dry_run is true")
@@ -171,10 +171,10 @@ func Send(ctx context.Context, cfg *config.Config, store *history.Store, sender 
 		}
 		var ne net.Error
 		if res.Uncertain { // its error already says to check the Sent folder
-			return "", fmt.Errorf("%w; if it is not there, free the slot with `pipeline reply-adid <id> --reset`", err)
+			return "", fmt.Errorf("%w; if it is not there, answer the company from your own mail account", err)
 		}
 		if ctx.Err() != nil || errors.As(err, &ne) && ne.Timeout() {
-			return "", fmt.Errorf("%w (it may still have been delivered: check your Sent folder, then free the slot with `pipeline reply-adid <id> --reset`)", err)
+			return "", fmt.Errorf("%w (it may still have been delivered: check your Sent folder, and if it is not there, answer the company from your own mail account)", err)
 		}
 		_ = store.ReleaseAdIDReply(d.ProfileID, d.BrokerID, d.IDHash)
 		return "", err
@@ -182,9 +182,4 @@ func Send(ctx context.Context, cfg *config.Config, store *history.Store, sender 
 	// the claim already blocks a second send; losing the message id only loses the record of it
 	_ = store.FinishAdIDReply(d.ProfileID, d.BrokerID, d.IDHash, res.MessageID)
 	return res.MessageID, nil
-}
-
-// Reset frees d's slot after a timed-out send that was not delivered.
-func Reset(store *history.Store, d *Draft) error {
-	return store.ReleaseAdIDReply(d.ProfileID, d.BrokerID, d.IDHash)
 }

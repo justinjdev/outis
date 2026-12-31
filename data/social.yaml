@@ -1,6 +1,6 @@
 # Social media and messaging platforms where you delete the account or ask for
 # your data to be deleted yourself. None of this works by email, so it is a
-# checklist, not a send list: `delistd social` shows the links for each platform.
+# checklist, not a send list: the Accounts tab shows the links for each platform.
 #
 # Each entry names the page that was read for it (`sources`) and the day it was
 # read (`researched`). Platforms change these pages often; re-check a link

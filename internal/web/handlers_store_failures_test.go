@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/social"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/social"
 )
 
 func formPost(handler http.HandlerFunc, target, rawBody string) *httptest.ResponseRecorder {

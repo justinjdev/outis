@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 func accountsGet(s *Server, target string) *httptest.ResponseRecorder {

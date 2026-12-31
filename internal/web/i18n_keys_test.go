@@ -16,8 +16,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/country"
-	"github.com/drumandbytes/delistd/internal/i18n"
+	"github.com/justinjdev/outis/internal/country"
+	"github.com/justinjdev/outis/internal/i18n"
 )
 
 var updateI18nKeys = flag.Bool("update-i18n-keys", false, "rewrite internal/i18n/catalogs/keys.json from the rendered pages")

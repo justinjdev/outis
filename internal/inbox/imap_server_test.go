@@ -23,10 +23,10 @@ import (
 	"github.com/emersion/go-imap/backend/memory"
 	"github.com/emersion/go-imap/server"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/imaptest"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/imaptest"
 )
 
 type imapFixture struct {
@@ -146,9 +146,6 @@ func TestNotConnectedErrors(t *testing.T) {
 	if _, err := m.FetchBrokerEmails(context.Background(), 1); err == nil {
 		t.Error("FetchBrokerEmails")
 	}
-	if err := m.WatchForNewEmails(context.Background(), func(Email) {}); err == nil {
-		t.Error("WatchForNewEmails")
-	}
 	if err := m.EnsureFolderExists("x"); err == nil {
 		t.Error("EnsureFolderExists")
 	}
@@ -160,14 +157,14 @@ func TestNotConnectedErrors(t *testing.T) {
 func TestEnsureFolderExists(t *testing.T) {
 	f := newIMAPFixture(t, false)
 	m := f.connect(t)
-	if err := m.EnsureFolderExists("Delistd"); err != nil {
+	if err := m.EnsureFolderExists("Outis"); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.EnsureFolderExists("delistd"); err != nil { // case-insensitive match, no duplicate
+	if err := m.EnsureFolderExists("outis"); err != nil { // case-insensitive match, no duplicate
 		t.Fatal(err)
 	}
 	if boxes := f.MailboxNames(t); len(boxes) != 2 {
-		t.Errorf("mailboxes = %d, want INBOX + Delistd", len(boxes))
+		t.Errorf("mailboxes = %d, want INBOX + Outis", len(boxes))
 	}
 }
 
@@ -200,8 +197,8 @@ func TestScanAndStoreArchives(t *testing.T) {
 			if res.Summary.Total != 2 || len(res.New) != 2 || res.Archived != 2 || res.Summary.Success != 1 || res.Summary.FormRequired != 1 {
 				t.Fatalf("result = %+v", res)
 			}
-			if f.Count(t, "INBOX") != before-2 || f.Count(t, "Delistd") != 2 {
-				t.Errorf("INBOX %d (was %d), Delistd %d", f.Count(t, "INBOX"), before, f.Count(t, "Delistd"))
+			if f.Count(t, "INBOX") != before-2 || f.Count(t, "Outis") != 2 {
+				t.Errorf("INBOX %d (was %d), Outis %d", f.Count(t, "INBOX"), before, f.Count(t, "Outis"))
 			}
 			if jane, _ := store.GetBrokerResponses("jane", "", false, 10); len(jane) != 1 || jane[0].BrokerID != "acme" {
 				t.Errorf("acme reply not attributed to jane: %+v", jane)
@@ -248,7 +245,7 @@ func TestScanAndStoreFetchError(t *testing.T) {
 func TestArchiveEmailsNothingToDo(t *testing.T) {
 	f := newIMAPFixture(t, false)
 	m := f.connect(t)
-	if err := m.ArchiveEmails(nil, "Delistd"); err != nil {
+	if err := m.ArchiveEmails(nil, "Outis"); err != nil {
 		t.Errorf("empty archive: %v", err)
 	}
 	if err := m.ArchiveEmails([]uint32{6}, "NoSuchFolder"); err == nil {
@@ -263,7 +260,7 @@ func TestArchiveEmailsKeepsOtherFlaggedMailWithoutUIDPlus(t *testing.T) {
 	f := newIMAPFixture(t, false) // no MOVE: COPY + \Deleted + EXPUNGE
 	f.Deliver(t, "INBOX", "privacy@acme.example", "Re: first", "first")
 	f.Deliver(t, "INBOX", "privacy@acme.example", "Re: second", "second")
-	f.Mailbox(t, "Delistd") // the archive folder must exist for COPY
+	f.Mailbox(t, "Outis") // the archive folder must exist for COPY
 
 	inbox := f.Mailbox(t, "INBOX")
 	n := len(inbox.Messages)
@@ -272,7 +269,7 @@ func TestArchiveEmailsKeepsOtherFlaggedMailWithoutUIDPlus(t *testing.T) {
 	before := f.Count(t, "INBOX")
 
 	m := f.connect(t)
-	err := m.ArchiveEmails([]uint32{ours.Uid}, "Delistd")
+	err := m.ArchiveEmails([]uint32{ours.Uid}, "Outis")
 	if err == nil || !strings.Contains(err.Error(), "not expunging") {
 		t.Fatalf("want a not-expunging error, got %v", err)
 	}
@@ -291,7 +288,7 @@ func TestArchiveEmailsKeepsOtherFlaggedMailWithoutUIDPlus(t *testing.T) {
 func TestArchiveEmailsWithoutStrayFlagsDoesNotWarn(t *testing.T) {
 	f := newIMAPFixture(t, false)
 	f.Deliver(t, "INBOX", "privacy@acme.example", "Re: only", "only")
-	f.Mailbox(t, "Delistd")
+	f.Mailbox(t, "Outis")
 	inbox := f.Mailbox(t, "INBOX")
 	ours := inbox.Messages[len(inbox.Messages)-1]
 
@@ -299,7 +296,7 @@ func TestArchiveEmailsWithoutStrayFlagsDoesNotWarn(t *testing.T) {
 	log.SetOutput(&logs)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 
-	if err := f.connect(t).ArchiveEmails([]uint32{ours.Uid}, "Delistd"); err != nil {
+	if err := f.connect(t).ArchiveEmails([]uint32{ours.Uid}, "Outis"); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(logs.String(), "WARNING") {
@@ -314,7 +311,7 @@ func TestArchiveEmailsWithUIDPlusLeavesOtherFlaggedMailAlone(t *testing.T) {
 	f := &imapFixture{Server: srv, cfg: srv.Inbox, brokers: []broker.Broker{{ID: "acme", Name: "Acme", Email: "privacy@acme.example"}}}
 	f.Deliver(t, "INBOX", "privacy@acme.example", "Re: first", "first")
 	f.Deliver(t, "INBOX", "privacy@acme.example", "Re: second", "second")
-	f.Mailbox(t, "Delistd")
+	f.Mailbox(t, "Outis")
 
 	inbox := f.Mailbox(t, "INBOX")
 	n := len(inbox.Messages)
@@ -326,7 +323,7 @@ func TestArchiveEmailsWithUIDPlusLeavesOtherFlaggedMailAlone(t *testing.T) {
 	log.SetOutput(&logs)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 
-	if err := f.connect(t).ArchiveEmails([]uint32{ours.Uid}, "Delistd"); err != nil {
+	if err := f.connect(t).ArchiveEmails([]uint32{ours.Uid}, "Outis"); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.Count(t, "INBOX"); got != before-1 {
@@ -351,10 +348,9 @@ func TestOperationsFailWhenTheConnectionIsGone(t *testing.T) {
 		"FetchBrokerEmails":           func() error { _, err := m.FetchBrokerEmails(ctx, 7); return err },
 		"FetchBrokerEmailsFromFolder": func() error { _, err := m.FetchBrokerEmailsFromFolder(ctx, "INBOX", 7); return err },
 		"FetchBounceEmails":           func() error { _, err := m.FetchBounceEmails(ctx, 7); return err },
-		"EnsureFolderExists":          func() error { return m.EnsureFolderExists("Delistd") },
-		"ArchiveEmails":               func() error { return m.ArchiveEmails([]uint32{1}, "Delistd") },
+		"EnsureFolderExists":          func() error { return m.EnsureFolderExists("Outis") },
+		"ArchiveEmails":               func() error { return m.ArchiveEmails([]uint32{1}, "Outis") },
 		"deletedUIDsBesides":          func() error { _, err := m.deletedUIDsBesides([]uint32{1}); return err },
-		"WatchForNewEmails":           func() error { return m.WatchForNewEmails(ctx, func(Email) {}) },
 	}
 	for name, call := range calls {
 		if err := call(); err == nil {
@@ -372,11 +368,11 @@ func TestScanAndStoreMatchesReplyByThread(t *testing.T) {
 	f.cfg.AutoArchive = true
 	now := time.Now()
 	f.DeliverWithHeaders(t, "INBOX", "noreply@m.onetrust.example", "Your request", "We have deleted your personal data from our systems.", now,
-		"In-Reply-To: <SENT-1@delistd.example>")
+		"In-Reply-To: <SENT-1@outis.example>")
 	f.DeliverWithHeaders(t, "INBOX", "noreply@m.onetrust.example", "Newsletter", "We have deleted your personal data from our systems.", now,
 		"In-Reply-To: <unrelated@elsewhere.example>")
 	f.DeliverWithHeaders(t, "INBOX", "noreply@m.onetrust.example", "Thread via References", "Please complete our opt-out form at https://www.globex.example/optout", now,
-		"References: <other@x> <sent-2@delistd.example>")
+		"References: <other@x> <sent-2@outis.example>")
 	before := f.Count(t, "INBOX")
 	m := f.connect(t)
 
@@ -386,8 +382,8 @@ func TestScanAndStoreMatchesReplyByThread(t *testing.T) {
 	}
 	defer func() { _ = store.Close() }()
 	for _, r := range []history.Record{
-		{ProfileID: "jane", BrokerID: "acme", BrokerName: "Acme", Email: "privacy@acme.example", MessageID: "<sent-1@delistd.example>"},
-		{ProfileID: "jane", BrokerID: "globex", BrokerName: "Globex", Email: "dpo@globex.example", MessageID: "<sent-2@delistd.example>"},
+		{ProfileID: "jane", BrokerID: "acme", BrokerName: "Acme", Email: "privacy@acme.example", MessageID: "<sent-1@outis.example>"},
+		{ProfileID: "jane", BrokerID: "globex", BrokerName: "Globex", Email: "dpo@globex.example", MessageID: "<sent-2@outis.example>"},
 	} {
 		r.Template, r.Status, r.SentAt = "gdpr", history.StatusSent, now.Add(-time.Hour)
 		if err := store.Add(&r); err != nil {
@@ -440,7 +436,7 @@ func TestUnmatchedListAndAttach(t *testing.T) {
 	}
 	defer func() { _ = store.Close() }()
 	if err := store.Add(&history.Record{ProfileID: "jane", BrokerID: "acme", BrokerName: "Acme", Email: "privacy@acme.example",
-		Template: "gdpr", Status: history.StatusSent, SentAt: now.Add(-time.Hour), MessageID: "<sent-1@delistd.example>"}); err != nil {
+		Template: "gdpr", Status: history.StatusSent, SentAt: now.Add(-time.Hour), MessageID: "<sent-1@outis.example>"}); err != nil {
 		t.Fatal(err)
 	}
 

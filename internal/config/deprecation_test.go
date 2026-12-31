@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/deprecate"
+	"github.com/justinjdev/outis/internal/deprecate"
 )
 
 // stderrOf runs f and returns what it wrote to os.Stderr.
@@ -47,7 +47,7 @@ func TestLoadWarnsAboutGlobalWithOtherRegions(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		if got := strings.Contains(out, "Delistd 4.0"); got != tc.warn {
+		if got := strings.Contains(out, "together with other regions"); got != tc.warn {
 			t.Errorf("regions %s: warned=%v, want %v\n%s", tc.regions, got, tc.warn, out)
 		}
 	}

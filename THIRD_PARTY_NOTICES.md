@@ -26,11 +26,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-## DuckDuckGo personal information removal playbooks
-
-Used in: `internal/playbook/playbooks/*.json`, unmodified, from duckduckgo/Android at commit ff6560d.
-Copyright (c) 2021 Duck Duck Go, Inc. Apache License 2.0, see `internal/playbook/playbooks/LICENSE`.
-
 ## GFS Neohellenic
 
 Used in: `internal/web/static/fonts/gfs-neohellenic-*.ttf`, unmodified, from Google Fonts.

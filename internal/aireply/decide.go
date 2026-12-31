@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 // maxAutomatic is how many replies one company gets without the person.

@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/email"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/smtptest"
+	"github.com/justinjdev/outis/internal/email"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/smtptest"
 )
 
 func jsonBody(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {

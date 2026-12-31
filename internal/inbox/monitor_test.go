@@ -21,8 +21,8 @@ import (
 	"github.com/emersion/go-imap"
 	"github.com/emersion/go-imap/client"
 
-	"github.com/drumandbytes/delistd/internal/config"
 	gomail "github.com/emersion/go-message/mail"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 // buildMIMEMessage builds a single-part text/plain message with 8bit encoding,

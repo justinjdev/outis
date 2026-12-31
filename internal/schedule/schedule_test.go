@@ -44,18 +44,18 @@ func TestStateRoundTrip(t *testing.T) {
 	}
 }
 
-var job = Job{Exe: "/opt/my apps/delistd", ConfigPath: `/home/u/.delistd/co"nf 100%$HOME.yaml`, LogPath: "/home/u/.delistd/auto.log"}
+var job = Job{Exe: "/opt/my apps/outis", ConfigPath: `/home/u/.outis/co"nf 100%$HOME.yaml`, LogPath: "/home/u/.outis/auto.log"}
 
 func TestRenderPlist(t *testing.T) {
 	p := renderPlist(job)
 	for _, want := range []string{
 		"<string>" + launchdLabel + "</string>",
-		"<string>/opt/my apps/delistd</string>",
+		"<string>/opt/my apps/outis</string>",
 		"<string>auto</string>", "<string>--once</string>", "<string>--config</string>",
-		"<string>/home/u/.delistd/co&#34;nf 100%$HOME.yaml</string>",
+		"<string>/home/u/.outis/co&#34;nf 100%$HOME.yaml</string>",
 		"<key>StartCalendarInterval</key>",
 		"<key>Hour</key><integer>18</integer>",
-		"<key>StandardOutPath</key>\n\t<string>/home/u/.delistd/auto.log</string>",
+		"<key>StandardOutPath</key>\n\t<string>/home/u/.outis/auto.log</string>",
 	} {
 		if !strings.Contains(p, want) {
 			t.Errorf("plist missing %q:\n%s", want, p)
@@ -65,7 +65,7 @@ func TestRenderPlist(t *testing.T) {
 
 func TestRenderSystemd(t *testing.T) {
 	service, timer := renderSystemd(job)
-	wantExec := `ExecStart="/opt/my apps/delistd" "auto" "--once" "--config" "/home/u/.delistd/co\"nf 100%%$$HOME.yaml"`
+	wantExec := `ExecStart="/opt/my apps/outis" "auto" "--once" "--config" "/home/u/.outis/co\"nf 100%%$$HOME.yaml"`
 	if !strings.Contains(service, wantExec) {
 		t.Errorf("service missing %q:\n%s", wantExec, service)
 	}
@@ -84,8 +84,8 @@ func TestNextOSRun(t *testing.T) {
 		{"2026-09-27 18:30", "2026-09-28 00:07"},
 	} {
 		now, _ := time.ParseInLocation("2006-01-02 15:04", tc.now, loc)
-		if got := NextOSRun(now).Format("2006-01-02 15:04"); got != tc.want {
-			t.Errorf("NextOSRun(%s) = %s, want %s", tc.now, got, tc.want)
+		if got := NextOSRunEvery(now, 0).Format("2006-01-02 15:04"); got != tc.want {
+			t.Errorf("NextOSRunEvery(%s, 0) = %s, want %s", tc.now, got, tc.want)
 		}
 	}
 }

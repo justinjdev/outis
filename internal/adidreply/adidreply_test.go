@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/email"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/smtptest"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/email"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/smtptest"
 )
 
 const phoneID = "6d9f1f2e-7c34-4b4e-9a53-0c1f2d3e4a5b"
@@ -35,7 +35,7 @@ func (f *fakeSender) Send(_ context.Context, m email.Message) email.Result {
 	if f.err != nil {
 		return email.Result{Error: f.err}
 	}
-	return email.Result{Success: true, MessageID: "<sent@delistd>"}
+	return email.Result{Success: true, MessageID: "<sent@outis>"}
 }
 
 func setup(t *testing.T) (*config.Config, *history.Store, config.NamedProfile, broker.Broker) {
@@ -134,19 +134,13 @@ func TestSendOnceAndNoLeak(t *testing.T) {
 	if d2, err := Plan(store, np, asking(), b, ""); err != nil || !d2.Sent {
 		t.Errorf("Plan after send: %+v, %v", d2, err)
 	}
-	if err := Reset(store, d); err != nil {
-		t.Fatal(err)
-	}
-	if d2, _ := Plan(store, np, asking(), b, ""); d2.Sent {
-		t.Error("Reset did not free the slot")
-	}
 	if len(fs.got) != 2 { // the failed attempt and the one success
 		t.Errorf("sent %d messages, want 2 attempts", len(fs.got))
 	}
 	// a timeout may have been delivered: the slot stays, so a retry cannot mail twice
 	cfg2, store2, np2, b2 := setup(t)
 	d3, _ := Plan(store2, np2, asking(), b2, "")
-	if _, err := Send(context.Background(), cfg2, store2, &fakeSender{err: timeoutErr{}}, np2, d3); err == nil || !strings.Contains(err.Error(), "--reset") {
+	if _, err := Send(context.Background(), cfg2, store2, &fakeSender{err: timeoutErr{}}, np2, d3); err == nil || !strings.Contains(err.Error(), "check your Sent folder") {
 		t.Errorf("timeout: %v", err)
 	}
 	if _, err := Send(context.Background(), cfg2, store2, &fakeSender{}, np2, d3); !errors.Is(err, history.ErrAdIDReplySent) {
@@ -173,7 +167,7 @@ func TestLostFinalReplyKeepsTheSlot(t *testing.T) {
 	relay.AfterData("")
 	ec := relay.Email("me@example.org")
 	_, err = Send(context.Background(), cfg, store, email.NewSMTPSender(ec.SMTP, ec.From), np, d)
-	if err == nil || strings.Count(err.Error(), "Sent folder") != 1 || !strings.Contains(err.Error(), "--reset") {
+	if err == nil || strings.Count(err.Error(), "Sent folder") != 1 || !strings.Contains(err.Error(), "check your Sent folder") {
 		t.Errorf("lost reply: %v", err)
 	}
 	if _, err := Send(context.Background(), cfg, store, &fakeSender{}, np, d); !errors.Is(err, history.ErrAdIDReplySent) {
@@ -235,7 +229,7 @@ func TestPlanAndSendEdgeCases(t *testing.T) {
 	d2, _ := Plan(store2, np2, asking(), b2, "")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := Send(ctx, cfg2, store2, &fakeSender{err: errors.New("boom")}, np2, d2); err == nil || !strings.Contains(err.Error(), "--reset") {
+	if _, err := Send(ctx, cfg2, store2, &fakeSender{err: errors.New("boom")}, np2, d2); err == nil || !strings.Contains(err.Error(), "check your Sent folder") {
 		t.Errorf("cancelled send: %v", err)
 	}
 }

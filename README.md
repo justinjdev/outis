@@ -93,10 +93,10 @@ Open `dist/Outis.app`. It starts Outis and opens it in your browser. Quit it fro
 **Anywhere else:**
 
 ```bash
-cd outis && go build -o delistd ./cmd/delistd && ./delistd serve
+cd outis && go build -o outis ./cmd/outis && ./outis serve
 ```
 
-Then open <http://localhost:8080>. The program and its data folder (`~/.delistd`) keep Delistd's name.
+Then open <http://localhost:8080>. Your data is in the `.outis` folder in your home folder. If you already have a `.delistd` folder from an earlier version, Outis keeps using that one.
 
 ## An address just for this
 
@@ -111,7 +111,7 @@ Writing to 800 companies brings a few weeks of automatic replies, and every one 
 
 ## First use
 
-1. Follow the setup: your name and address, then the email account to send from. Most providers want an app password, not your normal one.
+1. Follow the setup: your name and address, then the email account to send from. Most providers want an app password, not your normal one. Outlook.com, Hotmail and Live accounts do not work, because Microsoft no longer lets apps sign in with a password.
 2. Connect the mailbox as well, so Outis can read the replies.
 3. Open **Letters**, read the ones to the people-search companies, untick any you don't want, and send the rest.
 4. Further down, read the letter to every other data broker and press **Start**. It takes a little over two weeks, while Outis is running. You can stop at any time.
@@ -126,6 +126,6 @@ Corrections to the company list help most. [CONTRIBUTING.md](CONTRIBUTING.md) sa
 
 ## Credits
 
-Outis is a fork of [Delistd](https://github.com/drumandbytes/delistd) by Drumandbytes and the Delistd contributors, which does most of the work underneath. Outis is not affiliated with or endorsed by them, so please report problems with Outis here, not there. The built-in Microsoft sign-in is still registered to Drumandbytes, and Microsoft shows their name when you use it.
+Outis began as a fork of [Delistd](https://github.com/drumandbytes/delistd) by Drumandbytes and the Delistd contributors, which does most of the work underneath. Outis is not affiliated with or endorsed by them, so please report problems with Outis here, not there.
 
 MIT licensed, see [LICENSE](LICENSE). Bundled work by others is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

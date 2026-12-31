@@ -3,13 +3,7 @@
 
 package browser
 
-import (
-	"context"
-
-	"github.com/chromedp/chromedp"
-)
-
-// The kinds of CAPTCHA detectCaptcha tells apart. The strings are what the page
+// The kinds of CAPTCHA detectCaptchaJS tells apart. The strings are what the page
 // script returns.
 const (
 	CaptchaTypeRecaptchaV2  = "recaptcha_v2"
@@ -63,47 +57,6 @@ const detectCaptchaJS = `(function() {
 	return has('img[src*="captcha"], img[alt*="captcha"]') ? 'image_captcha' : '';
 })()`
 
-// detectCaptcha errors only when the context fails (the browser died or timed
-// out); a page whose script throws counts as having no CAPTCHA.
-func (b *Browser) detectCaptcha(ctx context.Context) (CaptchaInfo, error) {
-	kind, err := chromedp.Run(ctx, chromedp.Evaluate[string](detectCaptchaJS))
-	switch {
-	case err != nil && isContextErr(err):
-		return CaptchaInfo{}, err
-	case err != nil:
-		return CaptchaInfo{}, nil
-	}
-	return CaptchaInfo{Found: kind != "", Type: kind}, nil
-}
-
-// IsCaptchaBlocking reports whether the CAPTCHA needs a person. reCAPTCHA v3 is
-// invisible and normally doesn't.
-func (c CaptchaInfo) IsCaptchaBlocking() bool {
-	return c.Found && c.Type != CaptchaTypeRecaptchaV3
-}
-
-// GetCaptchaDescription says what the CAPTCHA is and what solving it takes.
-func (c CaptchaInfo) GetCaptchaDescription() string {
-	if !c.Found {
-		return "No CAPTCHA detected"
-	}
-	switch c.Type {
-	case CaptchaTypeRecaptchaV2:
-		return "Google reCAPTCHA v2: tick the box and/or solve the image puzzle"
-	case CaptchaTypeRecaptchaV3:
-		return "Google reCAPTCHA v3: normally invisible, may pass by itself"
-	case CaptchaTypeHCaptcha:
-		return "hCaptcha: pick the images that match the prompt"
-	case CaptchaTypeTurnstile:
-		return "Cloudflare Turnstile: normally passes after a short check"
-	case CaptchaTypeFunCaptcha:
-		return "FunCaptcha: finish the interactive puzzle"
-	case CaptchaTypeCloudflare:
-		return "Cloudflare challenge: wait for it or complete the verification"
-	case CaptchaTypeImageCaptcha:
-		return "Image CAPTCHA: type the characters shown"
-	case CaptchaTypeTextCaptcha:
-		return "Text CAPTCHA: enter the verification code"
-	}
-	return "Unknown CAPTCHA type: needs a manual look"
-}
+// captchaBlocks reports whether the CAPTCHA kind needs a person. reCAPTCHA v3
+// is invisible and normally doesn't.
+func captchaBlocks(kind string) bool { return kind != "" && kind != CaptchaTypeRecaptchaV3 }

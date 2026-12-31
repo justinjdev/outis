@@ -14,11 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/oauth"
 	"github.com/emersion/go-imap/client"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
 	"golang.org/x/net/publicsuffix"
 )
 
@@ -172,7 +171,7 @@ var (
 	fetchTimeout   = 5 * time.Minute  // one FETCH batch: bodies of up to 10 messages
 )
 
-// Connect opens the connection and logs in, with a password or OAuth. A
+// Connect opens the connection and logs in. A
 // silent server cannot hold it past dialTimeout/commandTimeout, and ctx
 // ending closes the connection, for as long as the Monitor is connected
 // (Disconnect stops the watcher).
@@ -187,7 +186,7 @@ func (m *Monitor) Connect(ctx context.Context) error {
 	c.Timeout = commandTimeout
 	log.Printf("Connected, logging in as %s...", m.config.Email)
 
-	if err := m.login(ctx, c); err != nil {
+	if err := m.login(c); err != nil {
 		stop()
 		_ = c.Terminate()
 		return err
@@ -202,23 +201,13 @@ func (m *Monitor) Connect(ctx context.Context) error {
 	return nil
 }
 
-func (m *Monitor) login(ctx context.Context, c *client.Client) error {
+func (m *Monitor) login(c *client.Client) error {
 	secret, err := config.Reveal(m.config.Password)
 	if err != nil {
 		return err
 	}
-	if m.config.Auth != config.AuthOAuth2 {
-		if err := c.Login(m.config.Email, secret); err != nil {
-			return fmt.Errorf("failed to login: %w", err)
-		}
-		return nil
-	}
-	token, err := oauth.AccessFor(ctx, config.OAuthClientID(m.config.ClientID), secret)
-	if err != nil {
-		return err
-	}
-	if err := c.Authenticate(oauth.SASL{User: m.config.Email, Token: token}); err != nil {
-		return fmt.Errorf("failed to login with OAuth: %w", err)
+	if err := c.Login(m.config.Email, secret); err != nil {
+		return fmt.Errorf("failed to login: %w", err)
 	}
 	return nil
 }

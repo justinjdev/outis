@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/broker"
+	"github.com/justinjdev/outis/internal/broker"
 )
 
 func TestBrokerListRendersOnePageAtATime(t *testing.T) {

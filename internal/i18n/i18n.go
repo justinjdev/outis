@@ -15,7 +15,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/drumandbytes/delistd/internal/country"
+	"github.com/justinjdev/outis/internal/country"
 	xhtml "golang.org/x/net/html"
 )
 

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/dpa"
-	"github.com/drumandbytes/delistd/internal/evidence"
+	"github.com/justinjdev/outis/internal/dpa"
+	"github.com/justinjdev/outis/internal/evidence"
 )
 
 func covReport(authority *dpa.Authority) *evidence.EvidenceReport {

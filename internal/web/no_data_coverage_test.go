@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 func TestResponsesAPIErrorsAndReviewFilter(t *testing.T) {

@@ -6,7 +6,7 @@ package web
 import (
 	"fmt"
 
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 // The Action Needed page lists several kinds of work in one list. They are

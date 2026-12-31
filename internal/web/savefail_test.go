@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	emaTemplate "github.com/drumandbytes/delistd/internal/template"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	emaTemplate "github.com/justinjdev/outis/internal/template"
 )
 
 // unwritableConfigPath is a path nothing can be saved to on any OS: a
@@ -69,7 +69,7 @@ func TestSetupCompleteReportsSaveFailure(t *testing.T) {
 		sess.Step = "complete"
 	})
 	req := httptest.NewRequest(http.MethodGet, "/setup/complete", nil)
-	req.AddCookie(&http.Cookie{Name: "delistd_session", Value: id}) //nolint:gosec // test client cookie
+	req.AddCookie(&http.Cookie{Name: "outis_session", Value: id}) //nolint:gosec // test client cookie
 	rec := httptest.NewRecorder()
 	s.handleSetupComplete(rec, req)
 	if !strings.Contains(rec.Body.String(), "Setup - Error") && !strings.Contains(rec.Body.String(), "failed") {

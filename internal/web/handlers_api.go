@@ -16,12 +16,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/inbox"
-	"github.com/drumandbytes/delistd/internal/reclassify"
 	"github.com/go-chi/chi/v5"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/inbox"
+	"github.com/justinjdev/outis/internal/reclassify"
 )
 
 // API handlers
@@ -319,7 +319,7 @@ func (s *Server) inboxConfigured(r *http.Request) bool {
 }
 
 // scanInbox scans the active profile's own inbox (its mail.inbox override,
-// or the shared inbox: block) - `delistd monitor` and automated cycles cover
+// or the shared inbox: block) - automatic cycles cover
 // every configured inbox.
 func (s *Server) scanInbox(w http.ResponseWriter, r *http.Request, opt inbox.ScanOptions, timeout time.Duration) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -395,7 +395,7 @@ func writeScanAlert(w http.ResponseWriter, kind, title, detail string) {
 }
 
 // handleAPIReclassify reclassifies all saved replies (shared with
-// `delistd monitor --reclassify`).
+// the Reclassify button).
 func (s *Server) handleAPIReclassify(w http.ResponseWriter, r *http.Request) {
 	if s.historyStore == nil {
 		writeScanAlert(w, "error", "Database not available.", "")

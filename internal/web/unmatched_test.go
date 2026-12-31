@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/imaptest"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/imaptest"
 )
 
 func TestUnmatchedListAndAttach(t *testing.T) {

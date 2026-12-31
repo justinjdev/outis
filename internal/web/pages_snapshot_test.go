@@ -23,8 +23,8 @@ import (
 
 	"golang.org/x/net/html"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 var updateSnapshots = flag.Bool("update-snapshots", false, "rewrite testdata/pages_snapshot.json.gz from the current output")
@@ -235,7 +235,7 @@ func snapshotPaths() []string {
 		"/automation", "/tasks", "/tasks?type=captcha", "/tasks?status=completed", "/forms",
 		"/tasks/{task:1}", "/tasks/{task:1}/helper", "/tasks/{task:0}/helper", "/tasks/{task:2}", "/tasks/99999",
 		"/setup/", "/setup/profile", "/setup/email", "/setup/test", "/setup/complete", "/unlock",
-		"/export", "/api/job/active", "/oauth/status", "/nope",
+		"/export", "/api/job/active", "/nope",
 	}
 }
 

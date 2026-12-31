@@ -1,5 +1,5 @@
 {
-  "name": "delistd-a11y",
+  "name": "outis-a11y",
   "private": true,
   "type": "module",
   "description": "axe-core accessibility scan of the web UI",

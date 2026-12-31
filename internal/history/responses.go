@@ -7,8 +7,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 	"time"
 )
 
@@ -216,11 +214,6 @@ var manualReplyStatus = map[string]PipelineStatus{
 	"rejected":              PipelineRejected,
 }
 
-// ManualReplyTypes lists the reply types SetBrokerResponseType accepts, sorted.
-func ManualReplyTypes() []string {
-	return slices.Sorted(maps.Keys(manualReplyStatus))
-}
-
 // ErrBadReplyType is returned by SetBrokerResponseType for a type a person
 // cannot assign.
 var ErrBadReplyType = errors.New("unknown reply type")
@@ -283,7 +276,7 @@ func (s *Store) GetAllBrokerResponses() ([]BrokerResponse, error) {
 }
 
 // GetBrokerResponsesForExport returns a profile's replies with bodies, oldest
-// first, for `delistd export`.
+// first, for the export.
 func (s *Store) GetBrokerResponsesForExport(profileID string) ([]BrokerResponse, error) {
 	return s.queryBrokerResponses(`SELECT `+brokerResponseCols+` FROM broker_responses WHERE profile_id = ? ORDER BY received_at ASC, id ASC`, normalizeProfileID(profileID))
 }

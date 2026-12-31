@@ -3,22 +3,22 @@
 
 // Package evidence builds the per-profile evidence report (every removal
 // request and reply, deadlines, the supervisory authority) shared by
-// `delistd export` and the web UI's export download.
+// the export download.
 package evidence
 
 import (
 	"fmt"
-	"github.com/drumandbytes/delistd/internal/country"
+	"github.com/justinjdev/outis/internal/country"
 	"html/template"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/dpa"
-	"github.com/drumandbytes/delistd/internal/history"
-	emailtmpl "github.com/drumandbytes/delistd/internal/template"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/dpa"
+	"github.com/justinjdev/outis/internal/history"
+	emailtmpl "github.com/justinjdev/outis/internal/template"
 )
 
 // ---- report model ----
@@ -525,7 +525,7 @@ period and are candidates for a complaint to a supervisory authority
 
 <h2>Notes</h2>
 <p class="disclaimer">This report is generated from Outis's local history database
-(<code>~/.delistd/history.db</code>). "Reply received" entries are Outis's automatic
+(<code>~/.outis/history.db</code>). "Reply received" entries are Outis's automatic
 classification of inbound email and may not capture every message. Reconstructed
 emails are regenerated from the request template, not retrieved from a sent-mail
 archive. You are responsible for what you submit to any authority, and this report

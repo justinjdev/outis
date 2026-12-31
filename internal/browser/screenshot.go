@@ -5,25 +5,16 @@ package browser
 
 import (
 	"context"
-	"fmt"
+	"crypto/rand"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/chromedp/chromedp"
-
-	"github.com/drumandbytes/delistd/internal/broker"
 )
 
-func (b *Browser) takeScreenshot(ctx context.Context, brokerID, suffix string) (string, error) {
-	return b.takeScreenshotQuality(ctx, brokerID, suffix, 90)
-}
-
-// takeScreenshotQuality saves the whole page and returns the file name. At
-// quality 100 Chrome returns a PNG and anything lower is a JPEG, so the file
-// extension follows.
-func (b *Browser) takeScreenshotQuality(ctx context.Context, brokerID, suffix string, quality int) (string, error) {
-	img, err := chromedp.Run(ctx, chromedp.FullScreenshot(quality))
+// takeScreenshot saves the whole page as a PNG and returns the file name.
+func (b *Browser) takeScreenshot(ctx context.Context) (string, error) {
+	img, err := chromedp.Run(ctx, chromedp.FullScreenshot(100)) // anything lower is a JPEG
 	if err != nil {
 		return "", err
 	}
@@ -31,11 +22,7 @@ func (b *Browser) takeScreenshotQuality(ctx context.Context, brokerID, suffix st
 	if err := os.MkdirAll(b.config.ScreenshotDir, 0o700); err != nil {
 		return "", err
 	}
-	ext := "jpg"
-	if quality >= 100 {
-		ext = "png"
-	}
-	name := fmt.Sprintf("%s_%s_%d.%s", broker.FileName(brokerID), suffix, time.Now().UnixNano(), ext)
+	name := "mcp_" + rand.Text() + ".png"
 	if err := os.WriteFile(filepath.Join(b.config.ScreenshotDir, name), img, 0o600); err != nil {
 		return "", err
 	}

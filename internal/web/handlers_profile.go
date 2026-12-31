@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/country"
-	"github.com/drumandbytes/delistd/internal/email"
 	"github.com/go-chi/chi/v5"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/country"
+	"github.com/justinjdev/outis/internal/email"
 )
 
 // handleAPISwitchProfile sets the active-profile cookie (after validating
@@ -163,7 +163,7 @@ func buildMailOverrideFromForm(r *http.Request, existing *config.MailConfig) (*c
 			form.SMTPHost, form.SMTPPort, form.IMAPHost, form.IMAPPort = saved.SMTPHost, saved.SMTPPort, saved.IMAPHost, saved.IMAPPort
 		}
 		// the one secret serves both SMTP and IMAP, so both must be unchanged
-		form.keepStored(existing.Email.SMTP.Username, existing.Email.SMTP.Password, existing.Email.SMTP.Auth, existing.Email.SMTP.ClientID,
+		form.keepStored(existing.Email.SMTP.Username, existing.Email.SMTP.Password, existing.Email.SMTP.Auth,
 			sameServer(form.SMTPHost, form.SMTPPort, saved.SMTPHost, saved.SMTPPort) && sameServer(form.IMAPHost, form.IMAPPort, saved.IMAPHost, saved.IMAPPort))
 	}
 	errors := form.validate("both", true)

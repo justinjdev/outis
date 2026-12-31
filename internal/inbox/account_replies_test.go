@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 func accountStore(t *testing.T) *history.Store {
@@ -26,7 +26,7 @@ func accountStore(t *testing.T) *history.Store {
 func sentKick(t *testing.T, s *history.Store) *accountMatcher {
 	t.Helper()
 	req := &history.AccountRequest{ProfileID: "jane", PlatformID: "kick", To: "support@kick.com", Subject: "s", Body: "b",
-		MessageID: "<abc@delistd>", Method: history.AccountMailSMTP, Status: "sent", SentAt: time.Now().Add(-time.Hour)}
+		MessageID: "<abc@outis>", Method: history.AccountMailSMTP, Status: "sent", SentAt: time.Now().Add(-time.Hour)}
 	if err := s.AddAccountRequest(req); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestRecordAccountRepliesBranches(t *testing.T) {
 	emails := []Email{
 		{From: "x@other.example", FromDomain: "other.example", Subject: "hi", Body: "unrelated", ReceivedAt: now},
 		// threaded, HTML-only body, no Message-ID: stored under the hash key
-		{UID: 7, InReplyTo: "<abc@delistd>", From: "tickets@zendesk.example", FromDomain: "zendesk.example", Subject: "Re: deletion",
+		{UID: 7, InReplyTo: "<abc@outis>", From: "tickets@zendesk.example", FromDomain: "zendesk.example", Subject: "Re: deletion",
 			HTMLBody: "<p>We have deleted your account.</p>", ReceivedAt: now},
 	}
 	if n := m.recordAccountReplies(s, matcher, emails); n != 1 {
@@ -77,8 +77,8 @@ func TestRecordAccountRepliesBranches(t *testing.T) {
 func TestRecordAccountRepliesStoreFailureAndTidyFailure(t *testing.T) {
 	s := accountStore(t)
 	matcher := sentKick(t, s)
-	m := NewMonitor(config.InboxConfig{ArchiveFolder: "Delistd"}, nil) // default mode archives; not connected, so tidy fails
-	e := Email{UID: 3, MessageID: "<r1@kick>", InReplyTo: "<abc@delistd>", From: "t@z.example", FromDomain: "z.example",
+	m := NewMonitor(config.InboxConfig{ArchiveFolder: "Outis"}, nil) // default mode archives; not connected, so tidy fails
+	e := Email{UID: 3, MessageID: "<r1@kick>", InReplyTo: "<abc@outis>", From: "t@z.example", FromDomain: "z.example",
 		Subject: "Re", Body: "deleted your account", ReceivedAt: time.Now()}
 	// the tidy error is logged; the reply is still counted and stored
 	if n := m.recordAccountReplies(s, matcher, []Email{e}); n != 1 {
@@ -101,7 +101,7 @@ func TestTidyAccountRepliesModesWithoutServer(t *testing.T) {
 	}
 	// never connected: an error, not a nil dereference, in every mode
 	for _, mode := range []string{"", config.AccountRepliesRead, config.AccountRepliesLabel} {
-		m := NewMonitor(config.InboxConfig{AccountReplies: mode, ArchiveFolder: "Delistd"}, nil)
+		m := NewMonitor(config.InboxConfig{AccountReplies: mode, ArchiveFolder: "Outis"}, nil)
 		if err := m.tidyAccountReplies([]uint32{1}); err == nil {
 			t.Errorf("mode %q without a connection: want error", mode)
 		}

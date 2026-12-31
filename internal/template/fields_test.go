@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 func TestLetterFields(t *testing.T) {

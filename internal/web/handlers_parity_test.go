@@ -8,8 +8,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"github.com/drumandbytes/delistd/data"
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/data"
+	"github.com/justinjdev/outis/internal/config"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/testenv"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/testenv"
 )
 
 func parityServer(t *testing.T) *Server {
@@ -44,7 +44,7 @@ func parityServer(t *testing.T) *Server {
 	return s
 }
 
-// The web download is the same report `delistd export` writes.
+// The web download is the evidence report.
 func TestHandleExportDownloadsActiveProfileReport(t *testing.T) {
 	s := parityServer(t)
 
@@ -77,7 +77,7 @@ func TestHandleExportDownloadsActiveProfileReport(t *testing.T) {
 	}
 }
 
-// Same as `delistd bounces mark`: the latest sent record becomes failed.
+// The latest sent record becomes failed.
 func TestHandleAPIMarkBounced(t *testing.T) {
 	s := parityServer(t)
 
@@ -99,7 +99,7 @@ func TestHandleAPIMarkBounced(t *testing.T) {
 	}
 }
 
-// Same as `delistd update`, plus the running server switches to the
+// Fetches the list; the running server switches to the
 // new list without a restart.
 func TestHandleSettingsBrokersUpdateReloadsList(t *testing.T) {
 	testenv.SetHome(t, t.TempDir())
@@ -132,7 +132,7 @@ func TestHandleSettingsBrokersUpdateReloadsList(t *testing.T) {
 	}
 }
 
-// Same as `delistd brokers add`: saved to the user's own brokers file and live
+// Saved to the user's own brokers file and live
 // in the running server's list straight away.
 func TestHandleBrokerNew(t *testing.T) {
 	testenv.SetHome(t, t.TempDir())

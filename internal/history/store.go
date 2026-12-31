@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/datadir"
+	"github.com/justinjdev/outis/internal/datadir"
 	_ "modernc.org/sqlite"
 )
 

@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/email"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/email"
 )
 
 // mailForm is what partials/mail-account.html posts. The provider preset only
@@ -23,11 +23,6 @@ type mailForm struct {
 	SMTPPort int
 	IMAPHost string
 	IMAPPort int
-	// OAuth (Outlook.com): ClientID is the user's Microsoft app, and a
-	// finished sign-in (oauth_id) supplies the refresh token as Password.
-	OAuth    bool
-	ClientID string
-	hasToken bool // a sign-in is already saved (mailFormFromConfig)
 	// NoTLS is a relay on this machine without login or encryption
 	// (use_tls: false). tlsSeen says the posted form had the checkbox, so a
 	// post without it leaves the saved setting alone.
@@ -48,16 +43,7 @@ func readMailForm(r *http.Request) mailForm {
 	if f.Username == "" {
 		f.Username = f.Address
 	}
-	// Without JS the server fields stay empty; fall back to the preset.
-	if f.Provider == config.OutlookOAuth.ID {
-		f.OAuth = true
-		f.ClientID = strings.TrimSpace(r.FormValue("oauth_client_id"))
-		f.Password = "" // a password never applies here
-		if tok, ok := signIns.token(strings.TrimSpace(r.FormValue("oauth_id")), f.ClientID, f.Username); ok {
-			f.Password = tok
-		}
-	}
-	f.fillServers()
+	f.fillServers() // without JS the server fields stay empty
 	if r.FormValue("smtp_tls_seen") != "" {
 		f.tlsSeen, f.NoTLS = true, r.FormValue("smtp_tls") == ""
 	}
@@ -67,13 +53,9 @@ func readMailForm(r *http.Request) mailForm {
 	return f
 }
 
-// fillServers fills empty server fields from the provider preset (Outlook.com
-// sign-in has its own), so a form without JS still ends up with hosts.
+// fillServers fills empty server fields from the provider preset, so a form without JS still ends up with hosts.
 func (f *mailForm) fillServers() {
 	p, ok := config.ProviderByID(f.Provider)
-	if !ok && f.OAuth {
-		p, ok = config.OutlookOAuth, true
-	}
 	if !ok {
 		return
 	}
@@ -88,7 +70,6 @@ func (f *mailForm) fillServers() {
 // mailFormFromConfig refills the form from a saved account (either may be zero).
 func mailFormFromConfig(e config.EmailConfig, in *config.InboxConfig) mailForm {
 	f := mailForm{Address: e.From, Username: e.SMTP.Username, SMTPHost: e.SMTP.Host, SMTPPort: e.SMTP.Port}
-	f.hasToken = e.SMTP.Auth == config.AuthOAuth2 && e.SMTP.Password != ""
 	f.NoTLS = !e.SMTP.TLS()
 	if in != nil {
 		inbox := *in
@@ -100,13 +81,6 @@ func mailFormFromConfig(e config.EmailConfig, in *config.InboxConfig) mailForm {
 		if _, ok := config.ProviderByID(in.Provider); ok && e.SMTP.Host == "" {
 			f.Provider = in.Provider
 		}
-		if in.Auth == config.AuthOAuth2 && f.ClientID == "" {
-			f.OAuth, f.ClientID, f.Provider = true, in.ClientID, config.OutlookOAuth.ID
-			f.hasToken = f.hasToken || in.Password != ""
-		}
-	}
-	if e.SMTP.Auth == config.AuthOAuth2 {
-		f.OAuth, f.ClientID, f.Provider = true, e.SMTP.ClientID, config.OutlookOAuth.ID
 	}
 	return f
 }
@@ -120,9 +94,6 @@ func (f mailForm) emailConfig() config.EmailConfig {
 			Username: f.Username,
 			Password: f.Password,
 		},
-	}
-	if f.OAuth {
-		e.SMTP.Auth, e.SMTP.ClientID = config.AuthOAuth2, f.ClientID
 	}
 	if f.NoTLS {
 		off := false
@@ -144,9 +115,6 @@ func (f mailForm) inboxConfig() *config.InboxConfig {
 		Email:    f.Username,
 		Password: f.Password,
 	}
-	if f.OAuth {
-		inbox.Auth, inbox.ClientID = config.AuthOAuth2, f.ClientID
-	}
 	config.ApplyInboxDefaults(inbox)
 	return inbox
 }
@@ -164,19 +132,12 @@ type mailFormView struct {
 	IMAPPort            int
 	Errors              map[string]string
 	Providers           []config.Provider
-	OAuth               bool   // Outlook.com selected: show the sign-in panel, not a password
-	ClientID            string // saved OAuth app id
-	SignedIn            bool   // an OAuth sign-in is already stored for this account
-	SharedApp           bool   // Outis's own Microsoft app is available: the guide is only for bringing your own
-	NoTLS               bool   // sending through a local relay without login or encryption
+	NoTLS               bool // sending through a local relay without login or encryption
 }
 
 func newMailFormView(mode string, f mailForm, errors map[string]string) mailFormView {
 	if f.Provider == "" {
 		f.Provider = config.ProviderIDForHosts(f.SMTPHost, f.IMAPHost)
-	}
-	if f.Provider == config.OutlookOAuth.ID {
-		f.OAuth = true
 	}
 	f.fillServers()
 	username := f.Username
@@ -186,21 +147,17 @@ func newMailFormView(mode string, f mailForm, errors map[string]string) mailForm
 	return mailFormView{
 		Mode: mode, Provider: f.Provider, Address: f.Address, Username: username,
 		SMTPHost: f.SMTPHost, SMTPPort: f.SMTPPort, IMAPHost: f.IMAPHost, IMAPPort: f.IMAPPort,
-		Errors: errors, Providers: providersForForm(),
-		OAuth: f.OAuth, ClientID: f.ClientID, SignedIn: f.OAuth && (f.Password != "" || f.hasToken), SharedApp: config.DefaultOAuthClientID != "",
+		Errors: errors, Providers: config.Providers,
 		NoTLS: f.NoTLS,
 	}
 }
 
 // keepStored reuses the saved secret when the form left it blank for the same
-// login on the same server(s), and for OAuth only when it is the same kind of
-// sign-in (a saved app password is not a refresh token). sameServer guards
+// login on the same server(s), never one from a removed Microsoft sign-in
+// (auth), which holds a token and not a password. sameServer guards
 // against a blank-password post that points the saved secret at another host.
-func (f *mailForm) keepStored(user, secret, auth, clientID string, sameServer bool) {
-	if f.Password != "" || !sameServer || !strings.EqualFold(f.Username, user) {
-		return
-	}
-	if (auth == config.AuthOAuth2) != f.OAuth || (f.OAuth && clientID != f.ClientID) {
+func (f *mailForm) keepStored(user, secret, auth string, sameServer bool) {
+	if f.Password != "" || auth != "" || !sameServer || !strings.EqualFold(f.Username, user) {
 		return
 	}
 	f.Password = secret
@@ -210,36 +167,18 @@ func sameServer(host string, port int, savedHost string, savedPort int) bool {
 	return strings.EqualFold(host, savedHost) && port == savedPort
 }
 
-// providersForForm is config.Providers with the Outlook OAuth entry before
-// "Other", which stays last.
-func providersForForm() []config.Provider {
-	n := len(config.Providers)
-	out := make([]config.Provider, 0, n+1)
-	out = append(out, config.Providers[:n-1]...)
-	return append(out, config.OutlookOAuth, config.Providers[n-1])
-}
-
 // validate checks the fields Mode needs; keys match the partial's inputs.
 func (f mailForm) validate(mode string, requirePassword bool) map[string]string {
 	errors := make(map[string]string)
 	if f.NoTLS && mode == "smtp" {
 		requirePassword = false // a relay without encryption takes no login
-		if f.OAuth {
-			errors["smtp_tls"] = "Microsoft sign-in needs an encrypted connection"
-		}
 	}
 	if f.Address == "" {
 		errors["mail_address"] = "Email address is required"
 	} else if email.ValidateEmail(f.Address) != nil {
 		errors["mail_address"] = "Please enter a valid email address"
 	}
-	if f.OAuth {
-		if config.OAuthClientID(f.ClientID) == "" {
-			errors["oauth"] = "Paste your Microsoft app's client ID, then sign in"
-		} else if requirePassword && f.Password == "" {
-			errors["oauth"] = "Sign in with Microsoft first"
-		}
-	} else if requirePassword && f.Password == "" {
+	if requirePassword && f.Password == "" {
 		errors["mail_password"] = "Password is required"
 	}
 	if mode != "imap" && (f.SMTPHost == "" || f.SMTPPort <= 0) {

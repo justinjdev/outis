@@ -9,7 +9,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 version=${1:?"usage: scripts/release.sh VERSION [publish]"}
-tag=outis-v$version # v* tags are upstream's
+tag=outis-v$version # v* tags are Delistd's, from before the fork
 out=dist/release
 
 if [ "${2:-}" = publish ]; then
@@ -27,7 +27,7 @@ if tar --version | grep -q bsdtar; then owner="--uid 0 --gid 0 --uname root --gn
 for arch in amd64 arm64; do
 	dir=$work/$arch/outis
 	mkdir -p "$dir"
-	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$dir/delistd" ./cmd/delistd
+	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$dir/outis" ./cmd/outis
 	cp scripts/install.sh LICENSE THIRD_PARTY_NOTICES.md "$dir/"
 	# shellcheck disable=SC2086 # several options
 	COPYFILE_DISABLE=1 tar --no-xattrs $owner -czf "$out/outis_linux_$arch.tar.gz" -C "$work/$arch" outis

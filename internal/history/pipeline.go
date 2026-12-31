@@ -157,8 +157,8 @@ func responseWhere(profileID string, q ResponseQuery) (string, []any) {
 	}
 	if search := strings.TrimSpace(q.Search); search != "" {
 		// Match Unicode case-insensitively, with %, _ and backslashes treated literally.
-		where += ` AND (delistd_contains(broker_name, ?) OR delistd_contains(broker_id, ?) OR
-			delistd_contains(email_from, ?) OR delistd_contains(email_subject, ?) OR delistd_contains(email_body, ?))`
+		where += ` AND (outis_contains(broker_name, ?) OR outis_contains(broker_id, ?) OR
+			outis_contains(email_from, ?) OR outis_contains(email_subject, ?) OR outis_contains(email_body, ?))`
 		for range 5 {
 			args = append(args, search)
 		}

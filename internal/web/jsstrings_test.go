@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/i18n"
+	"github.com/justinjdev/outis/internal/i18n"
 )
 
 var (

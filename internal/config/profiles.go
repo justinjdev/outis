@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/drumandbytes/delistd/internal/broker"
+	"github.com/justinjdev/outis/internal/broker"
 )
 
 // NamedProfile is a person's identity plus the stable ID used by --profile,
@@ -38,7 +38,7 @@ func (c *Config) GetProfiles() []NamedProfile {
 }
 
 // PrimaryProfile is the "default" profile if there is one, else the first:
-// the one `delistd init` edits and fresh-profile forms prefill from.
+// the one fresh-profile forms prefill from.
 func (c *Config) PrimaryProfile() NamedProfile {
 	profiles := c.GetProfiles()
 	for _, p := range profiles {

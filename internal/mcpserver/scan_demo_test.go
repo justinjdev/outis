@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/imaptest"
-	"github.com/drumandbytes/delistd/internal/smtptest"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/imaptest"
+	"github.com/justinjdev/outis/internal/smtptest"
 )
 
 func scanWithInbox(t *testing.T, mutate func(*config.InboxConfig)) error {
@@ -34,7 +34,7 @@ func scanWithInbox(t *testing.T, mutate func(*config.InboxConfig)) error {
 
 func TestScanReportsConnectionAndFetchFailuresWithoutDetails(t *testing.T) {
 	err := scanWithInbox(t, func(c *config.InboxConfig) { c.Password = "wrong-password" })
-	if err == nil || err.Error() != "inbox connection failed; check Delistd's mail settings" {
+	if err == nil || err.Error() != "inbox connection failed; check Outis's mail settings" {
 		t.Errorf("bad password: %v", err)
 	}
 	err = scanWithInbox(t, func(c *config.InboxConfig) { c.Folder = "NoSuchFolder" })
@@ -84,11 +84,11 @@ func TestScanThreadsAndListsUnmatched(t *testing.T) {
 	}
 	now := time.Now()
 	srv.DeliverWithHeaders(t, "INBOX", "noreply@m.onetrust.example", "Your request", "We have deleted your personal data from our systems.", now,
-		"Message-ID: <threaded@onetrust.example>", "In-Reply-To: <sent-1@delistd.example>")
+		"Message-ID: <threaded@onetrust.example>", "In-Reply-To: <sent-1@outis.example>")
 	srv.DeliverWithHeaders(t, "INBOX", "noreply@onetrust.com", "Privacy request received", "Thanks, we are looking into it.", now,
 		"Message-ID: <loose@onetrust.com>")
 	if err := s.store.Add(&history.Record{ProfileID: "alice", BrokerID: "one", BrokerName: "One", Email: "privacy@one.example",
-		Template: "gdpr", Status: history.StatusSent, SentAt: now.Add(-time.Hour), MessageID: "<sent-1@delistd.example>"}); err != nil {
+		Template: "gdpr", Status: history.StatusSent, SentAt: now.Add(-time.Hour), MessageID: "<sent-1@outis.example>"}); err != nil {
 		t.Fatal(err)
 	}
 

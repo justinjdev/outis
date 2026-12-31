@@ -8,7 +8,7 @@
             <p class="lede">Track your data removal requests</p>
             <p class="mt-1 note">A broker is not emailed again for 31 days after a request is sent. A failed request does not start that wait, so it is retried on the next send. Once a broker confirms deletion or holds no data, the wait is 180 days by default. Clear Failed deletes only the failed entries.</p>
         </div>
-        <!-- Same report as `delistd export`: for a complaint to a data protection authority -->
+        <!-- For a complaint to a data protection authority -->
         <form action="/export" method="get" class="flex-wrap row-tight">
             <label for="export-since" class="note">Only requests since</label>
             <input type="date" id="export-since" name="since" class="input w-auto">
@@ -21,7 +21,7 @@
     </div>
 
     {{with .Complaint}}{{if .Choices}}
-    <!-- Same letters as `delistd complaint` -->
+    <!-- Same letters as `outis complaint` -->
     <form action="/export/complaints.zip" method="get" class="card mb-6 p-4">
         <h2 class="emph">Complaint letters</h2>
         {{if .Supported}}

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 // protectedServer is a server whose config holds a passphrase-protected mail

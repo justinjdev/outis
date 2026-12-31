@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/smtptest"
+	"github.com/justinjdev/outis/internal/smtptest"
 )
 
 func lostReplyRelay(t *testing.T) *smtptest.Relay {

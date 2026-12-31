@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/testenv"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/testenv"
 )
 
 // fakeOS points the seams at a temp HOME and a recording command stub, so
@@ -41,7 +41,7 @@ func fakeOS(t *testing.T, platform string, fail ...string) *[]string {
 	return &calls
 }
 
-var testJob = Job{Exe: "/opt/delistd", ConfigPath: "/home/j/.delistd/config.yaml", LogPath: "/home/j/.delistd/auto.log"}
+var testJob = Job{Exe: "/opt/outis", ConfigPath: "/home/j/.outis/config.yaml", LogPath: "/home/j/.outis/auto.log"}
 
 func TestInstallAndRemoveLaunchd(t *testing.T) {
 	calls := fakeOS(t, "darwin")
@@ -53,7 +53,7 @@ func TestInstallAndRemoveLaunchd(t *testing.T) {
 	}
 	path, _ := launchdPath()
 	plist, err := os.ReadFile(path)
-	if err != nil || !strings.Contains(string(plist), "<string>/opt/delistd</string>") {
+	if err != nil || !strings.Contains(string(plist), "<string>/opt/outis</string>") {
 		t.Fatalf("plist = %s, %v", plist, err)
 	}
 	if !Installed() {
@@ -98,7 +98,7 @@ func TestInstallAndRemoveSystemd(t *testing.T) {
 	if !Installed() {
 		t.Error("Installed() false after Install")
 	}
-	if got := strings.Join(*calls, "\n"); !strings.Contains(got, "systemctl --user daemon-reload") || !strings.Contains(got, "enable --now delistd-auto.timer") {
+	if got := strings.Join(*calls, "\n"); !strings.Contains(got, "systemctl --user daemon-reload") || !strings.Contains(got, "enable --now outis-auto.timer") {
 		t.Errorf("systemctl calls = %v", *calls)
 	}
 	if err := Remove(); err != nil {
@@ -223,9 +223,11 @@ func TestUnderOSJob(t *testing.T) {
 	if UnderOSJob() {
 		t.Error("UnderOSJob with no service env")
 	}
-	t.Setenv("XPC_SERVICE_NAME", launchdLabel)
-	if !UnderOSJob() {
-		t.Error("launchd env not detected")
+	for _, label := range []string{launchdLabel, delistdName.launchd} {
+		t.Setenv("XPC_SERVICE_NAME", label)
+		if !UnderOSJob() {
+			t.Errorf("launchd env %s not detected", label)
+		}
 	}
 	t.Setenv("XPC_SERVICE_NAME", "")
 	t.Setenv("INVOCATION_ID", "abc")
@@ -247,7 +249,7 @@ func TestStableExecutable(t *testing.T) {
 		t.Error("executable error swallowed")
 	}
 
-	stubExecutable(t, filepath.Join(os.TempDir(), "go-build123", "b001", "exe", "delistd"), nil)
+	stubExecutable(t, filepath.Join(os.TempDir(), "go-build123", "b001", "exe", "outis"), nil)
 	if _, err := StableExecutable(); err == nil || !strings.Contains(err.Error(), "go run") {
 		t.Errorf("temp build: %v", err)
 	}
@@ -260,11 +262,11 @@ func TestStableExecutable(t *testing.T) {
 	// A real install: a binary outside TMPDIR, also reachable via PATH
 	// through a symlink, resolves to the PATH entry.
 	binDir, dir := outsideTMPDIR(t), t.TempDir()
-	bin := filepath.Join(binDir, "delistd-real")
+	bin := filepath.Join(binDir, "outis-real")
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755); err != nil { //nolint:gosec // test fixture
 		t.Fatal(err)
 	}
-	link := filepath.Join(dir, "delistd")
+	link := filepath.Join(dir, "outis")
 	if err := os.Symlink(bin, link); err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +275,7 @@ func TestStableExecutable(t *testing.T) {
 
 	t.Setenv("PATH", dir)
 	if got, err := StableExecutable(); err != nil || got != link {
-		t.Errorf("with delistd on PATH = %q, %v; want the PATH symlink %q", got, err, link)
+		t.Errorf("with outis on PATH = %q, %v; want the PATH symlink %q", got, err, link)
 	}
 	t.Setenv("PATH", "")
 	if got, err := StableExecutable(); err != nil || got != real {
@@ -333,7 +335,7 @@ func TestNewJob(t *testing.T) {
 		t.Error("executable error swallowed")
 	}
 
-	bin := filepath.Join(outsideTMPDIR(t), "delistd")
+	bin := filepath.Join(outsideTMPDIR(t), "outis")
 	if err := os.WriteFile(bin, nil, 0o755); err != nil { //nolint:gosec // test fixture
 		t.Fatal(err)
 	}

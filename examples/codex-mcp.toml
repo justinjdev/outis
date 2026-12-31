@@ -1,7 +1,7 @@
 # Merge these tables into your Codex config; replace the absolute command path.
-# Do not put email credentials in this file. Delistd reads its existing config.
-[mcp_servers.delistd]
-command = "/absolute/path/to/delistd"
+# Do not put email credentials in this file. Outis reads its existing config.
+[mcp_servers.outis]
+command = "/absolute/path/to/outis"
 args = ["mcp"]
 startup_timeout_sec = 20
 tool_timeout_sec = 60
@@ -11,31 +11,31 @@ default_tools_approval_mode = "prompt"
 
 # The tools that send mail, click in a browser, start a batch or release a
 # retry always ask here. begin_batch and retry_action also need your approval in
-# Delistd's web UI or `delistd mcp approve`; send_email and browser_action
+# Outis's web app, on the Automation page; send_email and browser_action
 # do not, so this prompt is their only check outside the batch you approved.
-[mcp_servers.delistd.tools.send_email]
+[mcp_servers.outis.tools.send_email]
 approval_mode = "prompt"
 
-[mcp_servers.delistd.tools.browser_action]
+[mcp_servers.outis.tools.browser_action]
 approval_mode = "prompt"
 
-[mcp_servers.delistd.tools.begin_batch]
+[mcp_servers.outis.tools.begin_batch]
 approval_mode = "prompt"
 
-[mcp_servers.delistd.tools.retry_action]
+[mcp_servers.outis.tools.retry_action]
 approval_mode = "prompt"
 
 # Read-only tools may run without a prompt. Remove these if you want to see every call.
-[mcp_servers.delistd.tools.get_status]
+[mcp_servers.outis.tools.get_status]
 approval_mode = "approve"
 
-[mcp_servers.delistd.tools.list_brokers]
+[mcp_servers.outis.tools.list_brokers]
 approval_mode = "approve"
 
-[mcp_servers.delistd.tools.list_tasks]
+[mcp_servers.outis.tools.list_tasks]
 approval_mode = "approve"
 
-[mcp_servers.delistd.tools.get_task]
+[mcp_servers.outis.tools.get_task]
 approval_mode = "approve"
 
 # To try fictional data first, change args to ["mcp", "--demo"].

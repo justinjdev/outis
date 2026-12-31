@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/broker"
+	"github.com/justinjdev/outis/internal/broker"
 )
 
 func TestDraftsZipHasOneEMLPerReachableInScopeBroker(t *testing.T) {

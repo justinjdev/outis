@@ -29,7 +29,7 @@ Phone carriers (13: an opt-out of data sharing, not erasure), about 129 account 
 
 ## Other sources checked (2026-12-21)
 
-- **Liveness audit** (`delistd audit-brokers`, whole list, no `--fix`): 1,185 alive, 0 dead mail domains, 24 unreachable websites, 245 inconclusive. None of the 69 entries added that day was flagged. The 24 unreachable sites are older entries, still to be reviewed.
+- **Liveness audit** (`audit-brokers`, now `scripts/brokercheck audit`, whole list, no `--fix`): 1,185 alive, 0 dead mail domains, 24 unreachable websites, 245 inconclusive. None of the 69 entries added that day was flagged. The 24 unreachable sites are older entries, still to be reviewed.
 - **Vermont registry:** no bulk download. The registry search sits at `bizfilings.vermont.gov/databrokersearch/Search` behind a CAPTCHA, and the old Secretary of State page 404s. A downloadable spreadsheet becomes mandatory in 2027; check again then.
 - **Quebec register of personal information agents** (PDF from cai.gouv.qc.ca, 131 email addresses): almost all debt collectors and private investigators, with no consumer-profile brokers. Not added. If you want the credit-information agents (for example Accès Crédit, Validinfo, Infocrédit), add them with `countries: [CA]` and cite the register.
 - **IAB TCF vendor list** (479 vendors, 394 not matched): swept 2026-12-22.

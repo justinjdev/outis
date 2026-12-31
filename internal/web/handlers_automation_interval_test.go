@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/schedule"
+	"github.com/justinjdev/outis/internal/schedule"
 )
 
 func TestSettingsAutomationIntervalIsSavedAndUsed(t *testing.T) {

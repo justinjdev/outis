@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: MIT
 
 // Package data embeds the files under data/ into the binary so a released
-// delistd is self-contained (no data/ directory needs to sit beside it).
+// outis is self-contained (no data/ directory needs to sit beside it).
 package data
 
 import _ "embed"
 
 // BrokersYAML is data/brokers.yaml, the broker database shipped with this
 // build. broker.Load() falls back to it when there is no --brokers override
-// and no ~/.delistd/brokers.yaml. Refresh the on-disk copy with
-// `delistd update`.
+// and no ~/.outis/brokers.yaml. Refresh the on-disk copy with
+// Update broker list in Settings.
 //
 //go:embed brokers.yaml
 var BrokersYAML []byte
@@ -23,14 +23,14 @@ var BrokersYAML []byte
 var BrokersVerifiedYAML []byte
 
 // AuthoritiesYAML is data/authorities.yaml, the worldwide privacy /
-// data-protection authority reference used by `delistd export` and the docs site.
+// data-protection authority reference used by the evidence export.
 //
 //go:embed authorities.yaml
 var AuthoritiesYAML []byte
 
 // SocialYAML is data/social.yaml, the checklist of social media and messaging
 // platforms where you delete the account or ask for your data to be deleted
-// yourself. Read by `delistd social`.
+// yourself. Read by the Accounts tab.
 //
 //go:embed social.yaml
 var SocialYAML []byte

@@ -11,10 +11,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/testenv"
+	"github.com/justinjdev/outis/internal/testenv"
 )
 
-// Your own entries survive `delistd update` replacing the list, override a
+// Your own entries survive an update replacing the list, override a
 // published entry by id instead of duplicating it, and apply to every list
 // except an explicit --brokers file.
 func TestLocalEntriesMergeOverEveryList(t *testing.T) {
@@ -46,8 +46,8 @@ func TestLocalEntriesMergeOverEveryList(t *testing.T) {
 	db, err := Load("")
 	check("embedded list", db, err, len(base.Brokers)+1)
 
-	// what `delistd update` writes: replaces ~/.delistd/brokers.yaml wholesale
-	updated := filepath.Join(home, ".delistd", "brokers.yaml")
+	// what an update writes: replaces ~/.outis/brokers.yaml wholesale
+	updated := filepath.Join(home, ".outis", "brokers.yaml")
 	if err := (&BrokerDatabase{Brokers: base.Brokers[:300]}).Save(updated); err != nil {
 		t.Fatal(err)
 	}

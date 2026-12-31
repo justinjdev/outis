@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 func TestSlotsFollowTheInterval(t *testing.T) {
@@ -68,7 +68,7 @@ func TestNextOSRunEvery(t *testing.T) {
 }
 
 func TestJobFilesFollowTheInterval(t *testing.T) {
-	job := Job{Exe: "/usr/local/bin/delistd", ConfigPath: "/home/u/.delistd/config.yaml", LogPath: "/home/u/.delistd/auto.log", Hours: 4}
+	job := Job{Exe: "/usr/local/bin/outis", ConfigPath: "/home/u/.outis/config.yaml", LogPath: "/home/u/.outis/auto.log", Hours: 4}
 	plist := renderPlist(job)
 	if n := strings.Count(plist, "<key>Hour</key>"); n != 6 {
 		t.Errorf("a 4-hour plist has %d slots, want 6", n)

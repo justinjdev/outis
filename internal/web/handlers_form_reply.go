@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/email"
-	"github.com/drumandbytes/delistd/internal/formreply"
+	"github.com/justinjdev/outis/internal/email"
+	"github.com/justinjdev/outis/internal/formreply"
 )
 
 // handleFormReply approves the reply to "use our web form", or stops it. An

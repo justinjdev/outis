@@ -103,7 +103,6 @@ func (s *Server) pageRoutes() []route {
 		{mPost, "/settings/passphrase", s.handleSettingsPassphrase},
 		{mPost, "/settings/inbox", s.handleSettingsInbox},
 		{mPost, "/settings/options", s.handleSettingsOptions},
-		{mPost, "/settings/pipeline", s.handleSettingsPipeline},
 		{mPost, "/settings/automation", s.handleSettingsAutomation},
 		{mPost, "/settings/ai", s.handleSettingsAI},
 		{mPost, "/settings/brokers/update", long(s.handleSettingsBrokersUpdate)},
@@ -135,9 +134,6 @@ func (s *Server) pageRoutes() []route {
 		{mPost, "/forms/{brokerID}/return", s.handleFormReturn},
 		{mPost, "/forms/{brokerID}/complete", s.handleFormComplete},
 		{mPost, "/forms/{brokerID}/skip", s.handleFormSkip},
-
-		{mPost, "/oauth/start", long(s.handleOAuthStart)},
-		{mGet, "/oauth/status", s.handleOAuthStatus},
 	}
 }
 

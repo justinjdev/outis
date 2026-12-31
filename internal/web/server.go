@@ -16,13 +16,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/aireply"
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/datadir"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/schedule"
-	emailtmpl "github.com/drumandbytes/delistd/internal/template"
+	"github.com/justinjdev/outis/internal/aireply"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/datadir"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/schedule"
+	emailtmpl "github.com/justinjdev/outis/internal/template"
 )
 
 const (
@@ -42,7 +42,7 @@ type Server struct {
 	ListenHost     string   // serve's --listen; empty binds 127.0.0.1, anything else is for containers
 	HTTPS          bool     // serve's --https: encrypt with a certificate of its own (https.go)
 	RedirectPort   int      // serve's --redirect-port: plain HTTP here leads to HTTPS; 0 is off
-	AllowedHosts   []string // serve's --allowed-hosts / DELISTD_ALLOWED_HOSTS; "*" allows any Host
+	AllowedHosts   []string // serve's --allowed-hosts / OUTIS_ALLOWED_HOSTS; "*" allows any Host
 
 	// State shared with the handlers. config and brokerDB are swapped whole,
 	// so read them through getConfig and brokers.

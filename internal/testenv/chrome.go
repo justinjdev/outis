@@ -10,13 +10,15 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+
+	"github.com/justinjdev/outis/internal/env"
 )
 
-// ChromePath finds a Chrome or Chromium for the browser tests: $DELISTD_TEST_CHROME,
+// ChromePath finds a Chrome or Chromium for the browser tests: $OUTIS_TEST_CHROME,
 // then one on PATH or in the usual macOS and Windows install folders (Edge counts: it
 // is Chromium), then a Playwright download (`npx playwright install chromium`). It returns "" when there is none.
 func ChromePath() string {
-	if p := os.Getenv("DELISTD_TEST_CHROME"); p != "" {
+	if p := env.Get("TEST_CHROME"); p != "" {
 		return p
 	}
 	for _, name := range []string{"google-chrome", "chromium", "chromium-browser"} {

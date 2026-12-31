@@ -14,13 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/country"
-	"github.com/drumandbytes/delistd/internal/datadir"
-	"github.com/drumandbytes/delistd/internal/deprecate"
-	"github.com/drumandbytes/delistd/internal/schedule"
-	emaTemplate "github.com/drumandbytes/delistd/internal/template"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/country"
+	"github.com/justinjdev/outis/internal/schedule"
+	emaTemplate "github.com/justinjdev/outis/internal/template"
 )
 
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
@@ -85,7 +83,7 @@ func (s *Server) automationView() automationView {
 	}
 	if st, err := schedule.LoadState(s.dataDir); err == nil && st != nil {
 		v.Last = st
-		v.LastVia = map[string]string{"os": "OS scheduler", "serve": "this web app", "once": "delistd auto --once", "loop": "delistd auto"}[st.Mode]
+		v.LastVia = map[string]string{"os": "OS scheduler", "serve": "this web app", "once": "outis auto --once", "loop": "outis auto"}[st.Mode]
 		if v.Enabled && !v.Installed {
 			v.Next = st.LastRun.Add(schedule.IntervalFor(v.Hours))
 		}
@@ -249,7 +247,7 @@ func (s *Server) handleSettingsInbox(w http.ResponseWriter, r *http.Request) {
 	form := readMailForm(r)
 	saved := cfg.Inbox
 	config.ApplyInboxDefaults(&saved) // provider-only blocks have no server yet
-	form.keepStored(cfg.Inbox.Email, cfg.Inbox.Password, cfg.Inbox.Auth, cfg.Inbox.ClientID,
+	form.keepStored(cfg.Inbox.Email, cfg.Inbox.Password, cfg.Inbox.Auth,
 		sameServer(form.IMAPHost, form.IMAPPort, saved.Server, saved.Port))
 	errors := form.validate("imap", true)
 	if len(errors) > 0 {
@@ -483,37 +481,6 @@ func (s *Server) handleSettingsOptions(w http.ResponseWriter, r *http.Request) {
 	s.renderSettings(w, r, map[string]interface{}{"OptionsMessage": "Request options saved.", "OptionsSuccess": true})
 }
 
-func (s *Server) handleSettingsPipeline(w http.ResponseWriter, r *http.Request) {
-	limitFormBody(w, r)
-	fail := func(msg string) {
-		s.renderSettings(w, r, map[string]interface{}{"PipelineMessage": msg, "PipelineSuccess": false})
-	}
-	if err := r.ParseForm(); err != nil {
-		fail("Failed to parse form")
-		return
-	}
-	timeout, err := strconv.Atoi(strings.TrimSpace(r.FormValue("browser_timeout_sec")))
-	if err != nil || timeout < 1 || timeout > 3600 {
-		fail("Browser timeout must be between 1 and 3600 seconds")
-		return
-	}
-	headless := r.FormValue("browser_headless") != "false"
-	defer s.lockConfig()()
-	cfg := s.getConfig()
-	if cfg == nil {
-		fail("No configuration found - run setup first")
-		return
-	}
-	newCfg := *cfg
-	newCfg.Pipeline.BrowserHeadless, newCfg.Pipeline.BrowserTimeoutSec = &headless, timeout
-	if err := s.saveConfig(&newCfg); err != nil {
-		fail("Failed to save configuration: " + err.Error())
-		return
-	}
-	s.config.Store(&newCfg)
-	s.renderSettings(w, r, map[string]interface{}{"PipelineMessage": "Browser settings saved.", "PipelineSuccess": true})
-}
-
 func (s *Server) renderSettingsWithMessage(w http.ResponseWriter, r *http.Request, message string, success bool) {
 	s.renderSettings(w, r, map[string]interface{}{
 		"InboxMessage": message,
@@ -535,10 +502,7 @@ func (s *Server) renderSettings(w http.ResponseWriter, r *http.Request, extra ma
 		"Scopes":      scopeChoices(cfg),
 		"RegionNote":  regionNoteFor(s.brokers(), cfg, s.activeProfile(r).Country),
 		"Passphrase":  s.passphraseView(cfg),
-		"Browser":     browserSettingsView(cfg),
 	}
-	data["LegacyDataDir"] = datadir.IsLegacy(s.dataDir)
-	data["GlobalRegions"] = cfg != nil && deprecate.GlobalWithOthers(cfg.Options.Regions)
 	data["InboxFolders"], data["InboxAutoArchive"] = inboxFolderFields(cfg)
 	if cfg != nil {
 		data["SocialOn"], data["SocialCategories"] = cfg.Social.On(), socialCategoryChoices(cfg.Social)
@@ -581,8 +545,8 @@ func inboxFormView(cfg *config.Config) mailFormView {
 	return v
 }
 
-// handleSettingsBrokersUpdate is `delistd update`: fetch the published
-// list into ~/.delistd/brokers.yaml, then reload the list this server uses.
+// handleSettingsBrokersUpdate fetches the published
+// list into ~/.outis/brokers.yaml, then reload the list this server uses.
 // action=check only reports (--check); force=1 is --force. The source URL is
 // not settable here: it decides where removal emails go.
 func (s *Server) handleSettingsBrokersUpdate(w http.ResponseWriter, r *http.Request) {

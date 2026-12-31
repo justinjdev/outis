@@ -16,11 +16,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/aireply"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/email"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/schedule"
+	"github.com/justinjdev/outis/internal/aireply"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/email"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/schedule"
 )
 
 const (

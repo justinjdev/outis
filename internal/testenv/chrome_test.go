@@ -12,7 +12,7 @@ import (
 )
 
 func TestChromePathPrefersTheEnvironmentVariable(t *testing.T) {
-	t.Setenv("DELISTD_TEST_CHROME", "/somewhere/chrome")
+	t.Setenv("OUTIS_TEST_CHROME", "/somewhere/chrome")
 	if got := ChromePath(); got != "/somewhere/chrome" {
 		t.Errorf("ChromePath() = %q", got)
 	}
@@ -30,7 +30,7 @@ func TestChromePathFindsAPlaywrightDownload(t *testing.T) {
 	}
 	home := t.TempDir()
 	SetHome(t, home)
-	t.Setenv("DELISTD_TEST_CHROME", "")
+	t.Setenv("OUTIS_TEST_CHROME", "")
 	t.Setenv("PATH", "")
 	full := filepath.Join(home, rel)
 	if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
@@ -47,7 +47,7 @@ func TestChromePathFindsAPlaywrightDownload(t *testing.T) {
 
 func TestChromePathEmptyWhenThereIsNone(t *testing.T) {
 	SetHome(t, t.TempDir())
-	t.Setenv("DELISTD_TEST_CHROME", "")
+	t.Setenv("OUTIS_TEST_CHROME", "")
 	t.Setenv("PATH", "")
 	// Windows runners ship Chrome under Program Files; point every root at an empty dir.
 	for _, k := range []string{"ProgramFiles", "ProgramFiles(x86)", "LocalAppData"} {

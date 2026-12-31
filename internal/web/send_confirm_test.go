@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/smtptest"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/smtptest"
 )
 
 // The number in "Email N companies now?" comes from the preview, so it has to
@@ -122,7 +122,7 @@ func TestSendAsksFirstInRealBrowser(t *testing.T) {
 			t.Fatal(err)
 		}
 		if lang != "" {
-			eval(`document.cookie = 'delistd_lang=` + lang + `; path=/'`)
+			eval(`document.cookie = 'outis_lang=` + lang + `; path=/'`)
 			if err := chromedp.Do(ctx, chromedp.Navigate(srv.URL+"/brokers"), chromedp.WaitVisible(`#send-all-btn`)); err != nil {
 				t.Fatal(err)
 			}

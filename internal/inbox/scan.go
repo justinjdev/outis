@@ -10,7 +10,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 // ScanOptions picks what ScanAndStore reads and how it treats replies it
@@ -18,7 +18,7 @@ import (
 type ScanOptions struct {
 	Days int
 	// IncludeArchive also reads the archive folder, where earlier scans
-	// moved replies (the web UI's scans; `delistd monitor` reads INBOX only).
+	// moved replies (the web UI's scans; an automatic cycle reads INBOX only).
 	IncludeArchive bool
 	// Reclassify re-runs the classifier on replies already stored and
 	// updates them in place (the web UI's rescan).
@@ -86,7 +86,7 @@ func (m *Monitor) ScanAndStore(ctx context.Context, store *history.Store, opt Sc
 			log.Printf("Warning: failed to store broker response for %s: %v", emails[i].BrokerID, err)
 		} else if i < nInbox && emails[i].UID > 0 {
 			// a reply that failed to store stays in INBOX for the next scan,
-			// which `delistd monitor` reads and the archive folder isn't
+			// which an automatic cycle reads and the archive folder isn't
 			inboxUIDs = append(inboxUIDs, emails[i].UID)
 		}
 		all = append(all, classified)

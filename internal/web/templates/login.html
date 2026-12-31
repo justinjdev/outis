@@ -32,7 +32,7 @@
             {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
             <button type="submit" class="btn btn-primary">{{if .First}}Save and log in{{else}}Log in{{end}}</button>
         </form>
-        <p class="note">{{if .First}}Lost the code? It is also in the file <code>setup-code</code> in the Outis data folder on the server.{{else}}Forgot it? On the server, <code>delistd reset-login</code> prints a code for choosing a new one.{{end}}</p>
+        <p class="note">{{if .First}}Lost the code? It is also in the file <code>setup-code</code> in the Outis data folder on the server.{{else}}Forgot it? On the server, <code>outis reset-login</code> prints a code for choosing a new one.{{end}}</p>
     </div>
 </div>
 </div>

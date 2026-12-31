@@ -1,8 +1,8 @@
 // Copyright the Delistd contributors.
 // SPDX-License-Identifier: MIT
 
-// Package bounces finds broker addresses that bounced, and clears them. `delistd
-// bounces clear` and the web UI's bounce check share it.
+// Package bounces finds broker addresses that bounced, and clears them. The web UI's
+// bounce check uses it.
 package bounces
 
 import (
@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/history"
-	"github.com/drumandbytes/delistd/internal/inbox"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/inbox"
 )
 
 // Kind says what a scanned bounce turned out to be.
@@ -71,8 +71,7 @@ const scanTimeout = 5 * time.Minute
 type Option func(*scanOpts)
 
 type scanOpts struct {
-	sent              func(brokerID string, ids []string) bool
-	includeUnverified bool
+	sent func(brokerID string, ids []string) bool
 }
 
 // WithSentLookup lets a bounce count as verified when the original it quotes
@@ -82,9 +81,6 @@ type scanOpts struct {
 func WithSentLookup(f func(brokerID string, ids []string) bool) Option {
 	return func(o *scanOpts) { o.sent = f }
 }
-
-// IncludeUnverified treats an unverified bounce as dead too (the user vouches).
-func IncludeUnverified() Option { return func(o *scanOpts) { o.includeUnverified = true } }
 
 // SentLookup answers WithSentLookup from the history of every profile.
 func SentLookup(cfg *config.Config, store *history.Store) func(string, []string) bool {
@@ -132,7 +128,7 @@ func Scan(ctx context.Context, inboxes []config.InboxConfig, brokerDB *broker.Br
 				it.Kind = NotInList
 			case !everSent[b.ID]:
 				it.Kind, it.Broker = NeverSent, *b
-			case !email.Authenticated() && !o.includeUnverified && (o.sent == nil || !o.sent(b.ID, email.QuotedMessageIDs())):
+			case !email.Authenticated() && (o.sent == nil || !o.sent(b.ID, email.QuotedMessageIDs())):
 				it.Kind, it.Broker = Unverified, *b
 			default:
 				it.Kind, it.Broker = Dead, *b

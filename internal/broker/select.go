@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/drumandbytes/delistd/internal/country"
+	"github.com/justinjdev/outis/internal/country"
 )
 
 // Set lower-cases and trims items into a lookup set, skipping empty ones.

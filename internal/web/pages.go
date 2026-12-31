@@ -13,13 +13,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/internal/broker"
-	"github.com/drumandbytes/delistd/internal/complaint"
-	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/dpa"
-	"github.com/drumandbytes/delistd/internal/evidence"
-	"github.com/drumandbytes/delistd/internal/history"
 	"github.com/go-chi/chi/v5"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/complaint"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/dpa"
+	"github.com/justinjdev/outis/internal/evidence"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 // urlID reads a numeric id from the route. A part that is not a plain number
@@ -296,7 +296,7 @@ func (s *Server) responsePage(w http.ResponseWriter, r *http.Request, label, adI
 }
 
 // handleExport downloads the active profile's evidence report, the same one
-// `delistd export` writes (?format=html|json, optional ?since=YYYY-MM-DD).
+// the evidence package writes (?format=html|json, optional ?since=YYYY-MM-DD).
 func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	format := r.URL.Query().Get("format")
 	if format == "" {
@@ -382,7 +382,7 @@ type complaintChoice struct {
 	Overdue  bool
 }
 
-// complaintForm is what the History page shows for `delistd complaint`.
+// complaintForm is what the History page shows for complaint letters.
 type complaintForm struct {
 	Choices   []complaintChoice
 	Languages []string
@@ -411,7 +411,7 @@ func (s *Server) complaintForm(r *http.Request) complaintForm {
 	return f
 }
 
-// handleComplaintsZip is `delistd complaint` as a download: one letter per
+// handleComplaintsZip downloads the complaint letters: one letter per
 // broker past its deadline, or those named with repeated ?broker=, in the
 // authority's language unless ?lang= says otherwise.
 func (s *Server) handleComplaintsZip(w http.ResponseWriter, r *http.Request) {

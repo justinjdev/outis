@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/justinjdev/outis/internal/config"
 )
 
 func TestRequestLangNormalisesTags(t *testing.T) {
@@ -134,9 +134,6 @@ func TestMailFormValidate(t *testing.T) {
 	}
 	if e := (mailForm{Address: "nope", Password: "p", SMTPHost: "h", SMTPPort: 587}).validate("smtp", true); len(e) != 1 || e["mail_address"] != "Please enter a valid email address" {
 		t.Errorf("bad address: %v", e)
-	}
-	if e := (mailForm{Address: "a@b.example", OAuth: true}).validate("smtp", true); e["oauth"] == "" {
-		t.Errorf("oauth without client id: %v", e)
 	}
 	if e := (mailForm{Address: "a@b.example", Password: "p"}).validate("imap", true); e["imap_host"] == "" || e["smtp_host"] != "" {
 		t.Errorf("imap mode: %v", e)
