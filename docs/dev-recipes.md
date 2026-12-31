@@ -102,6 +102,8 @@ go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
 ## Cut a release
 
+This section is Delistd's. Outis has its own, shorter way: [outis-release.md](outis-release.md).
+
 Releases are automated; a person only merges.
 
 1. Merge work to `main` with Conventional Commits that carry a scope. `release-please.yml` reads them and keeps one open release PR with the version bump and `CHANGELOG.md`. An unscoped or non-conventional subject doesn't appear in the changelog, and the `commit-lint` job fails the PR on any commit that isn't `type(scope): subject`.

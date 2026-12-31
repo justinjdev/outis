@@ -37,7 +37,8 @@ run || fail "install"
 cat "$log"
 url=$(grep -o 'https://[0-9.]*' "$log")
 code=$(sed -n 's/^One-time code.*: //p' "$log")
-[ -n "$url" ] && [ -n "$code" ] || fail "no address or code"
+[ -n "$url" ] || fail "no address"
+[ -n "$code" ] || fail "no code"
 [ "$(page "$url/login")" = 200 ] || fail "login page"
 [ "$(page "$url/letters")" = 303 ] || fail "open without a login"
 [ "$(page -L "${url/https/http}/healthz")" = 200 ] || fail "redirect from plain HTTP"

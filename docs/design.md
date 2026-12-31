@@ -27,7 +27,7 @@ One Go service that runs unattended in a Proxmox container. It is a local fork o
    When a company answers "use our web form", `internal/formreply` asks once, in the same thread, to have it handled by email. It is off until the person approves the wording on the Letters page, and a changed wording needs a new approval. Companies that insist go under "Needs you".
 3. Built, but blocked on the live site (see Known gaps): playbook runner (`internal/browser/playbook.go`, `delistd playbook`), starting with 411.com (also Whitepages), which needs no listing. It uses the state's two-letter code and Chrome's own user agent.
 4. Finding a listing first, for the other five playbooks.
-5. Login for the web UI, then the Proxmox installer.
+5. Login for the web UI, then the Proxmox installer. Done: `internal/web/login.go`, `scripts/proxmox.sh`.
 
 ## Name and look
 

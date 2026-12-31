@@ -34,7 +34,25 @@ Nobody can tell which brokers have you, so many will answer that they hold nothi
 
 This is early software and has not been tested against every company it lists.
 
-## Run it
+## Run it on Proxmox
+
+This is the way to leave it running by itself. In the Proxmox web page pick your server, open **Shell**, and paste:
+
+```bash
+bash -c "$(curl -fsSL https://github.com/justinjdev/outis/releases/latest/download/proxmox.sh)"
+```
+
+It shows what it will make and asks first: a small unprivileged Debian container (1 core, 512 MB of memory, 4 GB of disk) that starts with the server. At the end it prints an address and a one-time code. Open the address on any device on your network, enter the code and choose a password. The rest happens in the browser.
+
+- **Browser warning.** The connection is encrypted with a certificate Outis makes itself, so each browser warns you once.
+- **Update.** Paste the same line again. Your data stays.
+- **Forgot the password.** In the same shell: `pct exec NUMBER -- /usr/local/bin/outis reset-login`, with the number of the container.
+- **Other settings.** Put them in front of the line: `OUTIS_STORAGE=local-zfs`, `OUTIS_BRIDGE=vmbr1`, `OUTIS_ID=120`, `OUTIS_NAME=outis`.
+- **Backups.** A backup of the container holds your details and your mail password, so keep it as safe as you would those.
+
+It needs Proxmox VE 8 or 9. Each [release](https://github.com/justinjdev/outis/releases) also works on any other Debian or Ubuntu server: unpack the file for your processor and run `sudo ./outis/install.sh`.
+
+## Run it on your own computer
 
 You need [Go](https://go.dev/dl/) 1.26 or newer.
 
