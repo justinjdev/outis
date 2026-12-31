@@ -121,9 +121,13 @@
                         <option value="send"{{if .Sends}} selected{{end}}>Check my mailbox and email the whole broker list</option>
                     </select>
                 </div>
+                <div translate="no" lang="en">
+                    <label for="daily_limit" class="label">Most emails a day</label>
+                    <input id="daily_limit" name="daily_limit" type="number" min="1" value="{{.Limit}}" class="input">
+                </div>
                 <button type="submit" class="btn btn-secondary">Save</button>
             </form>
-            <p class="mb-4 note" translate="no" lang="en">Mailbox only reads replies and sends no new requests. The other choice would send {{.Due}} email{{if ne .Due 1}}s{{end}} to companies, up to {{.Limit}} a day, without asking each time.</p>
+            <p class="mb-4 note" translate="no" lang="en">Mailbox only reads replies and sends no new requests. The other choice would send {{.Due}} email{{if ne .Due 1}}s{{end}} to companies, up to {{.Limit}} a day, without asking each time.{{if .Approved}} You also chose on the <a href="/letters#everyone" class="underline">Letters page</a> to write to the other data brokers, so runs do that too, for whoever approved it.{{end}}</p>
             {{if .NoInbox}}<p class="alert alert-warning mb-4" role="note" translate="no" lang="en">Automation has nothing to do until you connect your mailbox under Inbox Monitoring.</p>{{end}}
 
             {{if .Gated}}<p class="alert alert-warning mb-4" role="note">Automation emails every broker in scope that is due, without asking each time. Confirm “Before your first send” on the Brokers page before turning it on.</p>{{end}}
@@ -198,6 +202,10 @@
                     <label class="flex gap-2 items-start text-secondary">
                         <input type="checkbox" name="minimal_details" value="1" class="mt-1"{{if .Config.Options.MinimalDetails}} checked{{end}}>
                         <span>Send only the details needed to find my records <span class="block text-muted text-xs">Letters carry just your name, email and country, with no address, phone, date of birth or other names. Some brokers will reply asking for more.</span></span>
+                    </label>
+                    <label class="flex gap-2 items-start text-secondary" translate="no" lang="en">
+                        <input type="checkbox" name="full_details" value="1" class="mt-1"{{if .Config.Options.FullDetails}} checked{{end}}>
+                        <span>Send my full details to every company <span class="block text-muted text-xs">Off, a US profile’s letters carry your name, email, city, state and ZIP. Only the companies behind the big people-search sites get everything.</span></span>
                     </label>
                     <label class="flex gap-2 items-start text-secondary">
                         <input type="checkbox" name="followup" value="1" class="mt-1"{{if .Config.Options.FollowUp}} checked{{end}}>

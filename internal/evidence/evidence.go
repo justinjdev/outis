@@ -74,6 +74,7 @@ type RequestEvidence struct {
 	Status          string    `json:"status"`
 	Manual          bool      `json:"sent_manually"`
 	Minimal         bool      `json:"minimal"`
+	AreaOnly        bool      `json:"area_only,omitempty"` // no street address, phone, date of birth or past details
 	Error           string    `json:"error,omitempty"`
 	RenderedSubject string    `json:"reconstructed_subject,omitempty"`
 	RenderedBody    string    `json:"reconstructed_body,omitempty"`
@@ -257,7 +258,8 @@ func Build(
 				MessageID:  req.MessageID,
 				Status:     string(req.Status),
 				Manual:     req.SentMethod == "manual",
-				Minimal:    req.Minimal,
+				Minimal:    req.Details == history.DetailsMinimal,
+				AreaOnly:   req.Details == history.DetailsArea,
 				Error:      req.Error,
 			}
 			byForm := req.SentMethod == history.MethodForm
@@ -275,9 +277,9 @@ func Build(
 				var email *emailtmpl.Email
 				var err error
 				if history.IsFollowUp(req.Template) {
-					email, err = engine.RenderFollowUpAt(req.Template, profile, eb, lastOriginal, at, req.Minimal)
+					email, err = engine.RenderFollowUpAt(req.Template, profile, eb, lastOriginal, at, req.Details)
 				} else {
-					email, err = engine.RenderAt(req.Template, profile, eb, at, req.Minimal)
+					email, err = engine.RenderAt(req.Template, profile, eb, at, req.Details)
 				}
 				if err == nil {
 					re.RenderedSubject = email.Subject

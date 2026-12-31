@@ -99,6 +99,8 @@ func TestKeysSetAndGet(t *testing.T) {
 		"inbox.auth_server_id":         {"mx.example.org", "mx.example.org"},
 		"inbox.account_replies":        {"Label", "label"},
 		"options.no_local_law":         {"true", "true"},
+		"options.full_details":         {"true", "true"},
+		"schedule.daily_limit":         {"80", "80"},
 		"options.minimal_details":      {"true", "true"},
 		"options.followup":             {"true", "true"},
 		"options.ai_providers":         {"true", "true"},

@@ -13,7 +13,7 @@ import (
 func TestMinimalRoundTrip(t *testing.T) {
 	s := newTestStore(t)
 	for _, m := range []bool{false, true} {
-		if err := s.Add(&Record{BrokerID: "b", BrokerName: "B", Email: "b@example.com", Template: "gdpr", Status: StatusSent, SentAt: time.Now(), Minimal: m}); err != nil {
+		if err := s.Add(&Record{BrokerID: "b", BrokerName: "B", Email: "b@example.com", Template: "gdpr", Status: StatusSent, SentAt: time.Now(), Details: map[bool]Details{true: DetailsMinimal}[m]}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -21,8 +21,8 @@ func TestMinimalRoundTrip(t *testing.T) {
 	if err != nil || len(all) != 2 {
 		t.Fatalf("got %d, %v", len(all), err)
 	}
-	if all[0].Minimal || !all[1].Minimal {
-		t.Errorf("minimal flags = %v, %v; want false, true", all[0].Minimal, all[1].Minimal)
+	if all[0].Details != DetailsFull || all[1].Details != DetailsMinimal {
+		t.Errorf("minimal flags = %v, %v; want 0, 1", all[0].Details, all[1].Details)
 	}
 }
 
@@ -50,20 +50,20 @@ func TestMinimalColumnMigration(t *testing.T) {
 	}
 	defer func() { _ = s.Close() }()
 	all, err := s.GetAllRequests(DefaultProfileID)
-	if err != nil || len(all) != 1 || all[0].Minimal {
+	if err != nil || len(all) != 1 || all[0].Details != DetailsFull {
 		t.Fatalf("old row must read as full: %+v, %v", all, err)
 	}
 }
 
 func TestMinimalSurvivesJournalReplay(t *testing.T) {
 	s := newTestStore(t)
-	rec := &Record{BrokerID: "b", BrokerName: "B", Email: "b@example.com", Template: "gdpr", Status: StatusSent, SentAt: time.Now(), Minimal: true}
+	rec := &Record{BrokerID: "b", BrokerName: "B", Email: "b@example.com", Template: "gdpr", Status: StatusSent, SentAt: time.Now(), Details: DetailsMinimal}
 	if err := s.JournalUnrecordedSend(rec); err != nil {
 		t.Fatal(err)
 	}
 	s.replayUnrecorded()
 	all, _ := s.GetAllRequests(DefaultProfileID)
-	if len(all) != 1 || !all[0].Minimal {
+	if len(all) != 1 || all[0].Details != DetailsMinimal {
 		t.Errorf("replayed row lost the flag: %+v", all)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/drumandbytes/delistd/internal/history"
 )
 
 func TestLetterFields(t *testing.T) {
@@ -17,14 +18,14 @@ func TestLetterFields(t *testing.T) {
 		NameVariants: []string{"a"}, AdditionalEmails: []string{"b@example.com"}, AdditionalPhones: []string{"2"},
 		PreviousAddresses: []string{"Street 2"}, NationalID: "1", Nationality: "Latvian",
 	}
-	if got := LetterFields(p, "gdpr", false); len(got) != 15 || slices.Contains(got, "Nationality") {
+	if got := LetterFields(p, "gdpr", history.DetailsFull); len(got) != 15 || slices.Contains(got, "Nationality") {
 		t.Errorf("gdpr: %v", got)
 	}
-	if got := LetterFields(p, "kvkk", false); len(got) != 17 {
+	if got := LetterFields(p, "kvkk", history.DetailsFull); len(got) != 17 {
 		t.Errorf("kvkk: %v", got)
 	}
 	want := []string{"First Name", "Middle Name", "Last Name", "Email Address", "Country"}
-	if got := LetterFields(p, "gdpr", true); !slices.Equal(got, want) {
+	if got := LetterFields(p, "gdpr", history.DetailsMinimal); !slices.Equal(got, want) {
 		t.Errorf("minimal: %v", got)
 	}
 }

@@ -13,7 +13,6 @@ import (
 
 	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/config"
-	"github.com/drumandbytes/delistd/internal/country"
 	"github.com/drumandbytes/delistd/internal/formreply"
 )
 
@@ -28,11 +27,9 @@ type letter struct {
 const lettersChangedMsg = "Nothing was sent. The letters changed since this page was opened. Check them again below."
 
 // inUS reports whether the operator letters, which go to companies running US
-// people-search sites, make sense for the profile. Setup leaves the country
-// optional, so a Texas address alone counts too.
+// people-search sites, make sense for the profile.
 func inUS(p config.NamedProfile) bool {
-	code, _ := country.Code(p.Country)
-	return code == "US" || p.InTexas()
+	return p.InUS()
 }
 
 // operatorRows are the operator companies as the profile may contact them, in
@@ -120,13 +117,18 @@ func (s *Server) renderLetters(w http.ResponseWriter, r *http.Request, code int,
 		http.Error(w, "Could not write the letters: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	everyone, err := s.everyone(cfg, active)
+	if err != nil {
+		http.Error(w, "Could not write the letters: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 	if ticked != nil {
 		for i := range ready {
 			ready[i].Ticked = slices.Contains(ticked, ready[i].ID)
 		}
 	}
 	data := map[string]any{
-		"Title": "Letters", "Ready": ready, "Others": others, "Shown": shown, "Refusal": refusal,
+		"Title": "Letters", "Ready": ready, "Others": others, "Shown": shown, "Everyone": everyone, "Refusal": refusal,
 		"Block": lettersBlock(cfg, active), "From": cfg.EmailForProfile(active).From, "US": inUS(active),
 		"FormReply": formreply.Preview(active), "FormReplyOn": formreply.Approved(cfg), "Wording": formreply.Digest(), "Inbox": cfg.InboxForProfile(active).Enabled,
 	}

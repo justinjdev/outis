@@ -2,19 +2,29 @@
 
 <img src="internal/web/static/favicon.svg" alt="" width="96" height="96">
 
-**Ask the companies behind people-search sites to delete you.** Free, open source, and it runs on your own computer.
+**Ask data brokers to delete you.** Free, open source, and it runs on your own computer.
 
 *Outis* is Greek for "nobody": the name Odysseus gave the Cyclops so it could never say who got away.
 
 ## What it does
 
-A few companies run most of the big US people-search sites. Outis writes each one a letter naming every site it runs, shows you all of them in full, and sends the ones you tick from your own email account. Home shows an eye with one part per company. Each time a company confirms you are gone, its part goes dark.
+Data brokers are companies that collect, share or sell personal data: people-search sites, marketing and advertising firms, background checks, finance data. Outis knows about 1,400 of them and can write to around 800 for someone in the US, from your own email account. Home shows an eye that goes dark as they confirm you are gone.
+
+It treats two groups differently:
+
+| | Behind the big people-search sites | Every other data broker |
+|---|---|---|
+| Companies | 11, running dozens of sites | About 800 |
+| What you approve | Each letter, one by one | One letter and the list of companies |
+| What the letter says about you | Your full details, so they can find your listing | Name, email, city, state and ZIP |
+| How it is sent | At once, when you press Send | By itself, up to 50 a day |
+
+Nobody can tell which brokers have you, so many will answer that they hold nothing.
 
 - It has no servers and no account. Your details leave your computer only in the emails it sends for you.
 - It has a letter for the Texas Data Privacy and Security Act, plus Delistd's letters for California, Colorado, the EU, the UK and others.
 - It reads replies in your mailbox if you turn that on, and tells you which ones need you.
 - When a company answers "use our web form", it can reply once and ask for the request to be handled by email. This is off until you read and approve the wording.
-- A longer list of smaller data brokers is under Settings.
 
 ## What it does not do
 
@@ -52,11 +62,12 @@ Then open <http://localhost:8080>. The program and its data folder (`~/.delistd`
 
 1. Follow the setup: your name and address, then the email account to send from. Most providers want an app password, not your normal one.
 2. Connect the mailbox as well, so Outis can read the replies.
-3. Open **Letters**, read them, untick any you don't want, and send the rest.
-4. At the bottom of the same page, approve the web form reply if you want it.
-5. Open **Replies** now and then and press **Scan Inbox**. Home shows where each company stands.
+3. Open **Letters**, read the ones to the people-search companies, untick any you don't want, and send the rest.
+4. Further down, read the letter to every other data broker and press **Start**. It takes a little over two weeks, while Outis is running. You can stop at any time.
+5. At the bottom of the same page, approve the web form reply if you want it.
+6. Open **Replies** now and then and press **Scan Inbox**. Home shows where each company stands.
 
-To have step 5 done for you, turn on **Automation** in Settings. By default it only checks your mailbox, and sends the web form reply if you approved it. It can also email the whole longer broker list. That is a separate choice, because for someone in the US it means hundreds of companies.
+Step 4 also turns on **Automation**, which does step 6 for you if your mailbox is connected. You can turn it on by itself in Settings: without step 4 it only checks your mailbox and sends the web form reply if you approved it. The daily limit is in Settings too.
 
 ## Credits
 

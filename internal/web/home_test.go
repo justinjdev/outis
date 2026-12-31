@@ -73,11 +73,11 @@ func TestHomeSortsCompaniesByWhereTheyStand(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(page, "Nine companies may still see you") {
+	if !strings.Contains(page, "Ten companies may still see you") {
 		t.Error("the headline does not count the companies left")
 	}
-	if n := strings.Count(page, `class="eye-seg`); n != len(broker.OperatorIDs) {
-		t.Errorf("the eye has %d segments, want %d", n, len(broker.OperatorIDs))
+	if n := strings.Count(page, `class="eye-seg`); n != len(broker.OperatorIDs)+1 { // and Spokeo
+		t.Errorf("the eye has %d segments, want %d", n, len(broker.OperatorIDs)+1)
 	}
 	if n := strings.Count(page, `class="eye-seg eye-gone"`); n != 2 {
 		t.Errorf("%d segments are dark, want 2", n)
@@ -105,7 +105,7 @@ func TestHomeBringsBackACompanyThatListsYouAgain(t *testing.T) {
 
 func TestHomeWhenEveryCompanyIsDone(t *testing.T) {
 	s := lettersServer(t, smtptest.Start(t))
-	for _, id := range broker.OperatorIDs {
+	for _, id := range append([]string{"spokeo"}, broker.OperatorIDs...) {
 		asked(t, s, id, time.Now(), history.PipelineConfirmed)
 	}
 	page := homePage(t, s)

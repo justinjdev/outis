@@ -44,6 +44,7 @@ type automationView struct {
 	Success   bool
 	Gated     bool // it sends, and a profile has not confirmed its first send yet
 	Sends     bool // cycles also email the broker list (schedule.send_requests)
+	Approved  bool // cycles write to the brokers for who approved it on the Letters page
 	NoInbox   bool // cycles only read the mailbox, and there is none
 	Due       int  // companies a sending cycle would email now, over all profiles
 	Limit     int  // most emails a day
@@ -66,9 +67,10 @@ func (s *Server) automationView() automationView {
 		v.Enabled = cfg.Schedule.Enabled
 		v.Hours = cfg.Schedule.IntervalHours
 		v.Sends = cfg.Schedule.SendRequests
-		v.Gated = v.Sends && s.anySendGated(cfg)
-		v.NoInbox = !v.Sends && len(cfg.ConfiguredInboxes()) == 0
-		v.Limit = effectiveDailyLimit(cfg)
+		v.Gated = s.cycleGated(cfg)
+		v.Approved = !v.Sends && cfg.Schedule.Sends()
+		v.NoInbox = !cfg.Schedule.Sends() && len(cfg.ConfiguredInboxes()) == 0
+		v.Limit = cfg.AutoDailyLimit()
 		for _, p := range cfg.GetProfiles() {
 			for _, b := range s.listBrokers(p.ID, brokerQuery{Status: "eligible"}) {
 				if strings.TrimSpace(b.Email) != "" {
@@ -105,7 +107,7 @@ func (s *Server) handleSettingsAutomation(w http.ResponseWriter, r *http.Request
 
 	switch r.FormValue("action") {
 	case "enable", "install", "run":
-		if cfg := s.getConfig(); cfg != nil && cfg.Schedule.SendRequests && s.anySendGated(cfg) {
+		if s.cycleGated(s.getConfig()) {
 			s.renderAutomationMessage(w, r, sendGateScheduleBlock, false)
 			return
 		}
@@ -148,6 +150,14 @@ func (s *Server) handleSettingsAutomation(w http.ResponseWriter, r *http.Request
 		newCfg.Schedule.IntervalHours = hours
 		if task := r.FormValue("automation_task"); task != "" {
 			newCfg.Schedule.SendRequests = task == "send"
+		}
+		if r.Form.Has("daily_limit") {
+			limit, err := strconv.Atoi(strings.TrimSpace(r.FormValue("daily_limit")))
+			if err != nil || limit < 1 {
+				s.renderAutomationMessage(w, r, "Most emails a day must be a positive number.", false)
+				return
+			}
+			newCfg.Schedule.DailyLimit = limit
 		}
 		if newCfg.Schedule.SendRequests && !cfg.Schedule.SendRequests && s.anySendGated(cfg) {
 			s.renderAutomationMessage(w, r, sendGateScheduleBlock, false)
@@ -445,6 +455,7 @@ func (s *Server) handleSettingsOptions(w http.ResponseWriter, r *http.Request) {
 	o.Regions, o.BrokerList, o.ExcludedCategories = regions, list, cats
 	o.DryRun = r.FormValue("dry_run") != ""
 	o.MinimalDetails = r.FormValue("minimal_details") != ""
+	o.FullDetails = r.FormValue("full_details") != ""
 	o.FollowUp = r.FormValue("followup") != ""
 	o.AIProviders = r.FormValue("ai_providers") != ""
 	if r.Form.Has("english_copy_form") { // a post from an older page leaves it alone
@@ -462,10 +473,7 @@ func (s *Server) handleSettingsOptions(w http.ResponseWriter, r *http.Request) {
 		fail("Failed to save configuration: " + err.Error())
 		return
 	}
-	s.config.Store(&newCfg)
-	s.tmplEngine.SetMinimal(o.MinimalDetails)
-	s.tmplEngine.SetEnglishCopy(o.EnglishCopyFor(config.CopyRemoval), o.EnglishCopyFor(config.CopyFollowUp))
-	_ = s.tmplEngine.SetCustom(custom) // already validated by CheckCustom
+	s.useConfig(&newCfg)
 	if list != cfg.Options.BrokerList || newCfg.Options.BrokerFile != cfg.Options.BrokerFile {
 		if err := s.reloadBrokers(); err != nil {
 			fail("Saved, but reloading the broker list failed: " + err.Error())

@@ -10,9 +10,11 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 
+	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/config"
 	"github.com/drumandbytes/delistd/internal/history"
 	"github.com/drumandbytes/delistd/internal/schedule"
@@ -35,8 +37,10 @@ func autoCmd() *cobra.Command {
 		Use:   "auto",
 		Short: "Check the inbox, and send due removal requests if you chose that, once or on a loop",
 		Long: `Run one unattended cycle for every profile: scan each configured inbox for
-replies. With schedule.send_requests on, first send to every broker that is due
-(the resend wait and daily_send_limit apply, as with 'delistd send').
+replies. First send to the brokers that are due, for a profile whose person
+approved it on the Letters page, or for all with schedule.send_requests on. The
+resend wait applies as with 'delistd send', and at most schedule.daily_limit
+emails (50 by default) go out a day.
 
 'delistd schedule install' has the OS run 'delistd auto --once' every 6 hours.
 Where that isn't available (Windows, containers) or wanted, run 'delistd auto'
@@ -152,10 +156,10 @@ func runAutoCycle(mode string) error {
 	return cycleErr
 }
 
-// autoShare divides the limit among profiles using the same mailbox.
+// autoShare divides the automatic limit among profiles using the same mailbox.
 // applyDailyCap still enforces the rolling limit when the share rounds up to one.
 func autoShare(cfg *config.Config, p config.NamedProfile) int {
-	return max(1, cfg.Options.DailySendLimit/len(cfg.MailboxProfileIDs(p)))
+	return max(1, cfg.AutoDailyLimit()/len(cfg.MailboxProfileIDs(p)))
 }
 
 func autoCycle(cfgPath string, start time.Time) error {
@@ -165,8 +169,8 @@ func autoCycle(cfgPath string, start time.Time) error {
 	}
 
 	var errs []error
-	if !cfg.Schedule.SendRequests {
-		fmt.Println("📬 Automatic runs only check your mailbox. To also email every broker that is due, set schedule.send_requests to true.")
+	if !cfg.Schedule.Sends() {
+		fmt.Println("📬 Automatic runs only check your mailbox. To also write to data brokers, approve it on the Letters page or set schedule.send_requests to true.")
 		if len(cfg.ConfiguredInboxes()) == 0 {
 			fmt.Println("Nothing to do: no mailbox is connected.")
 		}
@@ -174,14 +178,20 @@ func autoCycle(cfgPath string, start time.Time) error {
 		fmt.Println("⏭️  send_mode is manual - skipping sends (they need you to send each email by hand).")
 	} else {
 		// Select each profile in turn, then restore the flag before monitoring.
-		saved := profileFlag
+		saved, savedExcluded := profileFlag, excludedIDs
 		for _, p := range cfg.GetProfiles() {
-			profileFlag = p.ID
+			if !cfg.Schedule.SendsFor(p.ID) {
+				continue
+			}
+			profileFlag, excludedIDs = p.ID, savedExcluded
+			if !cfg.Schedule.SendRequests { // the approval left these to the person, one letter at a time
+				excludedIDs = append(slices.Clone(savedExcluded), broker.OperatorIDs...)
+			}
 			if err := runSendWithBudget(autoShare(cfg, p)); err != nil {
 				errs = append(errs, fmt.Errorf("send (%s): %w", p.ID, err))
 			}
 		}
-		profileFlag = saved
+		profileFlag, excludedIDs = saved, savedExcluded
 	}
 
 	if len(cfg.ConfiguredInboxes()) > 0 {

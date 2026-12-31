@@ -10,6 +10,7 @@ import (
 
 	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/drumandbytes/delistd/internal/history"
 )
 
 // An advertising ID must never reach a removal request, whatever the template.
@@ -22,7 +23,7 @@ func TestAdvertisingIDNeverRendered(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name := range eng.byName {
-		out, err := eng.RenderAt(name, p, broker.Broker{ID: "x", Name: "X", Email: "x@example.com"}, time.Now(), false)
+		out, err := eng.RenderAt(name, p, broker.Broker{ID: "x", Name: "X", Email: "x@example.com"}, time.Now(), history.DetailsFull)
 		if err != nil {
 			continue
 		}

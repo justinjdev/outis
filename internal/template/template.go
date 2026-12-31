@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"maps"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"text/template"
@@ -171,6 +172,7 @@ type Engine struct {
 	byName        map[string]*template.Template
 	customSubject *template.Template // nil = use the default subject
 	minimal       bool               // letters carry only name, email and country
+	full          bool               // every company gets the whole profile
 	copyRemoval   bool               // translated removal letters carry the English text too
 	copyFollowUp  bool               // same for translated follow-up letters
 }
@@ -338,47 +340,69 @@ func (e *Engine) UseConfig(cfg *config.Config) error {
 		return nil
 	}
 	e.SetMinimal(cfg.Options.MinimalDetails)
+	e.SetFullDetails(cfg.Options.FullDetails)
 	e.SetEnglishCopy(cfg.Options.EnglishCopyFor(config.CopyRemoval), cfg.Options.EnglishCopyFor(config.CopyFollowUp))
 	return e.SetCustom(cfg.Options.CustomTemplate)
 }
 
 // Render fills the named template with the profile and broker.
 func (e *Engine) Render(name string, profile config.Profile, b broker.Broker) (*Email, error) {
-	return e.render(name, profile, b, time.Now(), time.Time{}, e.Minimal())
+	return e.render(name, profile, b, time.Now(), time.Time{}, e.DetailsFor(profile, b))
 }
 
 // RenderAt is Render with the letter dated at, for rebuilding one that was
-// sent earlier. minimal says whether it went out with minimal_details (the
-// stored Record.Minimal), regardless of the current option. A name with a "."
+// sent earlier. details is how much of the profile it carried (the stored
+// Record.Details), regardless of the current options. A name with a "."
 // (gdpr.de, as history records it) is already the localized variant and gets
 // the localized date and country.
-func (e *Engine) RenderAt(name string, profile config.Profile, b broker.Broker, at time.Time, minimal bool) (*Email, error) {
-	return e.render(name, profile, b, at, time.Time{}, minimal)
+func (e *Engine) RenderAt(name string, profile config.Profile, b broker.Broker, at time.Time, details history.Details) (*Email, error) {
+	return e.render(name, profile, b, at, time.Time{}, details)
 }
 
-// Minimal reports the current minimal_details setting.
-func (e *Engine) Minimal() bool {
+// SetFullDetails gives every company the whole profile (options.full_details).
+func (e *Engine) SetFullDetails(on bool) {
+	e.mu.Lock()
+	e.full = on
+	e.mu.Unlock()
+}
+
+// DetailsFor is how much of p a letter to b carries under the current settings.
+func (e *Engine) DetailsFor(p config.Profile, b broker.Broker) history.Details {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
-	return e.minimal
+	return DetailsFor(config.Options{MinimalDetails: e.minimal, FullDetails: e.full}, p, b)
+}
+
+// DetailsFor is how much of p a letter to b carries. In the US only the
+// people-search operators get everything by default: their few letters are read
+// one by one, while the others go to hundreds of companies that may hold
+// nothing at all.
+func DetailsFor(o config.Options, p config.Profile, b broker.Broker) history.Details {
+	switch {
+	case o.MinimalDetails:
+		return history.DetailsMinimal
+	case o.FullDetails, !p.InUS(), slices.Contains(broker.OperatorIDs, b.ID):
+		return history.DetailsFull
+	}
+	return history.DetailsArea
 }
 
 // RenderFollowUp fills a follow-up template (FollowUpName) that refers to the
 // request sent at original.
 func (e *Engine) RenderFollowUp(name string, profile config.Profile, b broker.Broker, original time.Time) (*Email, error) {
-	return e.render(name, profile, b, time.Now(), original, e.Minimal())
+	return e.render(name, profile, b, time.Now(), original, e.DetailsFor(profile, b))
 }
 
 // RenderFollowUpAt is RenderFollowUp dated at, like RenderAt.
-func (e *Engine) RenderFollowUpAt(name string, profile config.Profile, b broker.Broker, original, at time.Time, minimal bool) (*Email, error) {
-	return e.render(name, profile, b, at, original, minimal)
+func (e *Engine) RenderFollowUpAt(name string, profile config.Profile, b broker.Broker, original, at time.Time, details history.Details) (*Email, error) {
+	return e.render(name, profile, b, at, original, details)
 }
 
 // render adds the English letter after a translated one when
 // options.english_copy lists its kind. Local-law letters have no English
 // counterpart and are skipped.
-func (e *Engine) render(name string, profile config.Profile, b broker.Broker, at, original time.Time, minimal bool) (*Email, error) {
-	local, err := e.renderOne(name, profile, b, at, original, minimal)
+func (e *Engine) render(name string, profile config.Profile, b broker.Broker, at, original time.Time, details history.Details) (*Email, error) {
+	local, err := e.renderOne(name, profile, b, at, original, details)
 	if err != nil {
 		return nil, err
 	}
@@ -396,7 +420,7 @@ func (e *Engine) render(name string, profile config.Profile, b broker.Broker, at
 		return local, nil
 	}
 	b.Language = "" // the English original
-	en, err := e.renderOne(base, profile, b, at, original, minimal)
+	en, err := e.renderOne(base, profile, b, at, original, details)
 	if err != nil {
 		return nil, err
 	}
@@ -405,7 +429,7 @@ func (e *Engine) render(name string, profile config.Profile, b broker.Broker, at
 	return local, nil
 }
 
-func (e *Engine) renderOne(name string, profile config.Profile, b broker.Broker, at, original time.Time, minimal bool) (*Email, error) {
+func (e *Engine) renderOne(name string, profile config.Profile, b broker.Broker, at, original time.Time, details history.Details) (*Email, error) {
 	e.mu.RLock()
 	tmpl, ok := e.byName[name]
 	custom := e.customSubject
@@ -421,9 +445,7 @@ func (e *Engine) renderOne(name string, profile config.Profile, b broker.Broker,
 		return nil, fmt.Errorf("template %s needs the date of the original request", name)
 	}
 
-	if minimal {
-		profile = minimalProfile(profile)
-	}
+	profile = cutTo(details, profile)
 	data := newEmailData(name, profile, b, at)
 	if !original.IsZero() {
 		data.OriginalDate = original.Format("January 2, 2006")
@@ -466,10 +488,16 @@ func (e *Engine) renderOne(name string, profile config.Profile, b broker.Broker,
 	return &Email{Subject: subject, Body: body.String(), Template: localName}, nil
 }
 
-// minimalProfile keeps only what identifies the person to the broker: name,
-// email and country.
-func minimalProfile(p config.Profile) config.Profile {
-	return config.Profile{FirstName: p.FirstName, MiddleName: p.MiddleName, LastName: p.LastName, Email: p.Email, Country: p.Country}
+// cutTo keeps what a letter with these details may carry.
+func cutTo(d history.Details, p config.Profile) config.Profile {
+	if d == history.DetailsFull {
+		return p
+	}
+	cut := config.Profile{FirstName: p.FirstName, MiddleName: p.MiddleName, LastName: p.LastName, Email: p.Email, Country: p.Country}
+	if d == history.DetailsArea {
+		cut.City, cut.State, cut.ZipCode = p.City, p.State, p.ZipCode
+	}
+	return cut
 }
 
 // dayFirst reports whether a letter writes dates as "2 January 2006".

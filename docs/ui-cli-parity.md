@@ -18,6 +18,7 @@ The web UI is available in 35 languages (footer picker, else the browser's langu
 | First-send step | prints a notice, never asks, so unattended runs keep working | asks once per profile before the first send and before automation that sends |
 | Send removal requests | `send` (`--dry-run`, `--ignore-daily-limit`, `--broker`, `--exclude`, `--status`, `--resend`, `--manual`) | Send, Send to All, Preview Send to All, the daily-limit checkbox; a broker named by id is sent to even outside the profile's country |
 | Review and send the letters to the big US people-search companies | `operators` (`--dry-run`, `--exclude`) | Letters page (shown for US profiles, English only): every letter in full, a tick per company, one Send button |
+| Write to every other broker, a few a day | `schedule.send_requests` with `auto` (all profiles, operators included) | Letters page: one letter, the whole list, one Start button per profile |
 | Approve the one-time reply to "use our web form" | none: approving means reading the text on the page. A cycle (`auto`) sends it once approved | Letters page, "If a company sends you to a web form": the full reply, Approve and Stop |
 | Hand-send requests, one or many | `draft`, `mark-sent` (broker ids, `--region`, `--category`, `--dry-run`) | per-broker email page and Mark sent in either send mode; Mark all shown as sent (with a preview); drafts download follows the filter |
 | Mark a bounce, with a note | `bounces mark [--note]` | Mark bounced (asks for a note) |
@@ -48,7 +49,7 @@ The web UI is available in 35 languages (footer picker, else the browser's langu
 
 | Page | What it is | CLI counterpart |
 |---|---|---|
-| Home (`/`) | US profiles: the eye and every operator company by who has to act next. Others: response pipeline, coverage progress, recent activity | `pipeline` |
+| Home (`/`) | US profiles: the eye and every company in scope, by who has to act next (the first 8 of each group). Others: response pipeline, coverage progress, recent activity | `pipeline` |
 | Brokers (`/brokers`) | List with filters, per-broker send, exclude, mark sent or bounced, Send to All, the email page (`/brokers/<id>/email`), drafts download, "+ Add broker" (`/brokers/new`) | `brokers list`, `send`, `draft`, `mark-sent`, `bounces mark`, `brokers add` |
 | Pipeline (`/pipeline`) | Status cards, response filters and search, response review and setting a reply's type by hand (`/pipeline/responses/<id>`), inbox scan, rescan, reclassify, bounce check, unmatched replies and filing one under a broker | `pipeline`, `monitor`, `bounces clear` |
 | Tasks (`/tasks`) and Forms (`/forms`) | What needs you: forms, confirmation links, notes, screenshots, a helper per task; complete or skip | `fill`, `pipeline` |

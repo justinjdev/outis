@@ -61,6 +61,7 @@ The file is YAML. Unknown keys are ignored, so a newer config still loads on an 
 | `options.rate_limit_ms` | Pause between emails (default 2000) |
 | `options.daily_send_limit` | Emails per rolling 24 hours (default 450). Counted per mailbox: profiles that send through the same SMTP host and username share it, and account deletion emails count too |
 | `options.resend_after_days` | Days before re-sending to a broker that confirmed deletion or says it holds no data (0 or unset: 180). A broker that has not replied is asked again after 31 days; a bounce after 25. `--resend` ignores both |
+| `options.full_details` | Give every company the whole profile. Off by default: a US profile's letters carry name, email, city, state, ZIP and country, except to the people-search operators |
 | `options.broker_list` | `full` (default) or `verified` |
 | `options.broker_file` | Path to your own broker list |
 | `options.regions`, `excluded_brokers`, `excluded_categories` | Selection filters; `excluded_brokers` takes ids or names |
@@ -72,7 +73,9 @@ The file is YAML. Unknown keys are ignored, so a newer config still loads on an 
 | `pipeline.browser_headless` | Run Chrome without a window for `fill` (default true; `--headless` wins) |
 | `pipeline.browser_timeout_sec` | Per browser operation |
 | `schedule.enabled` | A running `delistd serve` runs a cycle every `schedule.interval_hours` hours, 6 by default (ignored while the OS job is installed) |
-| `schedule.send_requests` | Cycles also email every broker in scope that is due, without asking each time. Off by default: a cycle only checks the mailbox |
+| `schedule.send_requests` | Cycles also email every broker in scope that is due, for every profile, without asking each time. Off by default: a cycle only checks the mailbox |
+| `schedule.all_brokers` | Set by the Letters page: the profiles whose person approved writing to every broker except the people-search operators, whose letters are sent one by one. `delistd config` does not edit it |
+| `schedule.daily_limit` | Most emails cycles send in a day from one mailbox (default 50), under `options.daily_send_limit` |
 | `social.enabled` | `false` turns the account checklist off in the web UI and CLI; unset means not asked yet, treated as on |
 | `social.categories` | Categories the default checklist views show (empty = all) |
 | `social.email` | Allow the account deletion email composer (default off) |

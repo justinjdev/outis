@@ -41,6 +41,13 @@ func (s *Server) anySendGated(cfg *config.Config) bool {
 	return slices.ContainsFunc(cfg.GetProfiles(), func(p config.NamedProfile) bool { return s.sendGated(cfg, p.ID) })
 }
 
+// cycleGated is anySendGated for the profiles automatic cycles send for.
+func (s *Server) cycleGated(cfg *config.Config) bool {
+	return cfg != nil && slices.ContainsFunc(cfg.GetProfiles(), func(p config.NamedProfile) bool {
+		return cfg.Schedule.SendsFor(p.ID) && s.sendGated(cfg, p.ID)
+	})
+}
+
 // sendGate is what the card on the Brokers page shows.
 type sendGate struct {
 	Fields            []string
@@ -62,21 +69,23 @@ func (s *Server) sendGateFor(cfg *config.Config, p config.NamedProfile) *sendGat
 	}
 	eu := broker.Set([]string{"eu"})
 	g := &sendGate{
-		Fields:     template.LetterFields(p.Profile, cfg.RequestTemplate(p.Country), cfg.Options.MinimalDetails),
 		DailyLimit: effectiveDailyLimit(cfg),
 		Choices:    len(cfg.GetProfiles()) == 1,
 		Minimal:    cfg.Options.MinimalDetails,
 		EUPicked:   broker.EUOnly(cfg.Options.Regions),
 	}
+	var letters []broker.Broker
 	for _, b := range s.listBrokers(p.ID, brokerQuery{Status: "eligible", AnyRegion: g.EUPicked}) {
 		if strings.TrimSpace(b.Email) == "" {
 			continue
 		}
+		letters = append(letters, b.Broker)
 		g.Total++
 		if b.InRegions(eu) {
 			g.Region++
 		}
 	}
+	g.Fields = template.WidestFields(cfg.Options, p.Profile, cfg.RequestTemplate(p.Country), letters)
 	g.Now = g.Total
 	if g.EUPicked {
 		g.Now = g.Region

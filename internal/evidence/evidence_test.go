@@ -503,7 +503,7 @@ func TestBuildRebuildsMinimalLettersFromStoredFlag(t *testing.T) {
 	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	mk := func(minimal bool) history.Record {
 		return history.Record{BrokerID: "acme", BrokerName: "Acme Data", Email: "privacy@acme.example",
-			Template: "gdpr", Status: history.StatusSent, SentAt: now.AddDate(0, 0, -3), Minimal: minimal}
+			Template: "gdpr", Status: history.StatusSent, SentAt: now.AddDate(0, 0, -3), Details: map[bool]history.Details{true: history.DetailsMinimal}[minimal]}
 	}
 	for _, current := range []bool{false, true} { // the current option must not matter
 		eng := testEngine(t)

@@ -228,6 +228,7 @@ footer a, main a.text-sm, main a.text-xs, main a.note, main a.note-xs, main a.no
 /* ---- Progress ---- */
 .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.6s linear infinite; }
 .progress-fill { width: 0; background: var(--accent); }
+.meter-fill { fill: var(--accent); }
 .progress-ring { transform: rotate(-90deg); }
 .progress-ring-bg { stroke: var(--border); }
 .progress-ring-fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 0.5s ease; }
@@ -350,11 +351,12 @@ footer a, main a.text-sm, main a.text-xs, main a.note, main a.note-xs, main a.no
 .eye-iris { fill: var(--eye-iris); }
 .eye-pupil { fill: var(--eye-pupil); }
 .eye-count { fill: #fff; font-size: 72px; font-weight: 700; }
+.eye-count-long { font-size: 48px; }
 .who { display: flex; flex-wrap: wrap; gap: 12px 40px; padding: 28px 0; border-top: 2px solid var(--border); scroll-margin-top: 16px; }
 .who h2 { flex: 0 0 220px; margin: 0; font-size: 1.625rem; line-height: 1.2; font-weight: 700; color: var(--text-primary); }
 .who ul { flex: 1 1 420px; min-width: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; }
 .who li { display: grid; grid-template-columns: 22px minmax(0, 1.1fr) 5rem minmax(0, 1.2fr); gap: 2px 16px; align-items: baseline; font-size: 1.25rem; line-height: 1.35; color: var(--text-primary); }
-.who-note a { color: var(--accent); }
+.who li a { color: var(--accent); }
 .eye-dot { align-self: center; width: 22px; height: 22px; border-radius: 50%; border: 5px solid var(--eye-rim); }
 #you .eye-dot { background: var(--eye-seg-you); }
 #waiting .eye-dot { background: var(--eye-seg-waiting); }

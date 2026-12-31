@@ -37,6 +37,10 @@ type Options struct {
 	// MinimalDetails sends only name, email and country in the letters; a broker
 	// that needs more will say so.
 	MinimalDetails bool `yaml:"minimal_details,omitempty"`
+	// FullDetails gives every company the whole profile. Off, a US profile's
+	// letters carry only name, email, city, state and ZIP, except those to the
+	// companies behind the people-search sites (broker.OperatorIDs).
+	FullDetails bool `yaml:"full_details,omitempty"`
 	// FollowUp sends a short follow-up letter, instead of repeating the request,
 	// to a broker that has not replied at all once the legal deadline of its
 	// last GDPR, UK GDPR or KVKK request, or the 30 days asked for in its last
@@ -116,6 +120,43 @@ type Schedule struct {
 	// SendRequests makes a cycle also email every broker in scope that is due,
 	// hundreds of them for most people. Off, a cycle only reads the mailbox.
 	SendRequests bool `yaml:"send_requests,omitempty"`
+	// AllBrokers lists the profiles whose person approved, on the Letters page,
+	// writing to every broker but the people-search operators, whose letters
+	// they send one by one.
+	AllBrokers []string `yaml:"all_brokers,omitempty"`
+	// DailyLimit is the most emails cycles send in a day, under
+	// options.daily_send_limit; 0 means DefaultAutoDailyLimit.
+	DailyLimit int `yaml:"daily_limit,omitempty"`
+}
+
+// DefaultAutoDailyLimit is far below what providers allow: hundreds of similar
+// emails in a day can get a personal account paused.
+const DefaultAutoDailyLimit = 50
+
+// Sends reports whether a cycle emails brokers for any profile.
+func (s Schedule) Sends() bool { return s.SendRequests || len(s.AllBrokers) > 0 }
+
+// SendsFor reports whether a cycle emails brokers for this profile.
+func (s Schedule) SendsFor(profileID string) bool {
+	return s.SendRequests || slices.Contains(s.AllBrokers, profileID)
+}
+
+// Forget drops a removed profile's approval, so a new one that takes its ID
+// starts without it.
+func (s *Schedule) Forget(profileID string) {
+	s.AllBrokers = slices.DeleteFunc(slices.Clone(s.AllBrokers), func(id string) bool { return strings.EqualFold(id, profileID) })
+}
+
+// AutoDailyLimit is the most emails cycles may send in a day from one mailbox.
+func (c *Config) AutoDailyLimit() int {
+	limit, most := c.Schedule.DailyLimit, c.Options.DailySendLimit
+	if limit <= 0 {
+		limit = DefaultAutoDailyLimit
+	}
+	if most <= 0 {
+		most = DefaultDailySendLimit
+	}
+	return min(limit, most)
 }
 
 // IntervalChoices are the hours between cycles that fit evenly into a day,

@@ -102,6 +102,13 @@ func (c *Config) SkippedCategories(categories, ids []string) []string {
 	return append(append([]string{}, c.Options.ExcludedCategories...), c.DefaultGate(categories, ids)...)
 }
 
+// InUS reports whether the profile is in the United States. Setup leaves the
+// country optional, so a Texas address alone counts too.
+func (p Profile) InUS() bool {
+	code, _ := country.Code(p.Country)
+	return code == "US" || p.InTexas()
+}
+
 // InTexas reports whether the profile's address is in Texas, whose own privacy
 // law has its own letter (tdpsa).
 func (p Profile) InTexas() bool {

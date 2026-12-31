@@ -39,9 +39,9 @@ func letterFor(cfg *config.Config, store *history.Store, p config.NamedProfile, 
 }
 
 // manualSentRecord builds the history row for a request the user sent by hand.
-func manualSentRecord(profileID string, b broker.Broker, templateName string, minimal bool) *history.Record {
+func manualSentRecord(cfg *config.Config, p config.NamedProfile, b broker.Broker, templateName string) *history.Record {
 	return &history.Record{
-		ProfileID:  profileID,
+		ProfileID:  p.ID,
 		BrokerID:   b.ID,
 		BrokerName: b.Name,
 		Email:      b.Email,
@@ -49,6 +49,6 @@ func manualSentRecord(profileID string, b broker.Broker, templateName string, mi
 		Status:     history.StatusSent,
 		SentAt:     time.Now(),
 		SentMethod: "manual",
-		Minimal:    minimal,
+		Details:    emailtmpl.DetailsFor(cfg.Options, p.Profile, b),
 	}
 }

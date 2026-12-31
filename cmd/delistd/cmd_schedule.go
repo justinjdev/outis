@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"time"
 
 	"github.com/drumandbytes/delistd/internal/config"
@@ -78,8 +79,8 @@ func runScheduleInstall() error {
 	if cfg.IsManualSend() {
 		fmt.Println("   send_mode is manual, so runs only check the inbox.")
 	} else {
-		if cfg.Schedule.SendRequests {
-			fmt.Println("   Each run emails every broker in scope that is due, without asking. Preview with 'delistd send --dry-run'.")
+		if cfg.Schedule.Sends() {
+			fmt.Println("   Each run emails brokers that are due, at most " + strconv.Itoa(cfg.AutoDailyLimit()) + " a day, without asking. Preview with 'delistd send --dry-run'.")
 		} else {
 			fmt.Println("   Each run only checks your mailbox. To also email the brokers that are due, set schedule.send_requests to true.")
 		}

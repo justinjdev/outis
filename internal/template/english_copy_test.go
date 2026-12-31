@@ -10,6 +10,7 @@ import (
 
 	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/drumandbytes/delistd/internal/history"
 )
 
 func copyEngine(t *testing.T, removal, followUp bool) *Engine {
@@ -74,7 +75,7 @@ func TestEnglishCopyFollowUp(t *testing.T) {
 		t.Errorf("template = %q", got.Template)
 	}
 	// rebuilt from history (RenderFollowUpAt) carries it too
-	at, err := on.RenderFollowUpAt("gdpr-followup.de", copyProfile, de, orig, orig.AddDate(0, 1, 0), false)
+	at, err := on.RenderFollowUpAt("gdpr-followup.de", copyProfile, de, orig, orig.AddDate(0, 1, 0), history.DetailsFull)
 	if err != nil || !strings.Contains(at.Body, EnglishSeparator) {
 		t.Errorf("RenderFollowUpAt: %v\n%s", err, at.Body)
 	}

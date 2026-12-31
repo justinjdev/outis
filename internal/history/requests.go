@@ -22,7 +22,7 @@ func (s *Store) Add(record *Record) error {
 		INSERT INTO removal_requests (profile_id, broker_id, broker_name, email, template, status, message_id, error, sent_at, created_at, sent_method, minimal)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		record.ProfileID, record.BrokerID, record.BrokerName, record.Email, record.Template, record.Status,
-		record.MessageID, record.Error, record.SentAt, time.Now(), record.SentMethod, record.Minimal)
+		record.MessageID, record.Error, record.SentAt, time.Now(), record.SentMethod, record.Details)
 	if err != nil {
 		return fmt.Errorf("failed to insert record: %w", err)
 	}
@@ -76,7 +76,7 @@ func scanFullRecord(row scanner) (Record, error) {
 	var sentAt, createdAt sql.NullTime
 	var messageID, errText, stage, method, actor sql.NullString
 	if err := row.Scan(&r.ID, &r.ProfileID, &r.BrokerID, &r.BrokerName, &r.Email, &r.Template,
-		&r.Status, &messageID, &errText, &sentAt, &createdAt, &stage, &method, &actor, &r.Minimal); err != nil {
+		&r.Status, &messageID, &errText, &sentAt, &createdAt, &stage, &method, &actor, &r.Details); err != nil {
 		return r, err
 	}
 	r.MessageID, r.Error, r.SentMethod, r.PipelineActor = messageID.String, errText.String, method.String, actor.String

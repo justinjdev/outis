@@ -28,8 +28,16 @@ type unrecordedEntry struct {
 	Subject   string    `json:"subject,omitempty"`
 	Template  string    `json:"template,omitempty"`
 	MessageID string    `json:"message_id,omitempty"`
-	Minimal   bool      `json:"minimal,omitempty"`
+	Minimal   bool      `json:"minimal,omitempty"` // written by versions before Details
+	Details   Details   `json:"details,omitempty"`
 	At        time.Time `json:"at"`
+}
+
+func (e unrecordedEntry) details() Details {
+	if e.Minimal {
+		return DetailsMinimal
+	}
+	return e.Details
 }
 
 func (s *Store) journalLock() (func(), error) {
@@ -76,7 +84,7 @@ func (s *Store) appendUnrecorded(e unrecordedEntry) error {
 // stored (see Store.Add), for UnrecordedSendSince and the next replay.
 func (s *Store) JournalUnrecordedSend(r *Record) error {
 	return s.appendUnrecorded(unrecordedEntry{Kind: "broker", ProfileID: normalizeProfileID(r.ProfileID), TargetID: r.BrokerID,
-		Name: r.BrokerName, To: r.Email, Template: r.Template, MessageID: r.MessageID, Minimal: r.Minimal, At: r.SentAt})
+		Name: r.BrokerName, To: r.Email, Template: r.Template, MessageID: r.MessageID, Details: r.Details, At: r.SentAt})
 }
 
 // JournalUnrecordedAccount is JournalUnrecordedSend for an account-deletion email.
@@ -190,7 +198,7 @@ func (s *Store) replayUnrecorded() {
 				MessageID: e.MessageID, Method: AccountMailSMTP, Status: "sent", SentAt: e.At})
 		default:
 			err = s.Add(&Record{ProfileID: e.ProfileID, BrokerID: e.TargetID, BrokerName: e.Name, Email: e.To, Template: e.Template,
-				Status: StatusSent, MessageID: e.MessageID, SentAt: e.At, Minimal: e.Minimal})
+				Status: StatusSent, MessageID: e.MessageID, SentAt: e.At, Details: e.details()})
 		}
 		if err != nil && time.Since(e.At) < ResendCooldown {
 			line, _ := json.Marshal(e)

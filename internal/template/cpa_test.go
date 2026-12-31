@@ -69,6 +69,7 @@ func TestRenderCPAFullProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	e.SetFullDetails(true)
 	profile := config.Profile{
 		FirstName:         "Alex",
 		LastName:          "Rivera",

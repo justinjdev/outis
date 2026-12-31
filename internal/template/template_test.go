@@ -13,6 +13,7 @@ import (
 	"github.com/drumandbytes/delistd/data"
 	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/drumandbytes/delistd/internal/history"
 )
 
 func TestSetCustomRemovesTemplate(t *testing.T) {
@@ -254,7 +255,7 @@ func TestPrivacyAURender(t *testing.T) {
 	}
 	p := config.Profile{FirstName: "Jane", LastName: "Roe", Email: "jane@example.com", State: "VIC", ZipCode: "3000", Country: "Australia"}
 	at := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
-	m, err := e.RenderAt("privacyau", p, broker.Broker{Name: "Acme"}, at, false)
+	m, err := e.RenderAt("privacyau", p, broker.Broker{Name: "Acme"}, at, history.DetailsFull)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +282,7 @@ func TestUKGDPRRender(t *testing.T) {
 	}
 	p := config.Profile{FirstName: "Jane", LastName: "Roe", Email: "jane@example.com", Country: "GB"}
 	at := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
-	m, err := e.RenderAt("ukgdpr", p, broker.Broker{Name: "Acme"}, at, false)
+	m, err := e.RenderAt("ukgdpr", p, broker.Broker{Name: "Acme"}, at, history.DetailsFull)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,11 +346,11 @@ func TestRenderAtFollowsFlagNotOption(t *testing.T) {
 	for _, current := range []bool{false, true} {
 		e, _ := NewEngine()
 		e.SetMinimal(current)
-		full, err := e.RenderAt("gdpr", p, broker.Broker{Name: "X"}, time.Now(), false)
+		full, err := e.RenderAt("gdpr", p, broker.Broker{Name: "X"}, time.Now(), history.DetailsFull)
 		if err != nil || !strings.Contains(full.Body, "555") {
 			t.Errorf("current=%v: stored full must keep details: %v", current, err)
 		}
-		min, err := e.RenderAt("gdpr", p, broker.Broker{Name: "X"}, time.Now(), true)
+		min, err := e.RenderAt("gdpr", p, broker.Broker{Name: "X"}, time.Now(), history.DetailsMinimal)
 		if err != nil || strings.Contains(min.Body, "555") {
 			t.Errorf("current=%v: stored minimal must drop details: %v", current, err)
 		}
@@ -375,7 +376,7 @@ func TestLocalLawLettersLocalizeDateAndCountry(t *testing.T) {
 	}
 	p := config.Profile{FirstName: "Alex", LastName: "Example", Email: "a@example.com", Country: "JP"}
 	at := time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)
-	em, err := e.RenderAt("appi", p, broker.Broker{Name: "X"}, at, false)
+	em, err := e.RenderAt("appi", p, broker.Broker{Name: "X"}, at, history.DetailsFull)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -414,25 +415,25 @@ func TestKVKKNationality(t *testing.T) {
 	b := broker.Broker{Name: "Acme"}
 	p := config.Profile{FirstName: "Jane", LastName: "Roe", Email: "jane@example.com", Country: "TR", NationalID: "X1234567"}
 	for _, name := range []string{"kvkk", "kvkk-followup"} {
-		render := func(p config.Profile, minimal bool) string {
+		render := func(p config.Profile, details history.Details) string {
 			var em *Email
 			var err error
 			if name == "kvkk" {
-				em, err = e.RenderAt(name, p, b, time.Now(), minimal)
+				em, err = e.RenderAt(name, p, b, time.Now(), details)
 			} else {
-				em, err = e.RenderFollowUpAt(name, p, b, time.Now(), time.Now(), minimal)
+				em, err = e.RenderFollowUpAt(name, p, b, time.Now(), time.Now(), details)
 			}
 			if err != nil || strings.Contains(em.Body, "<no value>") {
 				t.Fatalf("%s: %v\n%s", name, err, em.Body)
 			}
 			return em.Body
 		}
-		plain := render(p, false)
+		plain := render(p, history.DetailsFull)
 		if strings.Contains(plain, "Uyruğum") || strings.Contains(plain, "- Uyruk") {
 			t.Errorf("%s prints a nationality line with none set", name)
 		}
 		p.Nationality = "Alman"
-		with := render(p, false)
+		with := render(p, history.DetailsFull)
 		want := map[string]string{"kvkk": "Uyruğum: Alman.", "kvkk-followup": "- Uyruk: Alman"}[name]
 		if !strings.Contains(with, want) {
 			t.Errorf("%s: missing %q:\n%s", name, want, with)
@@ -440,7 +441,7 @@ func TestKVKKNationality(t *testing.T) {
 		if !strings.Contains(with, "X1234567") {
 			t.Errorf("%s lost the ID", name)
 		}
-		if strings.Contains(render(p, true), "Alman") {
+		if strings.Contains(render(p, history.DetailsMinimal), "Alman") {
 			t.Errorf("%s minimal letter carries the nationality", name)
 		}
 		p.Nationality = ""

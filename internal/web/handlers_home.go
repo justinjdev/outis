@@ -6,6 +6,7 @@ package web
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -30,23 +31,25 @@ const (
 const (
 	noteDay    = "January 2"
 	eyeRadius  = 160.0 // of the segment ring in home.html
-	eyeSegGap  = 8.0
+	eyeMax     = 60    // segments; with more companies than this each stands for several
+	homeRows   = 8     // companies listed in a group before "N more"
 	answerForm = "Sent you to a web form"
 )
 
-// homeCompany is one operator's line on Home. Href is where to act on it.
+// homeCompany is one company's line on Home. Href is where to act on it.
 type homeCompany struct {
 	Name, Note, Href string
 	Sites            int
-	group            string
 }
 
 type homeGroup struct {
 	ID, Title string
 	Companies []homeCompany
+	More      int // companies left off the list
+	MoreHref  string
 }
 
-// eyeSegment is one company's part of the eye.
+// eyeSegment is one part of the eye.
 type eyeSegment struct{ Class, Dash, Turn string }
 
 var eyeClass = map[string]string{groupYou: "eye-you", groupWaiting: "eye-waiting", groupNew: "eye-new", groupGone: "eye-gone"}
@@ -76,7 +79,7 @@ func openActions(a history.ActionItems) map[string]string {
 	return notes
 }
 
-// standing places one operator. req is its latest request, nil when there is
+// standing places one company. req is its latest request, nil when there is
 // none; confirmed is when its answer arrived, zero when unknown.
 func standing(b BrokerWithStatus, req *history.Record, action string, confirmed, now time.Time) (group, note, href string) {
 	stage := history.PipelineStatus("")
@@ -138,37 +141,66 @@ func plural(n int, one, many string) string {
 	return many
 }
 
-// eye draws the companies as a ring, the ones that let go first so the dark
-// part grows as one piece.
-func eye(companies []homeCompany) []eyeSegment {
-	order := []string{groupGone, groupYou, groupWaiting, groupNew}
-	sorted := slices.Clone(companies)
-	slices.SortStableFunc(sorted, func(a, b homeCompany) int {
-		return cmp.Compare(slices.Index(order, a.group), slices.Index(order, b.group))
-	})
+// eyeOrder puts the companies that let go first, so the dark part grows as one
+// piece.
+var eyeOrder = []string{groupGone, groupYou, groupWaiting, groupNew}
+
+// eye draws the companies as a ring: one segment each, or a share of eyeMax
+// when there are more. A group with any company at all keeps a segment, so one
+// that needs the person never disappears among hundreds.
+func eye(counts map[string]int) []eyeSegment {
+	total, present := 0, 0
+	for _, n := range counts {
+		total += n
+		if n > 0 {
+			present++
+		}
+	}
+	parts := map[string]int{}
+	if total <= eyeMax {
+		maps.Copy(parts, counts)
+	} else {
+		left := eyeMax - present
+		for _, g := range eyeOrder {
+			if counts[g] > 0 {
+				share := (eyeMax - present) * counts[g] / total
+				parts[g] = 1 + share
+				left -= share
+			}
+		}
+		biggest := slices.MaxFunc(eyeOrder, func(a, b string) int { return cmp.Compare(counts[a], counts[b]) })
+		parts[biggest] += left // what rounding down left over
+	}
+	n := min(total, eyeMax)
 	around := 2 * math.Pi * eyeRadius
-	step := 1 / float64(len(sorted))
-	segments := make([]eyeSegment, len(sorted))
-	for i, c := range sorted {
-		length := around*step - eyeSegGap
-		segments[i] = eyeSegment{
-			Class: eyeClass[c.group],
-			Dash:  fmt.Sprintf("%.2f %.2f", length, around-length),
-			Turn:  fmt.Sprintf("rotate(%.2f 200 200)", float64(i)*360*step-90),
+	step, gap := 1/float64(n), min(8, 0.3*around/float64(n))
+	var segments []eyeSegment
+	for _, g := range eyeOrder {
+		for range parts[g] {
+			length := around*step - gap
+			segments = append(segments, eyeSegment{
+				Class: eyeClass[g],
+				Dash:  fmt.Sprintf("%.2f %.2f", length, around-length),
+				Turn:  fmt.Sprintf("rotate(%.2f 200 200)", float64(len(segments))*360*step-90),
+			})
 		}
 	}
 	return segments
 }
 
-// homeData is what Home shows a US profile, or nil when no operator applies
-// and the general overview has to do.
+// homeData is what Home shows a US profile, or nil when no company applies and
+// the general overview has to do. The operators come first in every group.
 func (s *Server) homeData(p config.NamedProfile, now time.Time) (map[string]any, error) {
 	if !inUS(p) {
 		return nil, nil
 	}
 	rows, err := s.operatorRows(p.ID)
-	if err != nil || len(rows) == 0 {
+	if err != nil {
 		return nil, err
+	}
+	others := s.everyoneRows(p.ID)
+	if rows = append(rows, others...); len(rows) == 0 {
+		return nil, nil
 	}
 	requests := map[string]*history.Record{}
 	confirmed := map[string]time.Time{}
@@ -208,10 +240,15 @@ func (s *Server) homeData(p config.NamedProfile, now time.Time) (map[string]any,
 	}
 	notes := openActions(actions)
 
-	groups := []homeGroup{{ID: groupYou, Title: "Needs you"}, {ID: groupWaiting, Title: "Waiting for an answer"}, {ID: groupNew, Title: "Not asked yet"}, {ID: groupGone, Title: "Can’t see you"}}
-	var companies []homeCompany
+	groups := []homeGroup{
+		{ID: groupYou, Title: "Needs you", MoreHref: "/tasks"}, {ID: groupWaiting, Title: "Waiting for an answer", MoreHref: "/brokers?status=sent"},
+		{ID: groupNew, Title: "Not asked yet", MoreHref: "/brokers?status=never"}, {ID: groupGone, Title: "Can’t see you", MoreHref: "/pipeline?status=confirmed"},
+	}
+	counts := map[string]int{}
+	seen := map[string]bool{}
 	var letters, goneSites int
 	for _, b := range rows {
+		seen[b.ID] = true
 		req := requests[b.ID]
 		group, note, href := standing(b, req, notes[b.ID], confirmed[b.ID], now)
 		if _, asked := askedByEmail[b.ID]; group == groupWaiting && asked {
@@ -219,46 +256,58 @@ func (s *Server) homeData(p config.NamedProfile, now time.Time) (map[string]any,
 		} else if group == groupWaiting && req.PipelineStatus == history.PipelineFormRequired && !linked[b.ID] {
 			group, note, href = groupYou, answerForm, "/pipeline?status=form_required" // it gave no link
 		}
-		c := homeCompany{Name: b.Name, Note: note, Href: href, Sites: 1 + len(b.AlsoCovers), group: group}
-		companies = append(companies, c)
+		sites := 1 + len(b.AlsoCovers)
+		counts[group]++
 		if group == groupGone {
-			goneSites += c.Sites
-		} else if canWrite(b) {
+			goneSites += sites
+		} else if canWrite(b) && slices.Contains(broker.OperatorIDs, b.ID) {
 			letters++
 		}
-		i := slices.IndexFunc(groups, func(g homeGroup) bool { return g.ID == group })
-		groups[i].Companies = append(groups[i].Companies, c)
+		g := &groups[slices.IndexFunc(groups, func(g homeGroup) bool { return g.ID == group })]
+		if len(g.Companies) == homeRows {
+			g.More++
+			continue
+		}
+		g.Companies = append(g.Companies, homeCompany{Name: b.Name, Note: note, Href: href, Sites: sites})
 	}
 
-	// the long broker list is reached from here, with whatever it needs
-	others := 0
+	// what needs the person at a company that is no longer in scope
+	hidden := 0
 	for id := range notes {
-		if !slices.Contains(broker.OperatorIDs, id) {
-			others++
+		if !seen[id] {
+			hidden++
 		}
 	}
-	needYou, gone := len(groups[0].Companies), len(groups[3].Companies)
-	left := len(companies) - gone
+	total, needYou, gone := len(rows), counts[groupYou], counts[groupGone]
+	left := total - gone
+	unwritten := 0
+	if cfg := s.getConfig(); !cfg.Schedule.SendsFor(p.ID) {
+		for _, b := range others {
+			if !written(b) {
+				unwritten++
+			}
+		}
+	}
 
 	headline := countWord(left) + plural(left, " company", " companies") + " may still see you"
 	if left == 0 {
 		headline = "You’re nobody to them now"
 	}
-	const goesDark = " Each time one does, its part of the eye goes dark."
+	const goesDark = " The eye goes dark as they let go."
 	lead := "None have confirmed that you’re gone yet." + goesDark
 	switch {
 	case left == 0:
-		lead = "Every company here says your details are gone. If one lists you again, its part of the eye opens."
+		lead = "Every company here says your details are gone. If one lists you again, the eye opens."
 	case gone > 0:
 		lead = countWord(gone) + plural(gone, " has", " have") + " confirmed you’re gone, from " + fmt.Sprint(goneSites) + plural(goneSites, " website.", " websites.") + goesDark
-	case len(groups[2].Companies) == len(companies):
-		lead = "They run most of the big people-search sites. Ask each one to delete you. Each time one confirms, its part of the eye goes dark."
+	case counts[groupNew] == total:
+		lead = "They collect, share or sell personal data. Ask them to delete yours." + goesDark
 	}
+	label := fmt.Sprintf("An eye that goes dark as companies let you go. %d of %d have.", gone, total)
 	return map[string]any{
-		"Title": "Home", "Headline": headline, "Lead": lead, "Left": left, "Eye": eye(companies),
-		"EyeLabel": fmt.Sprintf("An eye with %d parts, one for each company. %d %s dark.", len(companies), gone, plural(gone, "is", "are")),
-		"Groups":   slices.DeleteFunc(groups, func(g homeGroup) bool { return len(g.Companies) == 0 }),
-		"NeedYou":  needYou, "Letters": letters, "Others": others, "Brokers": s.brokerTotal(),
+		"Title": "Home", "Headline": headline, "Lead": lead, "Left": left, "Eye": eye(counts), "EyeLabel": label,
+		"Groups":  slices.DeleteFunc(groups, func(g homeGroup) bool { return len(g.Companies) == 0 }),
+		"NeedYou": needYou, "Letters": letters, "Unwritten": unwritten, "Others": hidden, "Brokers": s.brokerTotal(),
 	}, nil
 }
 

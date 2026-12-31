@@ -81,7 +81,7 @@ func sentJob(t *testing.T, s *Server, rec *httptest.ResponseRecorder) *Job {
 func TestLettersPageShowsEveryLetterAndSendsNothing(t *testing.T) {
 	relay := smtptest.Start(t)
 	s := lettersServer(t, relay)
-	page := getLetters(t, s)
+	page, _, _ := strings.Cut(getLetters(t, s), `id="everyone"`)
 	for _, id := range broker.OperatorIDs {
 		for _, want := range []string{"Dear " + id + " Inc privacy team,", "privacy@" + id + ".example", id + "-two.example", `value="` + id + `" checked`} {
 			if !strings.Contains(page, want) {
@@ -239,7 +239,7 @@ func TestHomeDropsTheLettersOnceSent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if home := do(t, s, http.MethodGet, "/", false).Body.String(); strings.Contains(home, `class="btn btn-primary btn-lg"`) {
+	if home := do(t, s, http.MethodGet, "/", false).Body.String(); strings.Contains(home, "Review ") {
 		t.Error("Home still offers letters that went out")
 	}
 }

@@ -8,15 +8,16 @@
             <circle class="eye-white" cx="200" cy="200" r="122"/>
             <circle class="eye-iris" cx="200" cy="200" r="92"/>
             <circle class="eye-pupil" cx="200" cy="200" r="54"/>
-            <text class="eye-count" x="200" y="224" text-anchor="middle">{{.Left}}</text>
+            <text class="eye-count{{if ge .Left 100}} eye-count-long{{end}}" x="200" y="{{if ge .Left 100}}217{{else}}224{{end}}" text-anchor="middle">{{.Left}}</text>
         </svg>
         <div class="watch-text">
             <h1>{{.Headline}}</h1>
             <p>{{.Lead}}</p>
-            {{if or .NeedYou .Letters}}
+            {{if or .NeedYou .Letters .Unwritten}}
             <div class="cluster">
                 {{if .NeedYou}}<a href="#you" class="btn btn-primary btn-lg">Finish {{.NeedYou}} that need{{if eq .NeedYou 1}}s{{end}} you</a>{{end}}
                 {{if .Letters}}<a href="/letters" class="btn {{if .NeedYou}}btn-secondary{{else}}btn-primary{{end}} btn-lg">Review {{.Letters}} letter{{if ne .Letters 1}}s{{end}}</a>{{end}}
+                {{if .Unwritten}}<a href="/letters#everyone" class="btn {{if or .NeedYou .Letters}}btn-secondary{{else}}btn-primary{{end}} btn-lg">Write to {{.Unwritten}} more</a>{{end}}
             </div>
             {{end}}
         </div>
@@ -34,11 +35,12 @@
                 <span class="who-note">{{if .Href}}<a href="{{.Href}}">{{.Note}}</a>{{else}}{{.Note}}{{end}}</span>
             </li>
             {{end}}
+            {{if .More}}<li><span class="eye-dot"></span><a href="{{.MoreHref}}">{{.More}} more</a></li>{{end}}
         </ul>
     </section>
     {{end}}
 
-    <p class="who-more">{{if .Others}}<a href="/tasks">{{.Others}} more from the broker list need{{if eq .Others 1}}s{{end}} you</a>. {{end}}The <a href="/brokers">broker list</a> has {{.Brokers}} other companies you can also write to.</p>
+    <p class="who-more">{{if .Others}}<a href="/tasks">{{.Others}} more from the broker list need{{if eq .Others 1}}s{{end}} you</a>. {{end}}Outis knows {{.Brokers}} companies. The ones without an email address, or that only handle other countries, are in the <a href="/brokers">broker list</a>.</p>
 </div>
 {{end}}
 

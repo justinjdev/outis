@@ -358,6 +358,7 @@ func runProfileRemove(id string) error {
 			}
 		}
 		cfg.Profiles = remaining
+		cfg.Schedule.Forget(id)
 		return nil
 	}); err != nil {
 		return fmt.Errorf("failed to save config: %w", err)

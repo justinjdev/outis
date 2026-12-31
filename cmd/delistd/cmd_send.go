@@ -186,6 +186,10 @@ func eligibleBrokers(store *history.Store, activeProfile config.NamedProfile, br
 	return brokers, nil
 }
 
+// autoDay is an hour short of a day, so the cycle that runs a day after a full
+// one finds that one's emails out of the count.
+const autoDay = 23 * time.Hour
+
 // applyDailyCap enforces the rolling daily send cap so a large list cannot blow
 // past the provider's per-day limit or read as bulk spam. It returns nil
 // brokers when the cap is already used up.
@@ -198,10 +202,18 @@ func applyDailyCap(store *history.Store, cfg *config.Config, activeProfile confi
 		return nil, fmt.Errorf("failed to check daily send count: %w", err)
 	}
 	budget := cfg.Options.DailySendLimit - sentLast24h
-	if autoBudget >= 0 && autoBudget < budget {
-		fmt.Printf("📅 Automatic cycle: this profile's share is %d of the %d-message limit (%d already sent in the last 24h).\n",
-			autoBudget, cfg.Options.DailySendLimit, sentLast24h)
-		budget = autoBudget
+	if autoBudget >= 0 {
+		sentToday, err := store.CountSentSinceProfiles(cfg.MailboxProfileIDs(activeProfile), time.Now().Add(-autoDay))
+		if err != nil {
+			return nil, fmt.Errorf("failed to check daily send count: %w", err)
+		}
+		limit := cfg.AutoDailyLimit()
+		budget = min(budget, autoBudget, limit-sentToday)
+		if budget <= 0 {
+			fmt.Printf("📅 Automatic runs have sent today's %d emails. The next ones go out tomorrow.\n", limit)
+			return nil, nil
+		}
+		fmt.Printf("📅 Automatic cycle: up to %d emails now, at most %d a day (%d already sent).\n", budget, limit, sentToday)
 	}
 	if budget <= 0 {
 		fmt.Printf("📅 Daily send limit reached (%d/%d sent in the last 24h). Run again later, or use --ignore-daily-limit to override.\n",
@@ -465,7 +477,7 @@ func runSendManual(cfg *config.Config, activeProfile config.NamedProfile, broker
 		case strings.HasPrefix(ans, "q"):
 			return true, nil
 		case strings.HasPrefix(ans, yes):
-			if err := store.Add(manualSentRecord(activeProfile.ID, b, letterFor(cfg, store, activeProfile, b).Template, cfg.Options.MinimalDetails)); err != nil {
+			if err := store.Add(manualSentRecord(cfg, activeProfile, b, letterFor(cfg, store, activeProfile, b).Template)); err != nil {
 				return false, fmt.Errorf("failed to record %s: %w", b.ID, err)
 			}
 			recorded++

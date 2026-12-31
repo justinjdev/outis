@@ -353,6 +353,7 @@ func (s *Server) handleSettingsProfileDelete(w http.ResponseWriter, r *http.Requ
 
 	newCfg := *cfg
 	newCfg.Profiles = remaining
+	newCfg.Schedule.Forget(id)
 
 	if err := s.saveConfig(&newCfg); err != nil {
 		http.Error(w, "Failed to save configuration: "+err.Error(), http.StatusInternalServerError)

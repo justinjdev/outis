@@ -85,6 +85,7 @@ var Keys = []Key{
 
 	boolKey("options.no_local_law", "Keep the GDPR letter even for a profile in a country with its own privacy law", func(c *Config) *bool { return &c.Options.NoLocalLaw }),
 	boolKey("options.minimal_details", "Letters carry only name, email and country, no address, phone or date of birth", func(c *Config) *bool { return &c.Options.MinimalDetails }),
+	boolKey("options.full_details", "Give every company your whole profile; off, US letters to companies other than the people-search ones carry name, email, city, state and ZIP", func(c *Config) *bool { return &c.Options.FullDetails }),
 	englishCopyKey(),
 	boolKey("options.followup", "Send a short follow-up letter, not a repeat, to a broker that never replied once its legal deadline has passed", func(c *Config) *bool { return &c.Options.FollowUp }),
 
@@ -95,6 +96,8 @@ var Keys = []Key{
 	boolKey("schedule.enabled", "Let a running `delistd serve` run a cycle on the interval below", func(c *Config) *bool { return &c.Schedule.Enabled }),
 	scheduleIntervalKey(),
 	boolKey("schedule.send_requests", "Automatic cycles also email every broker in scope that is due; off, they only check the mailbox", func(c *Config) *bool { return &c.Schedule.SendRequests }),
+
+	intKey("schedule.daily_limit", "Most emails automatic cycles send in a day; 0 means 50", func(c *Config) *int { return &c.Schedule.DailyLimit }, 0),
 
 	stringKey("email.from", "Address removal requests are sent from", func(c *Config) *string { return &c.Email.From }, checkAddress),
 	stringKey("email.smtp.host", "SMTP server", func(c *Config) *string { return &c.Email.SMTP.Host }, nil),
@@ -138,6 +141,7 @@ var exemptKeys = []string{
 	"profiles", "passphrase_protected",
 	"options.notices_seen",        // which one-off notices were dismissed: state, not a setting
 	"options.form_reply_approved", // identifies a text the person read on the Letters page: an approval, not a setting
+	"schedule.all_brokers",        // profiles that approved writing to every broker on the Letters page: an approval, not a setting
 	"email.smtp.password", "email.smtp.auth", "email.smtp.client_id",
 	"inbox.password", "inbox.auth", "inbox.client_id",
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/drumandbytes/delistd/internal/history"
 )
 
 func TestFollowUpName(t *testing.T) {
@@ -104,7 +105,7 @@ func TestLocalizedFollowUp(t *testing.T) {
 func TestUKGDPRFollowUp(t *testing.T) {
 	e, _ := NewEngine()
 	p := config.Profile{FirstName: "Jane", LastName: "Roe", Email: "jane@example.com", Country: "GB"}
-	m, err := e.RenderFollowUpAt("ukgdpr-followup", p, broker.Broker{Name: "Acme"}, time.Date(2026, 2, 10, 0, 0, 0, 0, time.UTC), time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC), false)
+	m, err := e.RenderFollowUpAt("ukgdpr-followup", p, broker.Broker{Name: "Acme"}, time.Date(2026, 2, 10, 0, 0, 0, 0, time.UTC), time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC), history.DetailsFull)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +124,7 @@ func TestUKGDPRFollowUp(t *testing.T) {
 func TestPrivacyAUFollowUp(t *testing.T) {
 	e, _ := NewEngine()
 	p := config.Profile{FirstName: "Jane", LastName: "Roe", Email: "jane@example.com", Phone: "+61 400 000 000", Country: "AU"}
-	m, err := e.RenderFollowUpAt("privacyau-followup", p, broker.Broker{Name: "Acme"}, time.Date(2026, 2, 10, 0, 0, 0, 0, time.UTC), time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC), false)
+	m, err := e.RenderFollowUpAt("privacyau-followup", p, broker.Broker{Name: "Acme"}, time.Date(2026, 2, 10, 0, 0, 0, 0, time.UTC), time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC), history.DetailsFull)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +177,7 @@ func TestFollowUpHonorsMinimal(t *testing.T) {
 		}
 	}
 	// the evidence rebuild keeps the full profile
-	r, err := e.RenderFollowUpAt("gdpr-followup", p, broker.Broker{Name: "Acme"}, orig, time.Now(), false)
+	r, err := e.RenderFollowUpAt("gdpr-followup", p, broker.Broker{Name: "Acme"}, orig, time.Now(), history.DetailsFull)
 	if err != nil || !strings.Contains(r.Body, "other@example.org") {
 		t.Errorf("RenderFollowUpAt must ignore minimal: %v", err)
 	}
@@ -188,7 +189,7 @@ func TestKVKKFollowUp(t *testing.T) {
 	}
 	e, _ := NewEngine()
 	p := config.Profile{FirstName: "Ayşe", LastName: "Demir", Email: "ayse@example.com", Country: "TR", NationalID: "12345678901"}
-	m, err := e.RenderFollowUpAt("kvkk-followup", p, broker.Broker{Name: "Acme"}, time.Date(2026, 2, 10, 0, 0, 0, 0, time.UTC), time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC), false)
+	m, err := e.RenderFollowUpAt("kvkk-followup", p, broker.Broker{Name: "Acme"}, time.Date(2026, 2, 10, 0, 0, 0, 0, time.UTC), time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC), history.DetailsFull)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,14 +205,14 @@ func TestKVKKFollowUp(t *testing.T) {
 		t.Error("address line printed with no address set")
 	}
 	p.Address, p.City, p.ZipCode = "Atatürk Cd. 1", "Çankaya", "06420"
-	m, _ = e.RenderFollowUpAt("kvkk-followup", p, broker.Broker{Name: "Acme"}, time.Now(), time.Now(), false)
+	m, _ = e.RenderFollowUpAt("kvkk-followup", p, broker.Broker{Name: "Acme"}, time.Now(), time.Now(), history.DetailsFull)
 	for _, want := range []string{"- Adres: Atatürk Cd. 1", "- İlçe/şehir: Çankaya", "- Posta kodu: 06420"} {
 		if !strings.Contains(m.Body, want) {
 			t.Errorf("missing %q:\n%s", want, m.Body)
 		}
 	}
 	p.NationalID = ""
-	m, _ = e.RenderFollowUpAt("kvkk-followup", p, broker.Broker{Name: "Acme"}, time.Now(), time.Now(), false)
+	m, _ = e.RenderFollowUpAt("kvkk-followup", p, broker.Broker{Name: "Acme"}, time.Now(), time.Now(), history.DetailsFull)
 	if strings.Contains(m.Body, "kimlik veya pasaport") {
 		t.Error("ID line printed with no ID set")
 	}
