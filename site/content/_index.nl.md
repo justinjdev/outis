@@ -1,5 +1,0 @@
----
-title: "Delistd"
-description: "Delistd stuurt 800+ databrokers een AVG- of CCPA-verwijderverzoek vanuit uw eigen mailbox en houdt elke reactie bij. Gratis en open source."
-hero: "Uw gegevens worden verhandeld. U kunt ze terugvragen."
----

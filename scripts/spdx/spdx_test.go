@@ -15,7 +15,7 @@ import (
 var covered = map[string]bool{".go": true, ".js": true, ".mjs": true, ".css": true, ".sh": true, ".html": true}
 
 func skipped(f string) bool {
-	return strings.HasPrefix(f, "site/content/") || strings.HasPrefix(f, "docs/") ||
+	return strings.HasPrefix(f, "docs/") ||
 		strings.Contains(f, "/testdata/") || strings.HasSuffix(f, "htmx.min.js") // third-party, own licence
 }
 

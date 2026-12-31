@@ -35,7 +35,7 @@ options:
 #   password: your-app-password
 ```
 
-**Templates.** `gdpr` invokes Article 17 (right to erasure) under EU law, `ccpa` the California Consumer Privacy Act, `cpa` the Colorado Privacy Act (C.R.S. § 6-1-1301 et seq.), and `generic` references several laws and works anywhere. EU residents should pick `gdpr`: see [EU-NOTES.md](../EU-NOTES.md).
+**Templates.** `gdpr` invokes Article 17 (right to erasure) under EU law, `ccpa` the California Consumer Privacy Act, `cpa` the Colorado Privacy Act (C.R.S. § 6-1-1301 et seq.), and `generic` references several laws and works anywhere. EU residents should pick `gdpr`.
 
 ## Every key
 

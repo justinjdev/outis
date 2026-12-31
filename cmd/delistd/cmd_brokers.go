@@ -205,7 +205,7 @@ func addBroker(b broker.Broker) error {
 		}
 		fmt.Println()
 		fmt.Printf("✅ Added %s to your own brokers (%s)\n", b.Name, broker.LocalPath())
-		fmt.Println("   Others would benefit too: https://github.com/drumandbytes/delistd/issues/new?template=broker.yml")
+		fmt.Println("   Others would benefit too: https://github.com/justinjdev/outis/issues/new?template=broker.yml")
 		return nil
 	}
 

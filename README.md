@@ -118,6 +118,6 @@ Step 4 also turns on **Automation**, which does step 6 for you if your mailbox i
 
 ## Credits
 
-Outis is a fork of [Delistd](https://github.com/drumandbytes/delistd) by Drumandbytes and the Delistd contributors, which does most of the work underneath. Its own README is kept in [docs/upstream-readme.md](docs/upstream-readme.md). Outis is not affiliated with or endorsed by them, so please report problems with Outis here, not there. The built-in Microsoft sign-in is still registered to Drumandbytes, and Microsoft shows their name when you use it.
+Outis is a fork of [Delistd](https://github.com/drumandbytes/delistd) by Drumandbytes and the Delistd contributors, which does most of the work underneath. Outis is not affiliated with or endorsed by them, so please report problems with Outis here, not there. The built-in Microsoft sign-in is still registered to Drumandbytes, and Microsoft shows their name when you use it.
 
 MIT licensed, see [LICENSE](LICENSE). Bundled work by others is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -42,7 +42,7 @@ jobs:
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           branch: broker-audit/prune
-          base: main
+          base: outis
           title: "fix(brokers): clear dead email domains (weekly audit)"
           commit-message: "fix(brokers): clear dead email domains (weekly audit)"
           body-path: audit-summary.txt
@@ -62,7 +62,7 @@ jobs:
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           branch: broker-audit/iab
-          base: main
+          base: outis
           title: "chore(brokers): review IAB vendor list changes"
           commit-message: "chore(brokers): review IAB vendor list changes"
           body-path: iab-report.md

@@ -9,7 +9,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 version=${1:?"usage: scripts/release.sh VERSION [publish]"}
-tag=outis-v$version # upstream's release workflow listens for v*
+tag=outis-v$version # v* tags are upstream's
 out=dist/release
 
 if [ "${2:-}" = publish ]; then

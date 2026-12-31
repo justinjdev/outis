@@ -8,4 +8,4 @@ A release is what the Proxmox line in the README installs, so it has to work bef
 4. `./scripts/release.sh VERSION publish` builds the files, tags the commit `outis-vVERSION` and publishes them.
 5. Download `SHA256SUMS` and one archive from the release page and check that they match.
 
-The tag starts with `outis-` because Delistd's own release workflow, still in this repository, listens for `v*`. Do not rename the files: the README line and `scripts/proxmox.sh` ask for them by name.
+The tag starts with `outis-` to keep it apart from Delistd's own `v*` tags in the history. Do not rename the files: the README line and `scripts/proxmox.sh` ask for them by name.

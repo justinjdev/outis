@@ -123,9 +123,9 @@ func load(path string, decrypt bool) (*Config, error) {
 }
 
 // applyDefaults fills only genuinely missing fields; an explicit value wins.
-// The template default is gdpr because the tool is aimed at EU use
-// (EU-NOTES.md). BrowserHeadless stays nil when unset: Pipeline.Headless
-// supplies true without overwriting an explicit false.
+// The template default is gdpr because the tool is aimed at EU use.
+// BrowserHeadless stays nil when unset: Pipeline.Headless supplies true
+// without overwriting an explicit false.
 func (c *Config) applyDefaults() {
 	if c.Options.Template == "" {
 		c.Options.Template = "gdpr"

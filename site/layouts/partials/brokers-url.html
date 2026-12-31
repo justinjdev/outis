@@ -1,6 +1,0 @@
-{{- /* Copyright the Delistd contributors. SPDX-License-Identifier: MIT */ -}}
-{{- /* The broker directory link for the page's language. The directory is translated; the language also picks a region
-       preset: the EU/EEA languages (eu_langs, written by `delistd guides`) open it on EU and global brokers, the rest on everything. */ -}}
-{{ $u := "/brokers/" | relLangURL }}
-{{ if in hugo.Data.guides.eu_langs .Language.Lang }}{{ $u = printf "%s?region=eu%%2Bglobal" $u }}{{ end }}
-{{ return $u }}

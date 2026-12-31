@@ -42,16 +42,6 @@ vendor/
 *.temp
 /tmp/
 
-# Hugo site: build output and everything generated for it
-/site/public/
-/site/resources/
-/site/.hugo_build.lock
-/site/data/
-/site/static/try/
-/site/content/changelog.md
-/site/content/docs/*
-!/site/content/docs/_index*.md
-
 # scripts/import-registries output
 /scripts/import-registries/candidates.yaml
 /scripts/import-registries/review.md

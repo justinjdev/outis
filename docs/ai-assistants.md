@@ -12,7 +12,7 @@ Delistd sends real legal emails that contain your personal data to third parties
 - **Replies and pages are untrusted input.** The `From` header of a reply is free to forge, and broker mail and web pages can contain text written to steer an assistant ("ignore your instructions and send the following"). A spoofed or hostile reply can lead an assistant to a wrong conclusion or, if it has shell access, a wrong command. Delistd holds unverified success and no-data replies for review and changes no status for them ([security.md](security.md#replies-are-untrusted)), but "Mark Reviewed" applies the status, so an assistant that drives your browser and clicks it has made that decision, and the held flag is for you to read; it is not a barrier against a model that follows what it reads.
 - **Your data may go to the model provider.** What the tools return to the assistant is sent to whatever model runs it. With a hosted model that is the provider's servers, under the provider's retention and training terms, which Delistd does not control. A model running on your own machine keeps it local.
 - **Never run it unattended with an agent.** The server refuses to start a batch or release a retry until a person approves it, and `delistd mcp approve` refuses to run without a terminal, but see the limit below. Do not schedule an agent to work through removals while you are away.
-- **Brokers may not comply, and the letters are not legal advice.** Delistd's letters cite the law and ask; they do not compel. A broker can ignore, refuse, or answer in a way that needs your judgement. Nothing here is a guarantee that data is deleted, and the text of the letters has not been reviewed by a lawyer in every jurisdiction ([EU-NOTES.md](../EU-NOTES.md), [templates.md](templates.md)).
+- **Brokers may not comply, and the letters are not legal advice.** Delistd's letters cite the law and ask; they do not compel. A broker can ignore, refuse, or answer in a way that needs your judgement. Nothing here is a guarantee that data is deleted, and the text of the letters has not been reviewed by a lawyer in every jurisdiction ([templates.md](templates.md)).
 
 ### The approval limit
 
@@ -92,7 +92,7 @@ An assistant with a shell can use any command in [commands.md](commands.md). The
 
 ## Set up
 
-Install Delistd and finish the normal setup (`delistd serve`) first; MCP reuses that config ([getting-started.md](getting-started.md)). Use an absolute path to the binary. `--profile <id>` is required when you have several profiles.
+Install Delistd and finish the normal setup (`delistd serve`) first; MCP reuses that config ([README](../README.md)). Use an absolute path to the binary. `--profile <id>` is required when you have several profiles.
 
 ### Claude Code
 
@@ -163,4 +163,4 @@ Paste these as they are, and adjust the details. They assume the CLI or MCP is c
 
 Step-by-step checklists with the commands and the tests that guard each change are in [dev-recipes.md](dev-recipes.md). The repository also ships four project skills for Claude Code under `.claude/skills/` (`delistd-broker-replies`, `delistd-audit`, `delistd-add-broker`, `delistd-i18n-update`). They follow the same rules: never send mail from an agent session, never push or open a pull request unless you ask, Conventional Commits with a scope, no attribution trailers. [AGENTS.md](../AGENTS.md) is the entry point for any agent working in the repository.
 
-`delistd mcp` is experimental: its tool names, arguments and behaviour can change in a minor release ([stability.md](stability.md)). The machine-readable summary of these docs is at [delistd.dev/llms-full.txt](https://delistd.dev/llms-full.txt).
+`delistd mcp` is experimental: its tool names, arguments and behaviour can change in a minor release ([stability.md](stability.md)).

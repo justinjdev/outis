@@ -43,7 +43,7 @@ type Broker struct {
 	// in. The gdpr template is sent in it when a gdpr.<code> template exists.
 	Language string `yaml:"language,omitempty"`
 
-	// Optional research shown on the site's guide page. Only what the broker's
+	// Optional research. Only what the broker's
 	// own pages state; Sources are those pages and Researched the day they were read.
 	Parent       string   `yaml:"parent,omitempty"`        // operating company or owner
 	HQ           string   `yaml:"hq,omitempty"`            // country or city of the operator
@@ -55,7 +55,7 @@ type Broker struct {
 	// AlsoCovers lists other sites an opt-out here may clear too. The Texas
 	// letter names them.
 	AlsoCovers []string `yaml:"also_covers,omitempty"`
-	Guide      bool     `yaml:"guide,omitempty"` // give a long-tail broker its own guide page
+	Guide      bool     `yaml:"guide,omitempty"` // kept so upstream's list still loads
 }
 
 // BrokerDatabase is the top level of a broker YAML document.

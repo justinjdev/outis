@@ -104,7 +104,7 @@ SMTP provider (Gmail, Proton Mail Bridge, Fastmail and others).`,
 	}
 	// So a standalone binary (no LICENSE file alongside it) still points at
 	// the MIT terms it ships under.
-	rootCmd.SetVersionTemplate("delistd {{.Version}}\nMIT licensed - https://github.com/drumandbytes/delistd/blob/main/LICENSE\n")
+	rootCmd.SetVersionTemplate("delistd {{.Version}}\nMIT licensed - https://github.com/justinjdev/outis/blob/outis/LICENSE\n")
 
 	// Global flags
 	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is $HOME/.delistd/config.yaml)")
@@ -115,7 +115,7 @@ SMTP provider (Gmail, Proton Mail Bridge, Fastmail and others).`,
 		initCmd, sendCmd, operatorsCmd, serveCmd, mcpCmd, brokersCmd,
 		monitorCmd, pipelineCmd, fillCmd, playbookCmd, confirmCmd, bouncesCmd,
 		auditBrokersCmd, profileCmd, exportCmd, complaintCmd, draftCmd, markSentCmd, updateCmd,
-		validateBrokersCmd, guidesCmd, healthcheckCmd, resetLoginCmd, autoCmd, scheduleCmd, passphraseCmd, oauthCmd, socialCmd, configCmd, historyCmd, testEmailCmd, listedCmd,
+		validateBrokersCmd, healthcheckCmd, resetLoginCmd, autoCmd, scheduleCmd, passphraseCmd, oauthCmd, socialCmd, configCmd, historyCmd, testEmailCmd, listedCmd,
 	} {
 		rootCmd.AddCommand(build())
 	}

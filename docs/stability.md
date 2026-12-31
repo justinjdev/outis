@@ -27,7 +27,6 @@ This page defines what counts as "a working setup".
 - The wording of the removal-request and complaint letters and their translations, and the web UI's translated text. It's improved as broker replies teach us what works.
 - `delistd mcp` (the MCP server, its tool names and arguments, and its `approve`/`pending` subcommands). It is experimental and outside the stability contract until it is promoted here.
 - The contents of the broker lists, of `data/social.yaml` (the account deletion checklist), of `data/authorities.yaml` and of the mail-provider presets in setup. Presets only prefill fields, so a changed preset never alters a saved config.
-- Hidden commands, such as `guides`, the project website's page generator.
 - Go packages under `internal/`. Delistd is a program, not a library.
 
 ## Going away in Delistd 4.0
@@ -38,11 +37,3 @@ These still work in 3.x. Delistd prints a note about each one, and only when it 
 - **1.x config files and the old Eraser name.** 4.0 stops converting a 1.x `config.yaml` (any 3.x load already does it and keeps `config.yaml.1x.bak`), stops reading a mail password sealed under the old `eraser/config-secret/v1` key, and stops detecting an OS schedule installed under the Eraser name. A 3.x load re-saves such a password under the current key on its own; if it can't (read-only or passphrase-protected config), re-enter the password in Settings or with `delistd init`. Replace an old schedule with `delistd schedule install`.
 - **The `~/.eraser` data directory.** 4.0 only looks in `~/.delistd`. If the note says your data is in `~/.eraser`, run `mv ~/.eraser ~/.delistd`.
 - **The old command names.** `update-brokers` → `update`, `list-brokers` → `brokers list`, `add-broker` → `brokers add`, `mark-bounced` → `bounces mark`, `cleanup-bounces` → `bounces clear`, `status` → `pipeline` / `pipeline requests`. The old names do the same thing until 4.0 removes them; change them in your scripts. `audit-brokers` and `validate-brokers` are not going away: they are only left out of `--help`.
-
-## The Eraser → Delistd rename
-
-The project was renamed from Eraser to Delistd in 2.3. Every old name kept working through 2.x. 3.0 removed the `eraser` command, the `ERASER_*` environment variables and the `ghcr.io/drumandbytes/eraser` image tag; [upgrading-to-3.0.md](upgrading-to-3.0.md) lists what to change. Two redirects remain: `eraser.drumandbytes.dev` to `delistd.dev` (path preserved) and the `eraser` Homebrew cask, which the tap renames to `delistd`.
-
-The old Go module path `github.com/drumandbytes/eraser/cmd/eraser@latest` never worked for 2.x (Go ignores v2+ tags without a `/v2` module suffix) and under the old path it quietly installed v1.8.0. Use `@main`, Homebrew, Docker or a release download. There is no redirect for Go module paths.
-
-What changed names and how existing setups carry over is in [upgrading-to-3.0.md](upgrading-to-3.0.md#renamed-data-and-schedule-names).

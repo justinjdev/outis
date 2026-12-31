@@ -1,6 +1,6 @@
 # Security and privacy model
 
-What Delistd stores, what leaves your machine, and which checks stand between untrusted input (broker replies, the downloaded broker list, a web page) and your personal data. Everything here is enforced in code; the packages are named so you can check. [assurance-case.md](assurance-case.md) argues why these checks are enough: the threat model, the trust boundaries and the design principles behind them.
+What Delistd stores, what leaves your machine, and which checks stand between untrusted input (broker replies, the downloaded broker list, a web page) and your personal data. Everything here is enforced in code; the packages are named so you can check.
 
 ## What leaves your machine
 
@@ -13,7 +13,7 @@ What Delistd stores, what leaves your machine, and which checks stand between un
 | Anthropic (`api.anthropic.com`) | The subject and text of a company's reply, with the details in your profile replaced by labels and the quoted copy of your letter cut off; the company's name; the date of your request; which kinds of details you allow. Never attachments, passwords or your profile. Anthropic keeps it for 30 days | Only with AI replies turned on (Settings) and your own API key saved: once per new reply, after a mailbox check |
 | Your AI agent | What the MCP tools return | Only with `delistd mcp` running and a batch you approved |
 
-There is no account, sync or telemetry. The project never receives anything. The website's own analytics are described on the [privacy page](https://delistd.dev/privacy/).
+There is no account, sync or telemetry. The project never receives anything.
 
 ### What each company receives
 
@@ -21,11 +21,7 @@ The letter carries your name, email address and the date, and each of these when
 
 ## Verify a download
 
-Release archives, the Windows binaries and `checksums.txt` carry a signed build provenance attestation from the release workflow. To check that a file was built from this repository by that workflow:
-
-```
-gh attestation verify delistd_<version>_<os>_<arch>.tar.gz --repo drumandbytes/delistd
-```
+Each [release](https://github.com/justinjdev/outis/releases) has a `SHA256SUMS` file. Download it next to the archive and run `shasum -a 256 -c SHA256SUMS --ignore-missing`. It shows that the file arrived intact, not who built it.
 
 ## What is stored
 
@@ -88,4 +84,4 @@ Open a GitHub issue, or write to support@drumandbytes.com if you don't use GitHu
 
 ### A security vulnerability
 
-Don't open a public issue. Use [private vulnerability reporting](https://github.com/drumandbytes/delistd/security/advisories/new) on GitHub, or email contact@drumandbytes.com. You get an acknowledgement within 5 working days and an initial assessment within 10. The full policy is in the [Drumandbytes security policy](https://github.com/drumandbytes/.github/blob/main/SECURITY.md).
+Don't describe it in a public issue. Open one that only says you found a security problem in Outis, without details, and ask for a private way to send them. Problems in the code Outis shares with Delistd can go to [Delistd's private reporting](https://github.com/drumandbytes/delistd/security/advisories/new) as well.

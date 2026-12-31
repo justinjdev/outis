@@ -2,7 +2,7 @@
 
 Microsoft no longer accepts passwords or app passwords for IMAP and SMTP on personal accounts ([Microsoft's settings page](https://support.microsoft.com/en-us/outlook/pop-imap-and-smtp-settings-for-outlook-com) says Outlook.com requires OAuth2). Delistd signs in the way Microsoft requires, with a short code you enter in a browser.
 
-It is for **personal** accounts (outlook.com, hotmail.com, live.com); Microsoft 365 work and school accounts are not covered. If you'd rather not, a separate Gmail or other app-password mailbox just for Delistd is simpler ([getting-started.md](getting-started.md)).
+It is for **personal** accounts (outlook.com, hotmail.com, live.com); Microsoft 365 work and school accounts are not covered. If you'd rather not, a separate Gmail or other app-password mailbox just for Delistd is simpler.
 
 ## 1. The shared app, or your own (optional)
 
@@ -10,7 +10,7 @@ Microsoft only allows sign-in through a registered app. Delistd ships a shared o
 
 Microsoft's approval page shows the app as publisher-verified (Drumandbytes OÜ). The app asks only for `IMAP.AccessAsUser.All`, `SMTP.Send` and `offline_access` (read and send mail for the account you approve, and stay signed in). It has no secret, Delistd never sees your Microsoft password, and you can revoke it any time in your Microsoft account's app permissions.
 
-To avoid depending on the shared app, register your own (free, no secret) and use it with `client_id:` in the config or `--client-id`. `DELISTD_OAUTH_CLIENT_ID` overrides the shared app for accounts without their own `client_id` ([oauth-app.md](oauth-app.md)). Steps:
+To avoid depending on the shared app, register your own (free, no secret) and use it with `client_id:` in the config or `--client-id`. `DELISTD_OAUTH_CLIENT_ID` overrides the shared app for accounts without their own `client_id`. Steps:
 
 1. Open [entra.microsoft.com](https://entra.microsoft.com) → **App registrations** → **New registration**, signed in with your Microsoft account.
 2. Name: anything (e.g. `Delistd`). Supported account types: **Personal Microsoft accounts only**. Leave the redirect URI empty. **Register**.
@@ -44,4 +44,4 @@ Check it works with `delistd monitor` (signs in to the inbox) and a test send fr
 - Unattended runs (`delistd schedule install`, `delistd auto`) work, with the usual limit that a passphrase-protected config can't be unlocked by the OS scheduler.
 - The command line works in Docker too: `docker exec -it <container> delistd oauth login`.
 - The refresh token never reaches your browser: the form only carries a one-time id for the finished sign-in.
-- If sending fails with an authentication error while the inbox works, Microsoft may be refusing SMTP for the account. [Open an issue](https://github.com/drumandbytes/delistd/issues/new?template=bug_report.yml) with the exact error; this part is the least verified.
+- If sending fails with an authentication error while the inbox works, Microsoft may be refusing SMTP for the account. [Open an issue](https://github.com/justinjdev/outis/issues/new?template=bug_report.yml) with the exact error; this part is the least verified.

@@ -12,8 +12,7 @@ Reading the inbox by hand is the same job without the database writes.
 
 Per-request status (sent, acknowledged, confirmed, overdue) lives in your mailbox and the
 SQLite history; not in this repo. Only facts about the *broker itself* go in
-`data/brokers.yaml`. See [EU-NOTES.md](../EU-NOTES.md) for why there's no
-review-status file here.
+`data/brokers.yaml`.
 
 **Unverified senders.** The `From` header can be forged, so a reply that reads as success or "no data held" is trusted only when the receiving server vouched for the sender (`dmarc=pass`, or `dkim=pass` for the sender's domain) or the reply quotes the `Message-ID` of an email Delistd sent that broker. Otherwise it is held: stored with "needs review" and its confidence capped at 0.5, with no change to the request's status; the Pipeline page shows it for you to read. The `Authentication-Results` header is believed only when its authserv-id matches the inbox host's domain, a known provider or `inbox.auth_server_id`, and DKIM must be signed by the sender's domain (`header.d`; `header.i` only as a fallback; relaxed alignment). Mail with no trusted header counts as unverified, not as forged. "Mark Reviewed" clears the flag and, for a success or no-data reply, applies the status; a reviewed reply is not flagged again by a rescan or `monitor --reclassify`. Bounce notices get the same check, and a bounce that quotes a `Message-ID` Delistd sent also counts as verified; any other for a real broker address is reported as unverified and cleared only with `bounces clear --include-unverified`.
 
@@ -67,6 +66,5 @@ remembering.
 ## Editing `data/brokers.yaml`
 
 - **Dated notes**: `notes: '<summary> (YYYY-MM-DD): <detail, quoting the reply where useful>'`. Append to an existing note rather than replacing its history.
-- **Commits**: one entry's worth of change per commit where practical, scoped `fix(brokers):` or `chore(brokers):`. Conventional Commits; release-please reads them.
-- **Generated files**: `site/data/brokers.json` and `site/data/guides.json` are produced by `delistd guides` and git-ignored; Hugo builds the guide pages from them (`site/content/brokers/_content.gotmpl`). Don't regenerate them for a data edit.
-- **Count floor**: after any add/remove, run `grep -c '^    - id:' data/brokers.yaml`. `README.md`, `docs/architecture.md`, `EU-NOTES.md`, the website and the web setup page claim "1,400+": keep the true count at or above 1,400 or fix them all ([auditing.md](auditing.md#the-public-count-claim)). `internal/broker` CI also fails below `MinSaneBrokerCount` (200).
+- **Commits**: one entry's worth of change per commit where practical, scoped `fix(brokers):` or `chore(brokers):`. Conventional Commits.
+- **Count floor**: after any add/remove, run `grep -c '^    - id:' data/brokers.yaml`. `README.md`, `docs/architecture.md` and the web setup page claim "1,400+": keep the true count at or above 1,400 or fix them all ([auditing.md](auditing.md#the-public-count-claim)). `internal/broker` CI also fails below `MinSaneBrokerCount` (200).

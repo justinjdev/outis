@@ -17,7 +17,7 @@
             <span id="mail_provider_note">{{range .Providers}}{{if eq .ID $.Provider}}{{.Note}}{{end}}{{end}}</span>
             <a id="mail_provider_help" href="{{range .Providers}}{{if eq .ID $.Provider}}{{.HelpURL}}{{end}}{{end}}" target="_blank" rel="noopener" class="link">Setup guide</a>
         </p>
-        <p class="field-hint" data-t>Missing your provider? <a href="https://github.com/drumandbytes/delistd/issues/new?template=mail_provider.yml" target="_blank" rel="noopener" class="link">Request it</a> or use "Other".</p>
+        <p class="field-hint" data-t>Missing your provider? <a href="https://github.com/justinjdev/outis/issues/new?template=mail_provider.yml" target="_blank" rel="noopener" class="link">Request it</a> or use "Other".</p>
     </div>
 
     <div>
@@ -51,7 +51,7 @@
                     <label for="oauth_client_id" class="label">Application (client) ID{{if .SharedApp}} (leave empty to use the shared app){{end}}</label>
                     <input type="text" name="oauth_client_id" id="oauth_client_id" value="{{.ClientID}}" class="font-mono input" autocomplete="off" placeholder="00000000-0000-0000-0000-000000000000">
                 </div>
-                <p class="note-xs" data-t>Full guide: <a href="https://github.com/drumandbytes/delistd/blob/main/docs/outlook.md" target="_blank" rel="noopener" class="link">docs/outlook.md</a>. A user has reported it working; tell us how it goes in <a href="https://github.com/drumandbytes/delistd/issues/293" target="_blank" rel="noopener" class="link">#293</a>.</p>
+                <p class="note-xs" data-t>Full guide: <a href="https://github.com/justinjdev/outis/blob/outis/docs/outlook.md" target="_blank" rel="noopener" class="link">docs/outlook.md</a>. A user has reported it working; tell us how it goes in <a href="https://github.com/justinjdev/outis/issues/293" target="_blank" rel="noopener" class="link">#293</a>.</p>
             </div>
         </details>
     </div>

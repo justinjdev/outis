@@ -386,21 +386,6 @@ func TestValidateBrokers(t *testing.T) {
 	}
 }
 
-func TestGuidesCommandWritesSiteData(t *testing.T) {
-	e := newCLIEnv(t, "")
-	dir := t.TempDir()
-	out, err := e.run(t, "", "guides", "-o", dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	mustContain(t, out, "Guide data written")
-	for _, f := range []string{"guides.json", "brokers.json"} {
-		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
-			t.Errorf("%s not written: %v", f, err)
-		}
-	}
-}
-
 func TestScheduleStatusAndInstall(t *testing.T) {
 	e := newCLIEnv(t, manualConfig)
 	out, err := e.run(t, "", "schedule", "status")

@@ -29,6 +29,5 @@ Steps:
    go test ./internal/web -run TestPagesMatchSnapshot
    ```
    If the snapshot differs only by the change you meant, `go test ./internal/web -run TestPagesMatchSnapshot -update-snapshots`, then re-run without the flag.
-6. New visible page or big layout change: `scripts/a11y/run.sh` (needs Go, Hugo, Node, Chrome) and add the page to its URL list.
-7. Site or docs text that exists in translations (`site/content/*.<lang>.md`, `site/i18n/`, `docs/i18n/<lang>/`): update them too or tell the user they lag.
-8. Show `git diff --stat`. Stop and ask before committing; commit only when told.
+6. New visible page or big layout change: `scripts/a11y/run.sh` (needs Go, Node, Chrome) and add the page to its URL list.
+7. Show `git diff --stat`. Stop and ask before committing; commit only when told.

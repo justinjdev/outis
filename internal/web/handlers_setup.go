@@ -246,7 +246,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	cfg := &config.Config{
 		Profiles: []config.NamedProfile{{ID: config.DefaultProfileID, Profile: session.Profile}},
 		Options: config.Options{
-			// gdpr, like the CLI's `init` default (EU-NOTES.md).
+			// gdpr, like the CLI's `init` default.
 			Template:    "gdpr",
 			RateLimitMs: 2000,
 		},

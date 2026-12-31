@@ -6,7 +6,7 @@ Delistd sends from your own account over SMTP and can read replies over IMAP. Pi
 
 | Provider | What you need | Notes |
 |---|---|---|
-| Gmail | [App password](https://myaccount.google.com/apppasswords) (needs 2-Step Verification) | ~500 emails/day ([step by step](getting-started.md#step-2-get-an-app-password-gmail)) |
+| Gmail | [App password](https://myaccount.google.com/apppasswords) (needs 2-Step Verification) | ~500 emails/day |
 | Proton Mail | [Proton Mail Bridge](https://proton.me/mail/bridge) on the same machine, paid plan | Use the password Bridge shows; its self-signed certificate is accepted because it only listens on localhost. Proton has hourly and daily sending limits that depend on your account ([details](https://proton.me/support/email-sending-limits)); lower `daily_send_limit` if you hit them |
 | Fastmail | App password with IMAP + SMTP | |
 | mailbox.org | Application password | |
@@ -16,7 +16,7 @@ Delistd sends from your own account over SMTP and can read replies over IMAP. Pi
 | Outlook.com / Hotmail / Live | **Sign in with Microsoft** (OAuth) in setup, or `delistd oauth login` | Microsoft ended password sign-in for personal accounts; see [docs/outlook.md](outlook.md). Microsoft 365 work accounts aren't covered. |
 | Anything else | Choose "Other" and enter the SMTP (and optionally IMAP) server | |
 
-Ports 465 (SMTP) and 993 (IMAP) use TLS from the start; any other port must support STARTTLS. Delistd never sends your password unencrypted. Provider missing or broken? [Open a mail provider issue](https://github.com/drumandbytes/delistd/issues/new?template=mail_provider.yml) or [add it](../CONTRIBUTING.md#adding-a-mail-provider).
+Ports 465 (SMTP) and 993 (IMAP) use TLS from the start; any other port must support STARTTLS. Delistd never sends your password unencrypted. Provider missing or broken? [Open a mail provider issue](https://github.com/justinjdev/outis/issues/new?template=mail_provider.yml) or [add it](../CONTRIBUTING.md#adding-a-mail-provider).
 
 **Limits.** Delistd caps itself at 450 emails per rolling 24 hours (`options.daily_send_limit`), under Gmail's ~500. Check your provider's cap and lower it if needed; if the provider refuses a send because a cap was hit, Delistd says so (and names the provider) instead of blaming your settings. A run resumes where the last stopped, so re-running `delistd send` until nothing is left is safe. The limit belongs to the mailbox: profiles that send through the same SMTP host and username share one count, and account deletion emails count too ([multi-profile.md](multi-profile.md#history-scoping)). `send` stops after three authentication failures in a row.
 

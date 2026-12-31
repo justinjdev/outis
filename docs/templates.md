@@ -56,7 +56,7 @@ The Australian follow-up (`privacyau-followup`, English) is a formal complaint t
 
 **Custom templates.** `template: custom` with `custom_template: |` takes a Go text template. An optional first line `Subject: ...` sets the subject. The fields are `FullName`, `FirstName`, `LastName`, `Email`, `Address`, `City`, `State`, `ZipCode`, `Country`, `Phone`, `DateOfBirth`, `OtherNames`, `OtherEmails`, `OtherAddresses`, `OtherPhones`, `BrokerName`, `BrokerEmail`, `BrokerWebsite`, `BrokerOptOut`, `Date`, `Year` and `Month`; wrap optional ones in `{{if}}` as the built-in letters do. Settings has a "Custom template text" box. Preview with `delistd draft <broker-id>`.
 
-Which to pick: EU and EEA residents use `gdpr`, UK residents get `ukgdpr` automatically; California residents `ccpa`; Colorado residents `cpa`; Texas residents `tdpsa`; Brazil, Mexico, Argentina, South Africa, Japan, South Korea, Turkey, Russia, mainland China, Taiwan, Hong Kong, Australia, Malaysia, Indonesia, Vietnam, Saudi Arabia, the United Arab Emirates, Egypt and Singapore get their own automatically too; everyone else `generic`. [EU-NOTES.md](../EU-NOTES.md) covers the EU side.
+Which to pick: EU and EEA residents use `gdpr`, UK residents get `ukgdpr` automatically; California residents `ccpa`; Colorado residents `cpa`; Texas residents `tdpsa`; Brazil, Mexico, Argentina, South Africa, Japan, South Korea, Turkey, Russia, mainland China, Taiwan, Hong Kong, Australia, Malaysia, Indonesia, Vietnam, Saudi Arabia, the United Arab Emirates, Egypt and Singapore get their own automatically too; everyone else `generic`.
 
 ## Authorities
 
@@ -66,6 +66,5 @@ Where it is used:
 
 - `delistd export` names the authority for your profile's `country`. A Colorado profile, or a `cpa` request, names the Colorado Attorney General.
 - `delistd complaint` writes an Article 77 letter for GDPR and UK GDPR authorities, in the authority's language ([languages.md](languages.md#complaint-letters)), plus separate letters to ANPD, SABG (Mexico), AAIP, the South African Information Regulator, the Japanese PPC (which takes complaints by telephone only, so that file, `delistd-phone-memo-<broker>-<date>.txt`, is notes to read out on the call, not a letter to send), the Korean PIPC, the Turkish KVKK Board, Roskomnadzor and the Chinese CAC, the Malaysian JPDP, the Vietnamese Ministry of Public Security and the UAE Data Office SDAIA and the Egyptian PDPC for requests sent with a local-law letter.
-- The website renders the table at [delistd.dev/authorities](https://delistd.dev/authorities/).
 
 Links move; re-check before relying on them. To fix or add an entry, edit `data/authorities.yaml` or open an issue.

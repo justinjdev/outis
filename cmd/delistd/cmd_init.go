@@ -131,7 +131,7 @@ func runInit() error {
 	defaultTemplate := existing.Options.Template
 	if defaultTemplate == "" {
 		// New configs default to gdpr, since the tool is aimed at GDPR Article 17
-		// use (EU-NOTES.md). An existing config's own template choice wins.
+		// use. An existing config's own template choice wins.
 		defaultTemplate = "gdpr"
 	}
 	cfg.Options.Template = promptWithDefault(reader, "Default template ("+strings.Join(config.BuiltinTemplates, "/")+"/custom)", defaultTemplate)

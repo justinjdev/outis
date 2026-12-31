@@ -16,14 +16,14 @@ go run golang.org/x/vuln/cmd/govulncheck@latest ./...    # known CVEs in reachab
 
 ## The public count claim
 
-README, EU-NOTES, the website (home page, meta description, compare pages) and the web setup page say the list has "1,400+" brokers. Keep it true:
+The README and the web setup page say the list has "1,400+" brokers. Keep it true:
 
 ```bash
 grep -c '^    - id:' data/brokers.yaml                          # total entries
 grep -c '^      countries:' data/brokers.yaml                   # scoped to a country
 ```
 
-"Over 800" brokers emailed (README, home page and meta descriptions in every language, FAQ answer in every language, compare pages, `site/hugo.toml`, `head-seo.html`, the share image `site/static/og.png`, `docs/getting-started.md` and translations) is what a dry run sends for one profile with the whole list.
+"Over 800" brokers emailed (README) is what a dry run sends for one profile with the whole list.
 
 `TestPublicBrokerCounts` checks these rounded claims for every country, plus "1,400+" listed, "over 200" forms and "over 300" verified. If it fails, fix the list or lower the claim everywhere above. It prints the current range (802 to 851 emailed on 2026-12-29):
 
@@ -31,7 +31,7 @@ grep -c '^      countries:' data/brokers.yaml                   # scoped to a co
 go test ./cmd/delistd -run TestPublicBrokerCounts -v
 ```
 
-On 2026-12-29 the list has 1,642 entries: 1,088 with an email address, 554 without (519 of those with an `opt_out_url`, 250 of them `device-id-only`; 35 with neither), and 352 scoped by `countries:`. `data/brokers-verified.yaml` has 344, `data/authorities.yaml` 61 and `data/social.yaml` 1,589 services. If a prune takes the total below 1,400, lower the claim everywhere in the same change (the English pages and `site/hugo.toml`, `site/layouts/index.html`, `site/layouts/partials/head-seo.html`, the setup page template, `AGENTS.md`); translated pages carry their own rounded number and are updated by their maintainers. The compare pages quote the total (`1,642`), and `compare/_index.md` also the `1,088` and the dry-run range: update them when the list changes materially and leave each competitor's figure as sourced. No test checks the exact figures.
+On 2026-12-29 the list has 1,642 entries: 1,088 with an email address, 554 without (519 of those with an `opt_out_url`, 250 of them `device-id-only`; 35 with neither), and 352 scoped by `countries:`. `data/brokers-verified.yaml` has 344, `data/authorities.yaml` 61 and `data/social.yaml` 1,589 services. If a prune takes the total below 1,400, lower the claim in the README, the setup page template and `AGENTS.md` in the same change. No test checks the exact figures.
 
 ## Country scope
 
@@ -113,8 +113,7 @@ public. So EU expansion is per-country research. The sources worth mining:
   ```
 
   Caveat: these are mostly cookie/RTB-based, so a name-based erasure email
-  often matches nothing ("we don't hold identifiable data on you" - the same
-  point EU-NOTES.md makes). Even filtered to vendors that self-declare holding
+  often matches nothing ("we don't hold identifiable data on you"). Even filtered to vendors that self-declare holding
   profiles / user-provided data, it produces ~380 candidates with no opt-out
   email, each needing DSR-portal research. Treat it as a **cross-check for
   missing big names** (LiveRamp, Epsilon, Adform, Audience Solutions, ...), not
@@ -125,8 +124,7 @@ public. So EU expansion is per-country research. The sources worth mining:
   actually hold name-linked profiles and must action Article 17: SCHUFA,
   Creditreform, Regis24, CRIF, Dun & Bradstreet / Bisnode, Creditsafe,
   arvato/Infoscore, Acxiom, Experian and Equifax EU arms, Schober, Deutsche
-  Post Direkt, AZ Direct. Most take requests only through a form or DSR portal
-  (so they're tracked outside `brokers.yaml` per EU-NOTES.md), but the ones
+  Post Direkt, AZ Direct. Most take requests only through a form or DSR portal, but the ones
   with a direct privacy address belong in the list.
   Bureaus that only hold their own country's residents (Creditreform
   Schweiz, CRIF Schweiz, Creditreform DE) must be added with `countries: [XX]`.
@@ -210,7 +208,7 @@ Two checks, both also wired into CI:
 
 ## The account checklist and authorities
 
-`data/social.yaml` entries record the page they were read from (`sources`) and the day (`researched`). Run `go test ./internal/social` after an edit: it validates the embedded list. An `email:` route is added only where the service's own page names the address. `data/authorities.yaml` links move; `site/build.sh` copies both files into the site build.
+`data/social.yaml` entries record the page they were read from (`sources`) and the day (`researched`). Run `go test ./internal/social` after an edit: it validates the embedded list. An `email:` route is added only where the service's own page names the address. `data/authorities.yaml` links move.
 
 ## Dead code
 

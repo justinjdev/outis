@@ -6,11 +6,6 @@ Delistd does not delete anything for you here. Each step is a link you open your
 
 ## Using it
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drumandbytes/delistd/main/.github/images/accounts-dark.webp">
-  <img src="https://raw.githubusercontent.com/drumandbytes/delistd/main/.github/images/accounts-light.webp" alt="The Accounts tab: services grouped by category, with My accounts marked" width="800">
-</picture>
-
 **Web UI:** the Accounts tab. It shows the popular services for your profile's country, grouped by category. Search or pick a category to reach everything. Services tied to another country come after yours, under "The rest", marked with their countries, so nothing is hidden. "I have an account" and "I deleted it" on a row keep a list under "My accounts".
 
 **CLI:** `delistd social` prints the categories and the popular names. `delistd social <name>` shows the steps in order (export your data, deactivate, delete, request deletion). `--all`, `--category` and `--country` list more; `--mark have|deleted|clear` and `--mine` track your accounts. See [commands.md](commands.md).
@@ -54,8 +49,8 @@ In Settings, Account Checklist (or `social:` in `config.yaml`): turn the checkli
 
 - Your choices (on or off, categories, account emails, reply handling) are in `config.yaml`.
 - Your "have an account" and "deleted" marks, the logins you gave for the draft, the emails you sent and the replies are in `history.db`, per profile. They show where you have accounts, so they never go into the config file. "Clear selected data" in Settings, Danger Zone, deletes them.
-- The checklist itself is embedded in the program and is read-only. The web UI is rendered by your own `delistd serve`; nothing is sent anywhere. The checklist is also published as a [browsable page](https://delistd.dev/accounts/).
+- The checklist itself is embedded in the program and is read-only. The web UI is rendered by your own `delistd serve`; nothing is sent anywhere.
 
 ## Keeping it honest
 
-Entries record only what was actually seen on the service's own pages. A step that could not be read is left out. An entry with no `countries:` applies everywhere; one with `countries:` is shown first to people in those countries and after the rest to everyone else; `regions:` hold routes that differ by country. An `email:` block (`address`, `needs`, `verified`) is added only where the service's own page names the address; `needs` is any of `account_email`, `username`, `phone` or `name`. `popular` and `popular_in` decide what the default view shows. To add or fix a service, [open a social service issue](https://github.com/drumandbytes/delistd/issues/new?template=social_service.yml) or edit `data/social.yaml` and run `go test ./internal/social`.
+Entries record only what was actually seen on the service's own pages. A step that could not be read is left out. An entry with no `countries:` applies everywhere; one with `countries:` is shown first to people in those countries and after the rest to everyone else; `regions:` hold routes that differ by country. An `email:` block (`address`, `needs`, `verified`) is added only where the service's own page names the address; `needs` is any of `account_email`, `username`, `phone` or `name`. `popular` and `popular_in` decide what the default view shows. To add or fix a service, [open a social service issue](https://github.com/justinjdev/outis/issues/new?template=social_service.yml) or edit `data/social.yaml` and run `go test ./internal/social`.

@@ -23,7 +23,7 @@ Delistd. Setup for other clients, a safe workflow and prompts are in
 
 ## Connect Codex
 
-1. Install Delistd ([README](../README.md#install)), and Chrome or Chromium if you
+1. Install Delistd ([README](../README.md)), and Chrome or Chromium if you
    want to automate forms.
 2. Finish the normal setup (`delistd serve`) if you haven't. MCP uses your existing
    email configuration, regions and template, and changes none of them.
@@ -44,11 +44,6 @@ on the Automation page of the web UI or with `delistd mcp approve <id>` in a
 terminal. A client that auto-approves every tool therefore cannot start a batch
 or release a retry by itself.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drumandbytes/delistd/main/.github/images/automation-approvals-dark.webp">
-  <img src="https://raw.githubusercontent.com/drumandbytes/delistd/main/.github/images/automation-approvals-light.webp" alt="The Automation approvals page showing a pending batch with the profile fields, opt-out forms and emails the agent may use" width="800">
-</picture>
-
 The separation has limits: `delistd mcp approve` refuses to run without a
 terminal, and the web page only accepts a browser's same-origin form post, but
 an agent that can run commands or drive your browser can still approve its own
@@ -61,7 +56,7 @@ Use `--config /absolute/path/config.yaml` if the web UI uses a non-default
 configuration. Use `--profile <id>` when several profiles exist; Delistd refuses
 to guess. `--chrome-path` selects a nonstandard browser executable (it wins over
 `DELISTD_CHROME_URL`, which attaches to an already-running Chrome's DevTools
-endpoint instead, as in the [Docker setup](docker.md)). Leave Chrome
+endpoint instead). Leave Chrome
 visible for manual verification; `--headless` is intended for fixture tests or
 workflows that do not need intervention. Keep stdout reserved for MCP messages;
 diagnostics go to stderr.
@@ -271,7 +266,7 @@ This feature is experimental. Known limits:
 ## Feedback
 
 Tried it? Whether it worked or not, tell us through the
-[MCP feedback form](https://github.com/drumandbytes/delistd/issues/new?template=mcp_feedback.yml).
+[MCP feedback form](https://github.com/justinjdev/outis/issues/new?template=mcp_feedback.yml).
 Include the client you used, your Delistd version (`delistd --version`) and the
 broker involved. Don't paste personal data. Report security problems privately,
 following the repository's security policy.

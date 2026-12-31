@@ -5,7 +5,7 @@ package config
 
 import "os"
 
-// ContainerEnv is set to "1" by the Docker image (see docs/docker.md). It
+// ContainerEnv is set to "1" by the Docker image. It
 // tells Delistd it has no launchd/systemd to install a schedule into (the web
 // UI and `schedule install` hide that option) and no local Chrome, so a
 // browser failure points at ChromeURLEnv instead of a missing executable.

@@ -111,7 +111,7 @@ func (b *Browser) start() error {
 	}
 	if err != nil {
 		if b.config.RemoteURL == "" && config.InContainer() {
-			return fmt.Errorf("%w (this image has no browser: set %s to a Chrome DevTools endpoint, see docs/docker.md)", err, config.ChromeURLEnv)
+			return fmt.Errorf("%w (this image has no browser: set %s to a Chrome DevTools endpoint)", err, config.ChromeURLEnv)
 		}
 		return err
 	}

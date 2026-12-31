@@ -9,7 +9,7 @@ Rules for every recipe, and for an assistant doing them:
 - Commit messages are Conventional Commits with a scope (`fix(brokers):`, `feat(template):`, `docs:`), with no `Co-Authored-By` or other attribution trailer.
 - Update the tests and the docs in the same change.
 
-Toolchain: Go 1.26, Hugo 0.165.0 and golangci-lint 2.x, pinned in `mise.toml` and CI.
+Toolchain: Go 1.26 and golangci-lint 2.x, pinned in `mise.toml` and CI.
 
 ## Add or fix a broker
 
@@ -31,8 +31,7 @@ Entries live in `data/brokers.yaml` (and the smaller `data/brokers-verified.yaml
    ```
    `TestEmbeddedListsCanonical` fails until the YAML matches what `yaml.Marshal` writes. `TestEmbeddedBrokerDataValid` and `TestEmbeddedVerifiedDataValid` run the structure checks (ids unique, regions, emails, URLs, entry count).
 5. Count claim: `grep -c '^    - id:' data/brokers.yaml`. The public "1,400+" claim must stay true ([auditing.md](auditing.md#the-public-count-claim)).
-6. Guide page: `people-search`, `ai-provider` and entries with `guide: true` get `/brokers/<id>/`; a `financial-b2b`, `background-check` or `requires-id` entry gets one only once it has `holds`, `verification` or `response_time`, and is otherwise listed on its shared page (`hasGuide` in `cmd/delistd/cmd_guides.go`). If you remove or rename an entry that has one, add `/brokers/<old-id>/ /brokers/<new-id>/ 301` to `site/layouts/index.redirects`. Check: `go test ./cmd/delistd -run 'TestRunGuidesData|TestGuidesResearchedFields|TestGuidesLetterScope'`.
-7. Commit: `fix(brokers): ...` or `chore(brokers): ...`, one entry's worth per commit where practical.
+6. Commit: `fix(brokers): ...` or `chore(brokers): ...`, one entry's worth per commit where practical.
 
 Acting on a broker's reply is the same edit, chosen by reply type: [broker-replies.md](broker-replies.md).
 
@@ -44,9 +43,9 @@ A new request letter (for example another country's law). Use an existing one as
 2. `internal/template/template.go`: add its subject to `subjects` (a local-law letter takes it from its `LocalLaws` row instead).
 3. `internal/web/handlers_settings.go`: add the name to `requestTemplates` (the Settings dropdown).
 4. `internal/evidence/evidence.go`: for a local-law letter put the citation in its `LocalLaws` row (see step 6); otherwise add a case to `legalBasisFor` with the citation and the deadline the export should use. Check the later `switch` cases there that group templates by regulator (`ccpa`, `cpa`).
-5. A new authority goes in `data/authorities.yaml` (`country`, `code`, `region`, `authority`, `acronym`, `website`, `law` for non-GDPR). `internal/dpa` reads it, and `site/build.sh` copies it to the site. Run `go test ./internal/dpa` (add the new `code` to `TestForCountry` if it's a lookup you rely on).
+5. A new authority goes in `data/authorities.yaml` (`country`, `code`, `region`, `authority`, `acronym`, `website`, `law` for non-GDPR). `internal/dpa` reads it. Run `go test ./internal/dpa` (add the new `code` to `TestForCountry` if it's a lookup you rely on).
 6. A local-law letter for a country (replaces `gdpr` automatically): also one row in `LocalLaws` in `internal/config/locallaw.go` (country, language, name, authority, subject, basis) and a `complaint.<name>.tmpl` in `internal/complaint` ([architecture.md](architecture.md#templates)).
-7. User-facing text naming the templates: `config.Options.Template` comment in `internal/config/options.go`, the `init` prompt in `cmd/delistd/cmd_init.go`, `config.example.yaml`, [templates.md](templates.md), [commands.md](commands.md), [configuration.md](configuration.md), the site page `site/content/templates.md`.
+7. User-facing text naming the templates: `config.Options.Template` comment in `internal/config/options.go`, the `init` prompt in `cmd/delistd/cmd_init.go`, `config.example.yaml`, [templates.md](templates.md), [commands.md](commands.md), [configuration.md](configuration.md).
 8. Tests: add the name to the loops in `internal/template/smoke_test.go` and `errors_test.go`, add a render test beside `cpa_test.go`, an evidence case in `internal/evidence/evidence_test.go`, an options case in `internal/config/options_test.go`, and a settings case in `internal/web/handlers_settings_test.go`.
 9. The Settings page changed, so refresh the web snapshot and i18n keys (next recipe).
    ```bash
@@ -73,11 +72,11 @@ The UI is English in the templates and translated afterwards from `internal/i18n
    ```
    It rewrites `internal/web/testdata/pages_snapshot.json.gz`; review the diff in the test output, not the binary.
 6. Styling: no inline styles, no new CSS toolchain. A class used in a template needs a rule and vice versa: `go test ./internal/web -run 'TestStylesheetClasses|TestTemplateUtility'` ([architecture.md](architecture.md#web-ui-static-assets)).
-7. Accessibility: `scripts/a11y/run.sh` builds the site and the app on fictional data and runs axe-core (needs Go, Hugo, Node and Chrome; pass the Chrome path as an argument if it isn't on `PATH`). Add a new page to its URL list.
-8. Layout: `scripts/a11y/overflow.sh [chrome]` loads the site's main page types and the app's pages (one and two profiles, and the setup wizard) in all 35 languages at nine widths from 320 to 1280 px and fails on sideways page scroll, text clipped by an `overflow: hidden` box, a button label wider than its button, and an unisolated `{{.Token}}` on a right-to-left page. Allow-list (in the header of `scripts/a11y/overflow.mjs`): an ellipsized element that carries a `title`. A long translated label should wrap or ellipsize in CSS, not be shortened. Add a new page to its URL list too.
+7. Accessibility: `scripts/a11y/run.sh` builds the app on fictional data and runs axe-core (needs Go, Node and Chrome; pass the Chrome path as an argument if it isn't on `PATH`). Add a new page to its URL list.
+8. Layout: `scripts/a11y/overflow.sh [chrome]` loads the app's pages (one and two profiles, and the setup wizard) in all 35 languages at nine widths from 320 to 1280 px and fails on sideways page scroll, text clipped by an `overflow: hidden` box, a button label wider than its button, and an unisolated `{{.Token}}` on a right-to-left page. Allow-list (in the header of `scripts/a11y/overflow.mjs`): an ellipsized element that carries a `title`. A long translated label should wrap or ellipsize in CSS, not be shortened. Add a new page to its URL list too.
 9. Browser tests (`internal/browser`, `internal/mcpserver`) use Chrome or Chromium. They look for one on `PATH`, in `/Applications`, then in a Playwright download (`npx playwright install chromium`); set `DELISTD_TEST_CHROME=/path/to/chrome` to pick another, otherwise they skip. CI requires it.
 
-A new language also needs an entry in `i18n.Names`, `docs/languages.md`, the site's `site/i18n/<lang>.toml`, `site/content/docs/_index.<lang>.md` and `hugo.toml` language block, and the `siteLangs` list in `scripts/site-docs/main.go`.
+A new language also needs an entry in `i18n.Names` and `docs/languages.md`.
 
 ## Act on a broker reply
 
@@ -93,24 +92,12 @@ go build ./...
 go vet ./...
 go test -race ./...
 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest run --max-issues-per-linter=0 --max-same-issues=0 ./...
-go test -coverprofile=coverage.out ./... && go run ./scripts/covgate -profile coverage.out -base origin/main
+go test -coverprofile=coverage.out ./... && go run ./scripts/covgate -profile coverage.out -base origin/outis
 go run golang.org/x/vuln/cmd/govulncheck@latest ./...
-./site/build.sh -d /tmp/delistd-site   # only if you touched site/, docs/ or data/
 ```
 
 `go test ./...` without `-race` is what the macOS, Windows and Linux arm64 jobs run. The coverage gate wants at least 92% overall and 80% of the statements you changed ([CONTRIBUTING.md](../CONTRIBUTING.md#commits-and-pull-requests)). More sweeps (staticcheck, deadcode) are in [auditing.md](auditing.md).
 
 ## Cut a release
 
-This section is Delistd's. Outis has its own, shorter way: [outis-release.md](outis-release.md).
-
-Releases are automated; a person only merges.
-
-1. Merge work to `main` with Conventional Commits that carry a scope. `release-please.yml` reads them and keeps one open release PR with the version bump and `CHANGELOG.md`. An unscoped or non-conventional subject doesn't appear in the changelog, and the `commit-lint` job fails the PR on any commit that isn't `type(scope): subject`.
-2. Merge PRs by rebase, not squash, so each commit lands as written and the changelog sees every one. The PR-title check (`pr-title.yml`) is advisory.
-3. GitHub's default for public repositories is that a first-time contributor's fork PR doesn't run CI until a maintainer approves the workflow run ([docs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)); check the repository's Actions settings if it seems not to. Wait for "Required checks passed" before merging.
-4. Merging the release PR tags `vX.Y.Z` and starts `release.yml` (GoReleaser archives, the Docker image on `ghcr.io/drumandbytes/delistd`). Patch-level release PRs from the release bot auto-merge once CI passes; minor and major ones need a person.
-5. A new tag triggers the site deploy, which adds that release's docs snapshot ([site/README.md](../site/README.md#versioned-docs)).
-6. Before a minor or major release read [stability.md](stability.md): config keys, CLI flags, `history.db`, the `brokers.yaml` format and the export JSON can't break inside a major version.
-
-Never tag, push or merge for the person unless they ask in that message.
+See [outis-release.md](outis-release.md).
