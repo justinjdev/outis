@@ -50,3 +50,17 @@ Source: `pir/pir-impl/src/main/assets/brokers` in duckduckgo/Android at ff6560d 
 Read-only: nothing typed, nothing sent, home connection. Headless Chrome with its own user agent got a Cloudflare check in place of the form. Chrome in a visible window had received the form, without a CAPTCHA, earlier the same day. So "no CAPTCHA step in the playbook" does not mean the form opens unattended.
 
 Email route: the Whitepages Consumer Privacy Rights page (last updated 2026-12-02, read 2026-12-31) names privacyrequest@whitepages.com for opt-out and deletion in its California section and says to allow two business days for a reply. Its section for Texas and other states instead points to the FAQ for removing a listing and to support@whitepages.com for other requests and appeals.
+
+## Who runs which site, 2026-12-31
+
+From the California data broker registry (https://cppa.ca.gov/data_broker_registry/registry.csv). **This replaces the PeopleFinders parent claim above:** PeopleFinders files only peoplefinders.com, findaneighborhood.com and studordud.com. DuckDuckGo's grouping is not ownership.
+
+| Letter to | Sites it names | Email in the filing |
+|---|---|---|
+| Mississippi Tornado Alley, LLC | FastPeopleSearch, USPhoneBook, SearchPeopleFree, SmartBackgroundChecks, CyberBackgroundChecks, FastBackgroundCheck, AdvancedBackgroundChecks, PeopleSearchNow, USA-People-Search, Phonebooks.com | support@fastpeoplesearch.com |
+| Free Data Services, LLC | TruePeopleSearch | support@truepeoplesearch.com |
+| Family Tree Now, LLC | FamilyTreeNow | privacy@familytreenow.com |
+
+The first two report no deletion requests at all, only opt-outs, and SearchPeopleFree answered an email on 2026-08-20 by pointing to its form. So these letters may be refused or redirected.
+
+Leads came from Incogni's guides (https://blog.incogni.com/opt-out-guides/). They also say Radaris is offline and list a backup email for Spokeo; neither was checked.

@@ -44,6 +44,19 @@ brokers:
       region: us
       category: people-search
       notes: 'SWEEP-VERIFY 2026-09-13: Confirmed data-broker registration: https://oag.ca.gov/data-broker/registration/186586.'
+      also_covers:
+        - peoplelooker.com
+        - numberguru.com
+        - ownerly.com
+        - neighborwho.com
+        - peoplesmart.com
+        - bumper.com
+        - freephonetracer.com
+        - emailfinder.com
+        - moneybot5000.com
+        - reversephone.com
+        - wingmate.com
+        - famfinder.com
     - id: checkr
       name: Checkr
       email: hello@checkr.com
@@ -152,6 +165,10 @@ brokers:
       region: us
       category: people-search
       notes: 'SWEEP-VERIFY 2026-09-13: Confirmed data-broker registration: https://oag.ca.gov/data-broker/registration/186698.'
+      also_covers:
+        - cellphonedirectory.com
+        - cheaterslie.com
+        - freepeople-search.com
     - id: intelius
       name: Intelius
       email: privacy@intelius.com
@@ -160,6 +177,26 @@ brokers:
       region: us
       category: people-search
       notes: Intelius LLC also operates ZabaSearch and US Search; their duplicate targets were merged here. Cross-checkable against the California CPPA data-broker registry.
+      also_covers:
+        - zabasearch.com
+        - ussearch.com
+        - addresses.com
+        - publicrecords.com
+        - publicrecords360.com
+        - arrestrecordsearch.com
+        - criminalrecords.com
+        - peoplefinder.com
+        - peoplefind.com
+        - peoplelookup.com
+        - telephonenumberlookups.com
+        - reversephonelookup.com
+        - brbpub.com
+        - callercomplaints.com
+        - courtreference.com
+        - easybackgroundchecks.com
+        - freebackgroundchecksusa.com
+        - onlinesearches.com
+        - snoopstation.com
     - id: kochava
       name: KOCHAVA Inc.
       email: privacy@kochava.com
@@ -343,6 +380,14 @@ brokers:
       region: us
       category: people-search
       notes: 'SWEEP-VERIFY 2026-09-13: Confirmed data-broker registration: https://oag.ca.gov/data-broker/registration/186697.'
+      also_covers:
+        - courthousedirectory.us
+        - getfullreport.com
+        - unitedstatesbackgroundchecks.com
+        - courtlocations.com
+        - locaterecord.net
+        - recordlocator.net
+        - backgroundchecks.us
     - id: usphonebook
       name: USPhonebook
       email: ""
@@ -1351,6 +1396,19 @@ brokers:
       region: us
       category: marketing
       notes: 'SWEEP 2026-09-12: InfoPay is a people/property/vehicle-records data broker (10.5B+ records, registered in multiple states, DPPA/FCRA/GLBA compliant); the on-file record has no email or opt-out URL, but infopay.com publishes a privacy/DSAR contact page and phone number for opt-out requests. (source: https://www.infopay.com/privacy)'
+      also_covers:
+        - infotracer.com
+        - propertychecker.com
+        - goodcar.com
+        - statecourts.org
+        - courtcasefinder.com
+        - thepublicindex.org
+        - entitycheck.com
+        - sentinex.org
+        - idstrong.com
+        - courtrecords.us
+        - staterecords.org
+        - recordsfinder.com
     - id: information-data-resources
       name: Information Data Resources, LLC
       email: privacyinfo@publicinfoservices.com
@@ -1951,6 +2009,10 @@ brokers:
       opt_out_url: https://www.checksecrets.com/optOut/name/landing
       region: us
       category: marketing
+      also_covers:
+        - peoplesearchusa.org
+        - inmatesearcher.com
+        - sealedrecords.net
     - id: usadata
       name: Usadata, Inc.
       email: support@usadata.com
@@ -2682,16 +2744,8 @@ brokers:
       category: people-search
       notes: From the California and Oregon data-broker registries (2026); contact details as the broker filed them.
       also_covers:
-        - truepeoplesearch.com
-        - fastpeoplesearch.com
-        - usphonebook.com
-        - searchpeoplefree.com
-        - smartbackgroundchecks.com
-        - peoplesearchnow.com
-        - advancedbackgroundchecks.com
-        - cyberbackgroundchecks.com
-        - fastbackgroundcheck.com
-        - usa-people-search.com
+        - findaneighborhood.com
+        - studordud.com
     - id: pludo-inc
       name: Pludo Inc
       email: privacy@cashmereai.com

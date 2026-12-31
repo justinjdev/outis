@@ -55,6 +55,19 @@ brokers:
       sources:
         - https://www.beenverified.com/faq/privacy/
       researched: "2026-10-25"
+      also_covers:
+        - peoplelooker.com
+        - numberguru.com
+        - ownerly.com
+        - neighborwho.com
+        - peoplesmart.com
+        - bumper.com
+        - freephonetracer.com
+        - emailfinder.com
+        - moneybot5000.com
+        - reversephone.com
+        - wingmate.com
+        - famfinder.com
     - id: whitepages
       name: Whitepages
       email: privacyrequest@whitepages.com
@@ -84,14 +97,34 @@ brokers:
       sources:
         - https://www.intelius.com/privacy-policy/
       researched: "2026-10-25"
+      also_covers:
+        - zabasearch.com
+        - ussearch.com
+        - addresses.com
+        - publicrecords.com
+        - publicrecords360.com
+        - arrestrecordsearch.com
+        - criminalrecords.com
+        - peoplefinder.com
+        - peoplefind.com
+        - peoplelookup.com
+        - telephonenumberlookups.com
+        - reversephonelookup.com
+        - brbpub.com
+        - callercomplaints.com
+        - courtreference.com
+        - easybackgroundchecks.com
+        - freebackgroundchecksusa.com
+        - onlinesearches.com
+        - snoopstation.com
     - id: truepeoplesearch
       name: TruePeopleSearch
-      email: ""
+      email: support@truepeoplesearch.com
       website: https://www.truepeoplesearch.com
       opt_out_url: https://www.truepeoplesearch.com/removal
       region: us
       category: people-search
-      notes: Email bounced on 2026-08-20; use the opt_out_url web form instead - no working email found for this broker. FREE DATA SERVICES LLC (support@truepeoplesearch.com, same website) is the legal entity behind TruePeopleSearch - merged into this entry on 2026-09-12.
+      notes: Run by Free Data Services, LLC, which gives support@truepeoplesearch.com in its 2025 and 2026 filings (California data broker registry, https://cppa.ca.gov/data_broker_registry/registry.csv, read 2026-12-31). An earlier address bounced on 2026-08-20. It reports about 434,000 opt-outs and no deletion requests, and points people to the opt-out link on its site or (888) 838-4803, so an email may be answered with that form.
     - id: fastpeoplesearch
       name: FastPeopleSearch
       email: privacy@fastpeoplesearch.com
@@ -121,6 +154,10 @@ brokers:
       opt_out_url: https://app.instantcheckmate.com/privacy-center/
       region: us
       category: people-search
+      also_covers:
+        - cellphonedirectory.com
+        - cheaterslie.com
+        - freepeople-search.com
     - id: truthfinder
       name: TruthFinder
       email: privacy@truthfinder.com
@@ -134,6 +171,14 @@ brokers:
       sources:
         - https://www.truthfinder.com/privacy-policy/
       researched: "2026-10-25"
+      also_covers:
+        - courthousedirectory.us
+        - getfullreport.com
+        - unitedstatesbackgroundchecks.com
+        - courtlocations.com
+        - locaterecord.net
+        - recordlocator.net
+        - backgroundchecks.us
     - id: mylife
       name: MyLife
       email: privacy@mylife.com
@@ -2588,6 +2633,19 @@ brokers:
       region: us
       category: marketing
       notes: 'SWEEP 2026-09-12: InfoPay is a people/property/vehicle-records data broker (10.5B+ records, registered in multiple states, DPPA/FCRA/GLBA compliant); the on-file record has no email or opt-out URL, but infopay.com publishes a privacy/DSAR contact page and phone number for opt-out requests. (source: https://www.infopay.com/privacy)'
+      also_covers:
+        - infotracer.com
+        - propertychecker.com
+        - goodcar.com
+        - statecourts.org
+        - courtcasefinder.com
+        - thepublicindex.org
+        - entitycheck.com
+        - sentinex.org
+        - idstrong.com
+        - courtrecords.us
+        - staterecords.org
+        - recordsfinder.com
     - id: informationcom
       name: Information.Com, LLC
       email: operations@information.com
@@ -5079,6 +5137,10 @@ brokers:
       opt_out_url: https://www.checksecrets.com/optOut/name/landing
       region: us
       category: marketing
+      also_covers:
+        - peoplesearchusa.org
+        - inmatesearcher.com
+        - sealedrecords.net
     - id: tunnl
       name: Tunnl, LLC
       email: ""
@@ -6705,12 +6767,22 @@ brokers:
       notes: From the California data-broker registry (2026); contact details as the broker filed them.
     - id: mississippi-tornado-alley-llc
       name: Mississippi Tornado Alley, LLC
-      email: privacy@mtalley.zendesk.com
+      email: support@fastpeoplesearch.com
       website: https://AdvancedBackgroundChecks.com
       opt_out_url: https://www.fastpeoplesearch.com/do-not-sell
       region: us
-      category: marketing
-      notes: From the California data-broker registry (2026); contact details as the broker filed them.
+      category: people-search
+      notes: Runs ten people-search sites, per its 2026 filing in the California data broker registry, https://cppa.ca.gov/data_broker_registry/registry.csv, read 2026-12-31. The filing gives support@fastpeoplesearch.com; the 2025 one gave privacy@mtalley.zendesk.com. It reports about 1.2 million opt-outs and no deletion requests, and points people to the opt-out link on its sites, so an email may be answered with that form.
+      also_covers:
+        - fastpeoplesearch.com
+        - usphonebook.com
+        - searchpeoplefree.com
+        - smartbackgroundchecks.com
+        - cyberbackgroundchecks.com
+        - fastbackgroundcheck.com
+        - peoplesearchnow.com
+        - usa-people-search.com
+        - phonebooks.com
     - id: mms-inc
       name: MMS Inc
       email: privacy@mmslists.com
@@ -6891,16 +6963,8 @@ brokers:
       category: people-search
       notes: From the California and Oregon data-broker registries (2026); contact details as the broker filed them.
       also_covers:
-        - truepeoplesearch.com
-        - fastpeoplesearch.com
-        - usphonebook.com
-        - searchpeoplefree.com
-        - smartbackgroundchecks.com
-        - peoplesearchnow.com
-        - advancedbackgroundchecks.com
-        - cyberbackgroundchecks.com
-        - fastbackgroundcheck.com
-        - usa-people-search.com
+        - findaneighborhood.com
+        - studordud.com
     - id: phantom-data-llc
       name: PHANTOM DATA LLC
       email: support@phantomdata.io
