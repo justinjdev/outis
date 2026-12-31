@@ -23,7 +23,7 @@ One Go service that runs unattended in a Proxmox container. It is a local fork o
 ## Order of work
 
 1. Done: fork, Texas letter (`tdpsa`), `also_covers`, playbook loader.
-2. Send the operator letters (findings-forms.md, "Who runs which site") and see what each company does.
+2. Send the operator letters (findings-forms.md, "Who runs which site") and see what each company does. `delistd operators` shows them all and sends them once approved.
 3. Built, but blocked on the live site (see Known gaps): playbook runner (`internal/browser/playbook.go`, `delistd playbook`), starting with 411.com (also Whitepages), which needs no listing. It uses the state's two-letter code and Chrome's own user agent.
 4. Finding a listing first, for the other five playbooks.
 5. Login for the web UI, then the Proxmox installer.

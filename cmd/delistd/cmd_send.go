@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/drumandbytes/delistd/data"
 	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/config"
 	"github.com/drumandbytes/delistd/internal/deprecate"
@@ -122,6 +123,9 @@ func profileBrokers(cfg *config.Config, activeProfile config.NamedProfile) ([]br
 		return nil, fmt.Errorf("invalid broker list %q: must be full or verified", cfg.Options.BrokerList)
 	}
 	brokerDB, err := broker.LoadList(brokerFile, cfg.Options.BrokerFile, cfg.Options.BrokerList)
+	if reviewOperators && brokerFile == "" {
+		brokerDB, err = broker.Parse(data.BrokersYAML) // a downloaded list lacks also_covers
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to load brokers: %w", err)
 	}
@@ -399,6 +403,12 @@ func runSendWithBudget(autoBudget int) error {
 	}
 	if err := tmplEngine.UseConfig(cfg); err != nil {
 		return fmt.Errorf("custom template: %w", err)
+	}
+
+	if reviewOperators {
+		if ok, err := approveLetters(cfg, activeProfile, brokers, tmplEngine, store); err != nil || !ok {
+			return err
+		}
 	}
 
 	// Resolve the SMTP account to send from: activeProfile's own mail.email
