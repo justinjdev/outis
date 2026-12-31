@@ -1,6 +1,8 @@
 # Running Outis from Claude: design
 
-Status: waiting for approval, 2026-12-31. Nothing here is built.
+Status: approved on 2026-12-31. Nothing here is built.
+
+Plan: [docs/superpowers/plans/2026-12-31-claude-interface.md](../plans/2026-12-31-claude-interface.md)
 
 ## Why
 
