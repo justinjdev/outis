@@ -35,7 +35,7 @@ func TestPlainFormHasNoBlockers(t *testing.T) {
 
 func TestCaptchaStepIsABlockerAtAnyDepth(t *testing.T) {
 	const solve = `{"actionType":"solveCaptcha","selector":"#c"}`
-	for name, actions := range map[string]string{
+	for name, actions := range map[string]string{ //nolint:gosec // made-up form steps, no credentials
 		"top level":            solve,
 		"inside a condition":   `{"actionType":"condition","expectations":[],"actions":[` + solve + `]}`,
 		"inside two levels":    `{"actionType":"condition","actions":[{"actionType":"expectation","actions":[` + solve + `]}]}`,

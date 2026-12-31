@@ -188,7 +188,7 @@ func (l *login) open(r *http.Request, pass *passwordHash) *http.Cookie {
 		delete(l.sessions, oldest)
 	}
 	l.sessions[sha256.Sum256([]byte(token))] = loginSession{salt: string(pass.Salt), expires: now.Add(loginTTL)}
-	return &http.Cookie{Name: loginCookie, Value: token, Path: "/", HttpOnly: true, Secure: secureCookie(r), SameSite: http.SameSiteLaxMode, MaxAge: int(loginTTL / time.Second)}
+	return &http.Cookie{Name: loginCookie, Value: token, Path: "/", HttpOnly: true, Secure: secureCookie(r), SameSite: http.SameSiteLaxMode, MaxAge: int(loginTTL / time.Second)} //nolint:gosec // Secure is set whenever the page is served over HTTPS
 }
 
 func tokenKey(r *http.Request) (key [32]byte, ok bool) {
@@ -325,7 +325,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		delete(s.login.sessions, key)
 		s.login.mu.Unlock()
 	}
-	http.SetCookie(w, &http.Cookie{Name: loginCookie, Path: "/", HttpOnly: true, Secure: secureCookie(r), SameSite: http.SameSiteLaxMode, MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: loginCookie, Path: "/", HttpOnly: true, Secure: secureCookie(r), SameSite: http.SameSiteLaxMode, MaxAge: -1}) //nolint:gosec // Secure is set whenever the page is served over HTTPS
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 

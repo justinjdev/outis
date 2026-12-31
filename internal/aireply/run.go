@@ -181,7 +181,7 @@ func (s *state) read(ctx context.Context, rep *Report) error {
 		}
 		err = s.readOne(ctx, *full, review)
 		if IsKeyError(err) {
-			return fmt.Errorf("Claude refused your API key or its account: %w", err)
+			return fmt.Errorf("Claude refused your API key or its account: %w", err) //nolint:staticcheck // starts with a name and is shown to the person
 		}
 		if ctx.Err() != nil && review.State == "" {
 			break // stopped half way: nothing is held against this reply
@@ -530,7 +530,7 @@ func SendDraft(ctx context.Context, d Deps, p config.NamedProfile, review histor
 	case d.Cfg.Options.DryRun:
 		return errors.New("sending is off, because Outis is set to a dry run")
 	case d.Cfg.IsManualSend(), !d.Cfg.EmailForProfile(p).Configured():
-		return errors.New("Outis has no mail account to send from. Copy the text into your mail app")
+		return errors.New("Outis has no mail account to send from. Copy the text into your mail app") //nolint:staticcheck // starts with a name and is shown to the person
 	}
 	s, err := load(d, p, now)
 	if err != nil {

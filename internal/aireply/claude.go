@@ -138,7 +138,7 @@ func (c *claude) Ask(ctx context.Context, q Question) (Answer, Usage, error) {
 	}
 	usage := Usage{msg.Usage.InputTokens, msg.Usage.OutputTokens, msg.Usage.CacheReadInputTokens, msg.Usage.CacheCreationInputTokens}
 	if msg.StopReason != anthropic.StopReasonEndTurn {
-		return Answer{}, usage, fmt.Errorf("Claude gave no usable answer (%s)", msg.StopReason)
+		return Answer{}, usage, fmt.Errorf("Claude gave no usable answer (%s)", msg.StopReason) //nolint:staticcheck // starts with a name and is shown to the person
 	}
 	text := ""
 	for _, block := range msg.Content {
@@ -148,10 +148,10 @@ func (c *claude) Ask(ctx context.Context, q Question) (Answer, Usage, error) {
 	}
 	var a Answer
 	if err := json.Unmarshal([]byte(text), &a); err != nil {
-		return Answer{}, usage, fmt.Errorf("Claude gave no usable answer: %w", err)
+		return Answer{}, usage, fmt.Errorf("Claude gave no usable answer: %w", err) //nolint:staticcheck // starts with a name and is shown to the person
 	}
 	if !slices.Contains(actions, a.Action) {
-		return Answer{}, usage, errors.New("Claude gave no usable answer (unknown action)")
+		return Answer{}, usage, errors.New("Claude gave no usable answer (unknown action)") //nolint:staticcheck // starts with a name and is shown to the person
 	}
 	return a, usage, nil
 }

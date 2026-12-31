@@ -144,7 +144,7 @@ func (s *Server) redirectToHTTPS() http.Handler {
 		if h, _, err := net.SplitHostPort(host); err == nil {
 			host = h
 		}
-		http.Redirect(w, r, "https://"+hostPort(strings.Trim(host, "[]"), s.port, 443)+r.URL.RequestURI(), http.StatusPermanentRedirect)
+		http.Redirect(w, r, "https://"+hostPort(strings.Trim(host, "[]"), s.port, 443)+r.URL.RequestURI(), http.StatusPermanentRedirect) //nolint:gosec // requireAllowedHost has checked the host
 	}))
 }
 
