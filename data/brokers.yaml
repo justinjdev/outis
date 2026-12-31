@@ -297,12 +297,13 @@ brokers:
       name: CoreLogic
       email: privacy@cotality.com
       website: https://www.corelogic.com
+      opt_out_url: https://www.cotality.com/legal/online-privacy-portal
       region: us
       category: marketing
-      notes: 'Checked 2026-12-23: https://www.cotality.com/legal/privacy-policy names privacy@cotality.com for requests (was privacy@corelogic.com).'
+      notes: 'Checked 2026-12-23: https://www.cotality.com/legal/privacy-policy names privacy@cotality.com for requests (was privacy@corelogic.com). Read again 2026-12-31: it names that address for questions and marketing opt-outs, and its online portal for requests to delete.'
       sources:
         - https://www.cotality.com/legal/privacy-policy
-      researched: "2026-12-23"
+      researched: "2026-12-31"
     - id: nielsen
       name: Nielsen
       email: ""
@@ -706,11 +707,15 @@ brokers:
       category: marketing
     - id: amerilist
       name: Amerilist Inc
-      email: info@amerilist.com
+      email: privacy.compliance@amerilist.com
       website: https://www.amerilist.com/
-      opt_out_url: https://www.amerilist.com/optout
+      opt_out_url: https://www.amerilist.com/data-privacy-rights-request/
       region: us
       category: marketing
+      notes: 'Checked 2026-12-31: https://www.amerilist.com/privacypolicy/ takes requests at privacy.compliance@amerilist.com, by a web form or by phone (was info@amerilist.com, the general mailbox).'
+      sources:
+        - https://www.amerilist.com/privacypolicy/
+      researched: "2026-12-31"
     - id: analyticsiq
       name: AnalyticsIQ, Inc.
       email: ""
@@ -1667,11 +1672,15 @@ brokers:
       category: marketing
     - id: corelogic-credco-of-puerto-rico
       name: Corelogic Credco of Puerto Rico
-      email: licensing.erm@corelogic.com
+      email: ""
       website: https://www.teletrack.com/
-      opt_out_url: https://www.optoutprescreen.com/
+      opt_out_url: https://www.cotality.com/legal/online-privacy-portal
       region: us
       category: marketing
+      notes: 'Checked 2026-12-31: CoreLogic is now Cotality, and https://www.cotality.com/legal/privacy-policy takes requests through its online portal and names no email for them. No email is sent (was licensing.erm@corelogic.com, a mailbox filed with state regulators). Credit offers are stopped separately at https://www.optoutprescreen.com/.'
+      sources:
+        - https://www.cotality.com/legal/privacy-policy
+      researched: "2026-12-31"
     - id: datonics
       name: Datonics, LLC
       email: ""
@@ -2954,12 +2963,12 @@ brokers:
       category: marketing
     - id: kyber-health-data
       name: Kyber Health Data LLC
-      email: kyberccpa@cowen.com
-      website: https://www.cowen.com/
-      opt_out_url: https://forian.com/privacy-consumer-requests/
+      email: ""
+      website: https://forian.com/
+      opt_out_url: https://privacy.forian.com/
       region: us
       category: marketing
-      notes: 'SWEEP 2026-09-12: Kyber Data Science was acquired by Forian Inc. in November 2024 and is no longer a Cowen unit; Forian''s own ''Do Not Sell/Share Data'' page is the current privacy-rights channel, making the on-file cowen.com email/site stale. (source: https://forian.com/privacy-consumer-requests/)'
+      notes: 'SWEEP 2026-09-12: Kyber Data Science was acquired by Forian Inc. in November 2024 and is no longer a Cowen unit; Forian''s own ''Do Not Sell/Share Data'' page is the current privacy-rights channel, making the on-file cowen.com email/site stale. (source: https://forian.com/privacy-consumer-requests/) Checked 2026-12-31: https://forian.com/privacy-notice/ takes requests at https://privacy.forian.com/ or by phone and names no email for them. No email is sent. The registry also lists Forian Holdings, LLC.'
     - id: labels-lists
       name: LABELS & LISTS Inc
       email: privacy@l2political.com
@@ -3546,6 +3555,7 @@ brokers:
       opt_out_url: https://preferences.definitivehc.com/
       region: us
       category: marketing
+      notes: 'Monocl and Populi belong to Definitive Healthcare LLC, which takes requests for all of them at the same address and form (2026-12-31): https://www.definitivehc.com/privacy-policy'
     - id: m-r-strategic-services
       name: M&R Strategic Services
       email: privacy@mrss.com
@@ -4128,11 +4138,15 @@ brokers:
       notes: Reply confirms they don't collect PII (name/DOB/phone/email/address) - only a Mobile Advertising ID (MAID) or Advertising ID (AAID) can be used to search their records (2026-08-22).
     - id: qualfon
       name: Qualfon
-      email: consumerprivacy@qualfon.com
+      email: ""
       website: https://www.qualfon.com/
       opt_out_url: https://www.qualfon.com/privacy-policy/consumer-privacy-choices/
       region: us
       category: marketing
+      notes: 'Checked 2026-12-31: https://www.qualfon.com/privacy-policy/consumer-privacy-choices/ takes requests by a web form or phone. It names consumerprivacy@qualfon.com only for the paperwork of an authorized agent, after the form is in. No email is sent.'
+      sources:
+        - https://www.qualfon.com/privacy-policy/consumer-privacy-choices/
+      researched: "2026-12-31"
     - id: rampedup
       name: Rampedup, LLC.
       email: ""
@@ -16001,3 +16015,80 @@ brokers:
       sources:
         - https://www.akv.at/datenschutz
       researched: "2026-12-27"
+    - id: yobi
+      name: Yobi Ventures, Inc.
+      email: privacy@yobi.ai
+      website: https://www.yobi.ai/
+      opt_out_url: https://www.yobi.ai/opt-out
+      region: us
+      category: marketing
+      notes: 'Checked 2026-12-31: its privacy notice says it is registered as a data broker in states including Texas and California, and names privacy@yobi.ai for its privacy team. It also has a request form.'
+      sources:
+        - https://trust.yobi.ai/en-US/privacy/policies/website-privacy-notice
+      researched: "2026-12-31"
+    - id: trelize
+      name: TRELIze LLC
+      email: privacy@trelize.com
+      website: https://trelize.com/
+      opt_out_url: https://trelize.com/data-rights
+      region: us
+      category: marketing
+      notes: 'Checked 2026-12-31: registered as a data broker in Texas. It holds property, probate, lien and foreclosure records from Harris County, Texas, and takes requests by email with the subject line "Data Rights Request".'
+      sources:
+        - https://trelize.com/data-rights
+      researched: "2026-12-31"
+    - id: pipeline360
+      name: Pipeline360, Inc.
+      email: privacy@pipeline-360.com
+      website: https://www.pipeline360.com/
+      opt_out_url: https://www.pipeline360.com/privacy-policy/
+      region: us
+      category: marketing
+      notes: 'Checked 2026-12-31: its privacy policy takes opt-out and access requests at privacy@pipeline-360.com. It sells business contacts (part of Integrate).'
+      sources:
+        - https://www.pipeline360.com/privacy-policy/
+      researched: "2026-12-31"
+    - id: popl
+      name: Popl Co
+      email: privacy@popl.co
+      website: https://www.popl.co/
+      opt_out_url: https://privacy.popl.co/privacy-request
+      region: us
+      category: marketing
+      notes: 'Checked 2026-12-31: its privacy policy says it is registered as a data broker in California and takes deletion requests at privacy@popl.co or by a form.'
+      sources:
+        - https://privacy.popl.co/
+      researched: "2026-12-31"
+    - id: clickagy
+      name: Clickagy LLC
+      email: privacy@clickagy.com
+      website: https://www.clickagy.com/
+      opt_out_url: https://www.clickagy.com/privacy-center/
+      region: us
+      category: marketing
+      notes: 'Checked 2026-12-31: its privacy statement accepts requests at privacy@clickagy.com, its privacy center or by phone, and warns that some requests may need the web form.'
+      sources:
+        - https://www.clickagy.com/privacy-statement
+      researched: "2026-12-31"
+    - id: you-com
+      name: SuSea, Inc. (You.com)
+      email: privacy@you.com
+      website: https://you.com/
+      opt_out_url: https://you.com/privacy-requests
+      region: us
+      category: ai-provider
+      notes: 'Checked 2026-12-31: its privacy policy says it is registered as a data broker in states including California, and takes requests at privacy@you.com or by a form.'
+      sources:
+        - https://you.com/privacy
+      researched: "2026-12-31"
+    - id: rmt-labs
+      name: RMT Labs
+      email: ""
+      website: https://rmtlabs.ai/
+      opt_out_url: https://rmtlabs.ai/privacy
+      region: us
+      category: device-id-only
+      notes: 'Checked 2026-12-31: its privacy policy says its advertising segments are built on IP addresses, device and cookie identifiers and hashed emails, with no names. Opt-outs go to privacy@rmtlabs.ai.'
+      sources:
+        - https://rmtlabs.ai/privacy
+      researched: "2026-12-31"

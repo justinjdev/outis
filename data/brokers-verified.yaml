@@ -1716,11 +1716,15 @@ brokers:
       researched: "2026-12-23"
     - id: qualfon
       name: Qualfon
-      email: consumerprivacy@qualfon.com
+      email: ""
       website: https://www.qualfon.com/
       opt_out_url: https://www.qualfon.com/privacy-policy/consumer-privacy-choices/
       region: us
       category: marketing
+      notes: 'Checked 2026-12-31: https://www.qualfon.com/privacy-policy/consumer-privacy-choices/ takes requests by a web form or phone. It names consumerprivacy@qualfon.com only for the paperwork of an authorized agent, after the form is in. No email is sent.'
+      sources:
+        - https://www.qualfon.com/privacy-policy/consumer-privacy-choices/
+      researched: "2026-12-31"
     - id: realeflow
       name: Realeflow LLC
       email: privacy@realeflow.com
