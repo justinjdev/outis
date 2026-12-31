@@ -185,10 +185,24 @@ func (s *Store) MarkBrokerResponseReviewed(id int64, profileID string) error {
 		confidence = CASE WHEN response_type = 'no_data_held' THEN 1.0 ELSE confidence END WHERE id = ? AND profile_id = ?`, id, profileID); err != nil {
 		return fmt.Errorf("failed to mark broker response reviewed: %w", err)
 	}
+	if err := s.settleAIReview(id, profileID); err != nil {
+		return err
+	}
 	if r.ResponseType == "success" || r.ResponseType == "no_data_held" {
 		return s.applyReplyStatus(r, r.ResponseType)
 	}
 	return nil
+}
+
+// DismissBrokerResponse is a person being done with a reply without accepting
+// what it says: the review flags clear, a rescan leaves it alone, and the
+// request stays where it is. A final verdict from a sender nobody verified is
+// dropped, so it can't pass for a confirmation later.
+func (s *Store) DismissBrokerResponse(id int64, profileID string) error {
+	_, err := s.exec(`UPDATE broker_responses SET needs_review = 0, reviewed = 1,
+		response_type = CASE WHEN unverified = 1 AND response_type IN ('success', 'no_data_held') THEN 'unknown' ELSE response_type END
+		WHERE id = ? AND profile_id = ?`, id, normalizeProfileID(profileID))
+	return err
 }
 
 // manualReplyStatus maps the reply types a person may assign by hand to the
@@ -231,6 +245,9 @@ func (s *Store) SetBrokerResponseType(id int64, profileID, responseType string) 
 	if _, err := s.exec(`UPDATE broker_responses SET response_type = ?, confidence = 1.0, needs_review = 0,
 		unverified = 0, reviewed = 1, processed_at = ? WHERE id = ? AND profile_id = ?`, responseType, time.Now(), id, profileID); err != nil {
 		return fmt.Errorf("failed to set broker response type: %w", err)
+	}
+	if err := s.settleAIReview(id, profileID); err != nil {
+		return err
 	}
 	return s.applyReplyStatus(r, responseType)
 }

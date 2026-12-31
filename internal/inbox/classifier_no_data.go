@@ -53,7 +53,11 @@ func anyPattern(patterns []*regexp.Regexp, text string) bool {
 
 // Only use the broker's reply, not a quoted request asking them to confirm
 // that they hold no data. Raw content stays intact in the history database.
-func noDataReplyText(content string) string {
+func noDataReplyText(content string) string { return OwnText(content) }
+
+// OwnText is what the sender of a reply wrote, as plain text: the quoted
+// message below it is cut.
+func OwnText(content string) string {
 	content = blockquotePattern.ReplaceAllString(content, "")
 	if at := quotedReplyPattern.FindStringIndex(content); at != nil {
 		content = content[:at[0]]

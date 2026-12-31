@@ -187,6 +187,12 @@ func autoCycle(cfgPath string, start time.Time) error {
 			if !cfg.Schedule.SendRequests { // the approval left these to the person, one letter at a time
 				excludedIDs = append(slices.Clone(savedExcluded), broker.OperatorIDs...)
 			}
+			held, err := answeredCompanies(cfg, cfgPath, p)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("send (%s): %w", p.ID, err))
+				continue
+			}
+			excludedIDs = append(slices.Clone(excludedIDs), held...)
 			if err := runSendWithBudget(autoShare(cfg, p)); err != nil {
 				errs = append(errs, fmt.Errorf("send (%s): %w", p.ID, err))
 			}
@@ -197,8 +203,8 @@ func autoCycle(cfgPath string, start time.Time) error {
 	if len(cfg.ConfiguredInboxes()) > 0 {
 		if err := runMonitor(autoInboxDays, false); err != nil {
 			errs = append(errs, fmt.Errorf("inbox: %w", err))
-		} else if err := sendFormReplies(cfg, cfgPath); err != nil { // only on fresh answers
-			errs = append(errs, err)
+		} else { // only on fresh answers; reading them can turn up a form
+			errs = append(errs, readReplies(cfg, cfgPath), sendFormReplies(cfg, cfgPath))
 		}
 	}
 	return errors.Join(errs...)

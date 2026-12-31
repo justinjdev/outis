@@ -147,6 +147,13 @@ func (s *Store) CloseAIReviews(profileID, brokerID string, except int64) error {
 	return err
 }
 
+// settleAIReview takes a reply the person sorted by hand off their list.
+func (s *Store) settleAIReview(responseID int64, profileID string) error {
+	_, err := s.exec(`UPDATE ai_reviews SET state = ?, reason = 'You sorted it yourself.', updated_at = ? WHERE response_id = ? AND profile_id = ? AND state IN (?, ?, ?)`,
+		AIDone, time.Now(), responseID, normalizeProfileID(profileID), AIWaiting, AIQueued, AIRetry)
+	return err
+}
+
 // MarkAIReviewsNotified records that the daily email covered what is waiting.
 func (s *Store) MarkAIReviewsNotified(profileID string) error {
 	_, err := s.exec(`UPDATE ai_reviews SET notified = 1 WHERE profile_id = ? AND state = ?`, normalizeProfileID(profileID), AIWaiting)
