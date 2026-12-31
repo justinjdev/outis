@@ -1,0 +1,11 @@
+#!/bin/sh
+# Copyright the Delistd contributors.
+# SPDX-License-Identifier: MIT
+#
+# Stand-in for check.sh.
+echo "Name             Type     Status           Total            Used       Available        %"
+case "$*" in
+"status --content rootdir") printf 'big nfs inactive 1 1 1 1%%\nlocal-lvm lvmthin active 9 1 8 1%%\n' ;;
+"status --content vztmpl") echo "local dir active 9 1 8 1%" ;;
+*) exit 2 ;;
+esac

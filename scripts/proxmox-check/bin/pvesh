@@ -1,0 +1,6 @@
+#!/bin/sh
+# Copyright the Delistd contributors.
+# SPDX-License-Identifier: MIT
+#
+# Stand-in for check.sh.
+[ "$*" = "get /cluster/nextid" ] && echo 105

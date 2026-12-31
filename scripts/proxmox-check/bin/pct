@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Copyright the Delistd contributors.
+# SPDX-License-Identifier: MIT
+#
+# Stand-in for Proxmox's pct on top of LXD, for check.sh. It knows only what
+# proxmox.sh uses and fails on anything else, options included.
+set -euo pipefail
+state=${PCT_STATE:?}
+cmd=$1
+shift
+case $cmd in
+list)
+	echo "VMID       Status     Lock         Name"
+	for f in "$state"/*; do
+		[ ! -e "$f" ] || echo "${f##*/} running outis"
+	done
+	;;
+config) cat "$state/$1" ;;
+status) echo "status: $(lxc list "^ct$1\$" -c s -f csv | tr '[:upper:]' '[:lower:]')" ;;
+start) lxc start "ct$1" ;;
+exec)
+	id=$1
+	[ "$2" = -- ] || { echo "pct exec: expected --" >&2; exit 2; }
+	shift 2
+	lxc exec -T "ct$id" -- "$@"
+	;;
+push) lxc file push -q "$2" "ct$1$3" ;;
+create)
+	id=$1 template=$2
+	shift 2
+	tags="" nesting=false
+	while [ $# -gt 0 ]; do
+		case $1 in
+		--tags) tags=$2 ;;
+		--features) [ "$2" = nesting=1 ] && nesting=true ;;
+		--unprivileged) [ "$2" = 1 ] || exit 2 ;;
+		--hostname | --ostype | --cores | --memory | --swap | --rootfs | --net0 | --timezone | --onboot) ;;
+		*) echo "pct create: unknown option $1" >&2; exit 2 ;;
+		esac
+		shift 2
+	done
+	[[ $template =~ :vztmpl/debian-([0-9]+)-standard ]] || exit 2
+	lxc init -q "images:debian/${BASH_REMATCH[1]}" "ct$id" -c security.nesting=$nesting -c limits.memory=512MiB
+	printf 'hostname: outis\ntags: %s\nunprivileged: 1\n' "$tags" > "$state/$id"
+	;;
+*) echo "pct: unknown command $cmd" >&2; exit 2 ;;
+esac

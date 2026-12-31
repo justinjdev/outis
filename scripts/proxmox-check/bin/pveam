@@ -1,0 +1,16 @@
+#!/bin/sh
+# Copyright the Delistd contributors.
+# SPDX-License-Identifier: MIT
+#
+# Stand-in for check.sh.
+case "$*" in
+update) ;;
+"available --section system")
+	for a in amd64 arm64; do
+		printf 'system          debian-12-standard_12.12-1_%s.tar.zst\nsystem          debian-13-standard_13.1-1_%s.tar.zst\nsystem          debian-13-standard_13.1-2_%s.tar.zst\n' $a $a $a
+	done
+	;;
+"list local") echo "NAME SIZE" ;;
+"download local debian-1"*) ;;
+*) echo "pveam: unknown $*" >&2; exit 2 ;;
+esac

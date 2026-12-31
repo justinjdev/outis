@@ -1,0 +1,6 @@
+#!/bin/sh
+# Copyright the Delistd contributors.
+# SPDX-License-Identifier: MIT
+#
+# Stand-in for check.sh.
+echo "pve-manager/${PVE_VERSION:-9.1.1}/abcdef (running kernel: 6.17)"
