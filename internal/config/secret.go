@@ -149,11 +149,12 @@ func decryptSecretFlag(s string) (plain string, legacy bool, err error) {
 	return string(opened), legacy, nil
 }
 
-// eachSecret calls fn on every stored password: the shared SMTP and inbox ones
-// and each profile's mail override.
+// eachSecret calls fn on every stored secret: the shared SMTP and inbox
+// passwords, each profile's mail override and the Claude API key.
 func (c *Config) eachSecret(fn func(*string)) {
 	fn(&c.Email.SMTP.Password)
 	fn(&c.Inbox.Password)
+	fn(&c.AIReplies.APIKey)
 	for i := range c.Profiles {
 		if m := c.Profiles[i].Mail; m != nil {
 			if m.Email != nil {

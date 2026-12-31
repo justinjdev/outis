@@ -46,6 +46,7 @@ type Config struct {
 	Pipeline            Pipeline    `yaml:"pipeline,omitempty"` // browser automation
 	Schedule            Schedule    `yaml:"schedule,omitempty"` // in-app scheduler
 	Social              SocialPrefs `yaml:"social,omitempty"`   // account deletion checklist
+	AIReplies           AIReplies   `yaml:"ai_replies,omitempty"`
 }
 
 // DefaultConfigPath is ~/.delistd/config.yaml (or the legacy directory), or a

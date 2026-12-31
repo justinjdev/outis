@@ -142,6 +142,9 @@ var exemptKeys = []string{
 	"options.notices_seen",        // which one-off notices were dismissed: state, not a setting
 	"options.form_reply_approved", // identifies a text the person read on the Letters page: an approval, not a setting
 	"schedule.all_brokers",        // profiles that approved writing to every broker on the Letters page: an approval, not a setting
+	// set on the Settings page, where the person reads what leaves the computer
+	// and the letters they approve
+	"ai_replies.on", "ai_replies.api_key", "ai_replies.letters", "ai_replies.allow", "ai_replies.monthly_limit", "ai_replies.no_daily_email",
 	"email.smtp.password", "email.smtp.auth", "email.smtp.client_id",
 	"inbox.password", "inbox.auth", "inbox.client_id",
 }

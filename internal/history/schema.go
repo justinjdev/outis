@@ -163,6 +163,9 @@ func (s *Store) migrate() error {
 	if err := s.migrateListingChecks(); err != nil {
 		return err
 	}
+	if err := s.migrateAIReviews(); err != nil {
+		return err
+	}
 	return s.migrateTimestamps()
 }
 
