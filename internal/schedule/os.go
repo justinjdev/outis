@@ -346,7 +346,7 @@ func renderSystemd(j Job) (service, timer string) {
 		quoted = append(quoted, `"`+systemdEscape(a)+`"`)
 	}
 	service = fmt.Sprintf(`[Unit]
-Description=Delistd: send due removal requests and check the inbox
+Description=Outis: send due removal requests and check the inbox
 
 [Service]
 Type=oneshot
@@ -359,7 +359,7 @@ ExecStart=%s
 		calendar = "*-*-* 00:07:00" // a step of 24 is past the hour field's range
 	}
 	timer = fmt.Sprintf(`[Unit]
-Description=Run Delistd %s
+Description=Run Outis %s
 
 [Timer]
 OnCalendar=%s

@@ -113,7 +113,7 @@ func TestValidateInbox(t *testing.T) {
 func TestApplyInboxDefaults(t *testing.T) {
 	in := InboxConfig{Provider: "fastmail"}
 	ApplyInboxDefaults(&in)
-	if in.Server != "imap.fastmail.com" || in.Port != 993 || in.Folder != "INBOX" || in.ArchiveFolder != "Delistd" {
+	if in.Server != "imap.fastmail.com" || in.Port != 993 || in.Folder != "INBOX" || in.ArchiveFolder != "Outis" {
 		t.Errorf("fastmail defaults = %+v", in)
 	}
 	legacy := InboxConfig{Provider: "outlook"}

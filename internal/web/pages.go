@@ -59,6 +59,9 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	active := s.activeProfile(r)
+	if s.renderHome(w, r, active) {
+		return
+	}
 	stats := s.getStats(active.ID)
 	pipe := s.getPipelineStats(active.ID)
 
@@ -77,7 +80,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	again, gone := s.listingCounts(active.ID)
 
 	s.renderWithCSRF(w, r, "dashboard.html", map[string]interface{}{
-		"Title":         "Dashboard",
+		"Title":         "Home",
 		"Profile":       active.Profile,
 		"RecentHistory": s.getRecentHistory(active.ID, 10),
 		"Stats":         stats,
@@ -99,7 +102,6 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		// the person's own marks, shown only once they have made some
 		"ListedAgain":     again,
 		"NotFoundChecked": gone,
-		"LettersReady":    s.lettersReady(active),
 		"Percent":         percent,
 		"Offset":          ringCircumference - ringCircumference*percent/100,
 	})

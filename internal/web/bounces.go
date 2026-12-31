@@ -40,7 +40,7 @@ func (s *Server) handleAPIBounces(w http.ResponseWriter, r *http.Request) {
 		b.WriteString(` <span class="text-sm">None of them need action.</span>`)
 	}
 	if len(unverified) > 0 {
-		b.WriteString(`<p class="mt-3 text-sm">These bounces could not be verified (no passing DMARC/DKIM and no quote of a message Delistd sent), so they could be forged. Tick an address only if you are sure it is really dead.</p><ul class="mt-2 text-sm space-y-1">`)
+		b.WriteString(`<p class="mt-3 text-sm">These bounces could not be verified (no passing DMARC/DKIM and no quote of a message Outis sent), so they could be forged. Tick an address only if you are sure it is really dead.</p><ul class="mt-2 text-sm space-y-1">`)
 		for _, it := range unverified {
 			fmt.Fprintf(&b, `<li><label><input type="checkbox" name="confirm" value="%s"> <span class="font-semibold">%s</span> - %s (%s), %s. I confirm this bounce is genuine, clear it.</label></li>`,
 				template.HTMLEscapeString(strings.ToLower(it.Email)), template.HTMLEscapeString(it.Email), template.HTMLEscapeString(it.Broker.Name), template.HTMLEscapeString(it.Broker.ID), it.ReceivedAt.Format("2006-01-02"))
@@ -58,7 +58,7 @@ func (s *Server) handleAPIBounces(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if skipped > 0 {
-		fmt.Fprintf(&b, `<p class="mt-2 text-xs text-muted">%d other bounce(s) were ignored: no address could be read, the address isn't in the broker list, or Delistd never emailed it.</p>`, skipped)
+		fmt.Fprintf(&b, `<p class="mt-2 text-xs text-muted">%d other bounce(s) were ignored: no address could be read, the address isn't in the broker list, or Outis never emailed it.</p>`, skipped)
 	}
 	b.WriteString(`</div>`)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

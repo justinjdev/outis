@@ -175,7 +175,7 @@ func Warnings(r *evidence.EvidenceReport) []string {
 		parts = append(parts, "The Personal Data Protection Board (KVKK article 14) takes a complaint within 30 days of the day you learned the controller's answer, and in any case no later than 60 days after your application. If the controller never answered, wait until its 30 days have run out and file between day 31 and day 60. A request sent more than 60 days ago can no longer be complained about; send a new request first.")
 	}
 	if r.Authority.Code == "AU" {
-		parts = append(parts, "The Australian regulator (OAIC) generally requires you to complain to the company first and give it 30 days to respond. Delistd's Australian follow-up letter is that complaint; turn on follow-up letters in Settings to send it. File a complaint with the OAIC only once 30 days have passed since the follow-up without an answer.")
+		parts = append(parts, "The Australian regulator (OAIC) generally requires you to complain to the company first and give it 30 days to respond. Outis's Australian follow-up letter is that complaint; turn on follow-up letters in Settings to send it. File a complaint with the OAIC only once 30 days have passed since the follow-up without an answer.")
 	}
 	return parts
 }

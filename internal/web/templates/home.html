@@ -1,0 +1,45 @@
+{{- /* Copyright the Delistd contributors. SPDX-License-Identifier: MIT */ -}}
+{{define "content"}}
+<div translate="no" lang="en">
+    <section class="watch">
+        <svg class="eye" viewBox="0 0 400 400" role="img" aria-label="{{.EyeLabel}}">
+            <circle class="eye-rim" cx="200" cy="200" r="198"/>
+            {{range .Eye}}<circle class="eye-seg {{.Class}}" cx="200" cy="200" r="160" stroke-dasharray="{{.Dash}}" transform="{{.Turn}}"/>{{end}}
+            <circle class="eye-white" cx="200" cy="200" r="122"/>
+            <circle class="eye-iris" cx="200" cy="200" r="92"/>
+            <circle class="eye-pupil" cx="200" cy="200" r="54"/>
+            <text class="eye-count" x="200" y="224" text-anchor="middle">{{.Left}}</text>
+        </svg>
+        <div class="watch-text">
+            <h1>{{.Headline}}</h1>
+            <p>{{.Lead}}</p>
+            {{if or .NeedYou .Letters}}
+            <div class="cluster">
+                {{if .NeedYou}}<a href="#you" class="btn btn-primary btn-lg">Finish {{.NeedYou}} that need{{if eq .NeedYou 1}}s{{end}} you</a>{{end}}
+                {{if .Letters}}<a href="/letters" class="btn {{if .NeedYou}}btn-secondary{{else}}btn-primary{{end}} btn-lg">Review {{.Letters}} letter{{if ne .Letters 1}}s{{end}}</a>{{end}}
+            </div>
+            {{end}}
+        </div>
+    </section>
+
+    {{range .Groups}}
+    <section class="who" id="{{.ID}}" aria-labelledby="{{.ID}}-title">
+        <h2 id="{{.ID}}-title">{{.Title}}</h2>
+        <ul>
+            {{range .Companies}}
+            <li>
+                <span class="eye-dot"></span>
+                <strong>{{.Name}}</strong>
+                <span class="who-sites">{{.Sites}} site{{if ne .Sites 1}}s{{end}}</span>
+                <span class="who-note">{{if .Href}}<a href="{{.Href}}">{{.Note}}</a>{{else}}{{.Note}}{{end}}</span>
+            </li>
+            {{end}}
+        </ul>
+    </section>
+    {{end}}
+
+    <p class="who-more">{{if .Others}}<a href="/tasks">{{.Others}} more from the broker list need{{if eq .Others 1}}s{{end}} you</a>. {{end}}The <a href="/brokers">broker list</a> has {{.Brokers}} other companies you can also write to.</p>
+</div>
+{{end}}
+
+{{template "layout" .}}

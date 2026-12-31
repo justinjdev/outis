@@ -47,7 +47,7 @@ The web UI is available in 35 languages (footer picker, else the browser's langu
 
 | Page | What it is | CLI counterpart |
 |---|---|---|
-| Dashboard (`/`) | Welcome, response pipeline, coverage progress, recent activity | `pipeline` |
+| Home (`/`) | US profiles: the eye and every operator company by who has to act next. Others: response pipeline, coverage progress, recent activity | `pipeline` |
 | Brokers (`/brokers`) | List with filters, per-broker send, exclude, mark sent or bounced, Send to All, the email page (`/brokers/<id>/email`), drafts download, "+ Add broker" (`/brokers/new`) | `brokers list`, `send`, `draft`, `mark-sent`, `bounces mark`, `brokers add` |
 | Pipeline (`/pipeline`) | Status cards, response filters and search, response review and setting a reply's type by hand (`/pipeline/responses/<id>`), inbox scan, rescan, reclassify, bounce check, unmatched replies and filing one under a broker | `pipeline`, `monitor`, `bounces clear` |
 | Tasks (`/tasks`) and Forms (`/forms`) | What needs you: forms, confirmation links, notes, screenshots, a helper per task; complete or skip | `fill`, `pipeline` |

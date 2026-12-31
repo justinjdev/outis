@@ -172,7 +172,7 @@ func (s *Server) Start() error {
 	if IsLoopbackListen(s.ListenHost) { // a non-loopback bind is a container: no browser there
 		go OpenBrowser(fmt.Sprintf("http://localhost:%d", s.port))
 	}
-	fmt.Printf("Starting Delistd web UI at http://localhost:%d\n", s.port)
+	fmt.Printf("Starting Outis web UI at http://localhost:%d\n", s.port)
 	fmt.Println("Press Ctrl+C to stop")
 
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {

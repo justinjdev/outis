@@ -167,7 +167,7 @@ type mailFormView struct {
 	OAuth               bool   // Outlook.com selected: show the sign-in panel, not a password
 	ClientID            string // saved OAuth app id
 	SignedIn            bool   // an OAuth sign-in is already stored for this account
-	SharedApp           bool   // Delistd's own Microsoft app is available: the guide is only for bringing your own
+	SharedApp           bool   // Outis's own Microsoft app is available: the guide is only for bringing your own
 	NoTLS               bool   // sending through a local relay without login or encryption
 }
 

@@ -59,7 +59,7 @@ var Keys = []Key{
 			return nil
 		}),
 	textKey("options.custom_template", "Text of your own template (used when options.template is custom)", func(c *Config) *string { return &c.Options.CustomTemplate }),
-	enumKey("options.send_mode", "smtp (Delistd sends) or manual (you send the rendered emails yourself); empty is smtp", func(c *Config) *string { return &c.Options.SendMode }, true,
+	enumKey("options.send_mode", "smtp (Outis sends) or manual (you send the rendered emails yourself); empty is smtp", func(c *Config) *string { return &c.Options.SendMode }, true,
 		[]string{"smtp", "manual"}, nil),
 	boolKey("options.dry_run", "Render the emails but send nothing", func(c *Config) *bool { return &c.Options.DryRun }),
 	intKey("options.rate_limit_ms", "Pause between emails in milliseconds; 0 means the default (2000)", func(c *Config) *int { return &c.Options.RateLimitMs }, 0),
@@ -113,7 +113,7 @@ var Keys = []Key{
 	stringKey("inbox.email", "Mailbox login", func(c *Config) *string { return &c.Inbox.Email }, nil),
 	stringKey("inbox.folder", "Mailbox folder scanned for replies; empty means INBOX", func(c *Config) *string { return &c.Inbox.Folder }, checkFolder),
 	boolKey("inbox.auto_archive", "Move processed replies to the archive folder", func(c *Config) *bool { return &c.Inbox.AutoArchive }),
-	stringKey("inbox.archive_folder", "Folder processed replies move to; empty means Delistd", func(c *Config) *string { return &c.Inbox.ArchiveFolder }, checkFolder),
+	stringKey("inbox.archive_folder", "Folder processed replies move to; empty means Outis", func(c *Config) *string { return &c.Inbox.ArchiveFolder }, checkFolder),
 	stringKey("inbox.auth_server_id", "Name your mail server puts in Authentication-Results, if replies are never treated as verified; empty for the usual providers", func(c *Config) *string { return &c.Inbox.AuthServerID }, checkFolder),
 	enumKey("inbox.account_replies", "What a scan does with replies to account deletion emails: "+strings.Join(accountRepliesModes, ", ")+"; empty is folder", func(c *Config) *string { return &c.Inbox.AccountReplies }, true, accountRepliesModes, nil),
 

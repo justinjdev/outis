@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -59,18 +58,6 @@ func (s *Server) operatorRows(profileID string) ([]BrokerWithStatus, error) {
 
 func canWrite(b BrokerWithStatus) bool {
 	return !b.Excluded && !b.Waiting && strings.TrimSpace(b.Email) != ""
-}
-
-// lettersReady counts the letters the dashboard offers for review.
-func (s *Server) lettersReady(p config.NamedProfile) int {
-	if !inUS(p) {
-		return 0
-	}
-	rows, err := s.operatorRows(p.ID)
-	if err != nil {
-		log.Printf("Warning: could not read the built-in broker list: %v", err)
-	}
-	return len(slices.DeleteFunc(rows, func(b BrokerWithStatus) bool { return !canWrite(b) }))
 }
 
 // letters splits the operators into those with a letter to send and the rest.

@@ -1,6 +1,6 @@
 {{- /* Copyright the Delistd contributors. SPDX-License-Identifier: MIT */ -}}
 {{define "content"}}
-<div class="fade-in-up">
+<div>
     <div class="mb-8">
         <h1 class="page-title">Settings</h1>
         <p class="lede">Manage your profile and email configuration</p>
@@ -64,7 +64,7 @@
                 <p class="text-secondary text-sm">Enable inbox monitoring to automatically detect broker responses like confirmation links and form requirements.</p>
             </div>
             {{end}}
-            <p class="mb-4 note">A reply that says your data is deleted, or that the broker holds none, only updates that broker's status if the sender passes DMARC or DKIM, or the message answers a request Delistd sent. Any other reply is still saved, marked Needs review, and leaves the status as it was. Bounces from senders that pass neither check are listed but never cleared automatically.</p>
+            <p class="mb-4 note">A reply that says your data is deleted, or that the broker holds none, only updates that broker's status if the sender passes DMARC or DKIM, or the message answers a request Outis sent. Any other reply is still saved, marked Needs review, and leaves the status as it was. Bounces from senders that pass neither check are listed but never cleared automatically.</p>
 
             <form id="inbox-form" method="POST" action="/settings/inbox" class="{{if $inboxOn}}hidden {{end}}space-y-4 mt-4">
                 {{.CSRFField}}
@@ -213,7 +213,7 @@
                     </label>
                     <label class="flex gap-2 items-start text-secondary">
                         <input type="checkbox" name="manual_send" value="1" class="mt-1"{{if .Config.IsManualSend}} checked{{end}}>
-                        <span>I send the emails myself <span class="block text-muted text-xs">Delistd renders each email for you to send from your own mail client and you mark it sent. No email account needed; any saved one is kept.</span></span>
+                        <span>I send the emails myself <span class="block text-muted text-xs">Outis renders each email for you to send from your own mail client and you mark it sent. No email account needed; any saved one is kept.</span></span>
                     </label>
                     <label class="flex gap-2 items-start text-secondary">
                         <input type="checkbox" name="dry_run" value="1" class="mt-1"{{if .Config.Options.DryRun}} checked{{end}}>
@@ -281,7 +281,7 @@
                 <div>
                     <label for="account_replies" class="label">Replies to those emails</label>
                     <select id="account_replies" name="account_replies" class="input">
-                        <option value="folder"{{if eq .AccountReplies "folder"}} selected{{end}}>Move to the Delistd folder</option>
+                        <option value="folder"{{if eq .AccountReplies "folder"}} selected{{end}}>Move to the Outis folder</option>
                         <option value="label"{{if eq .AccountReplies "label"}} selected{{end}}>Add a Gmail label, leave in the inbox (Gmail only; others mark as read)</option>
                         <option value="read"{{if eq .AccountReplies "read"}} selected{{end}}>Mark as read, leave in the inbox</option>
                         <option value="leave"{{if eq .AccountReplies "leave"}} selected{{end}}>Leave them alone</option>
@@ -298,7 +298,7 @@
         {{/* the same as `delistd update` */}}
         {{section "refresh" "Broker List" "" "broker-list"}}
             <div class="mb-4">{{template "partials/info-row.html" (dict "Label" "In use" "Value" (print .BrokerCount " brokers" (or (and .OwnBrokers (print ", including " .OwnBrokers " you added (kept across updates)")) "")))}}</div>
-            <p class="mb-4 text-secondary text-sm" data-t>The list ships with Delistd and is updated in the public repository as brokers appear, move or shut down. Fetching it only downloads the list - nothing about you is sent. If more than 20% of the entries changed their email address, the update is refused as a safety check, and you can then apply it anyway. The download address can only be changed on the command line (<code>delistd update --url</code>), because it decides where your removal emails go.</p>
+            <p class="mb-4 text-secondary text-sm" data-t>The list ships with Outis and is updated in the public repository as brokers appear, move or shut down. Fetching it only downloads the list - nothing about you is sent. If more than 20% of the entries changed their email address, the update is refused as a safety check, and you can then apply it anyway. The download address can only be changed on the command line (<code>delistd update --url</code>), because it decides where your removal emails go.</p>
             <form method="POST" action="/settings/brokers/update" class="cluster">
                 {{.CSRFField}}
                 <button type="submit" name="action" value="check" class="btn btn-secondary">Check for broker list updates</button>
@@ -336,7 +336,6 @@
             </div>
         </div>
     </div>
-    <p class="mt-6 note text-center" data-t>Using Delistd? A <a href="https://github.com/drumandbytes/delistd" target="_blank" rel="noopener" class="link">star on GitHub</a> or <a href="https://github.com/drumandbytes/delistd/issues/new?template=feedback.yml" target="_blank" rel="noopener" class="link">a few words of feedback</a> helps others find it.</p>
 </div>
 
 <script src="/static/js/settings.js"></script>

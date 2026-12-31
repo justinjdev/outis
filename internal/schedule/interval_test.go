@@ -74,7 +74,7 @@ func TestJobFilesFollowTheInterval(t *testing.T) {
 		t.Errorf("a 4-hour plist has %d slots, want 6", n)
 	}
 	_, timer := renderSystemd(job)
-	if !strings.Contains(timer, "OnCalendar=*-*-* 00/4:07:00") || !strings.Contains(timer, "Run Delistd every 4 hours") {
+	if !strings.Contains(timer, "OnCalendar=*-*-* 00/4:07:00") || !strings.Contains(timer, "Run Outis every 4 hours") {
 		t.Errorf("timer for 4 hours:\n%s", timer)
 	}
 	_, daily := renderSystemd(Job{Exe: "x", ConfigPath: "c", Hours: 24})

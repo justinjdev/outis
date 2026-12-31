@@ -42,8 +42,8 @@ after 'delistd init' or 'delistd config secret' to confirm the login works.`,
 			ctx, cancel := context.WithTimeout(cmd.Context(), 30*time.Second)
 			defer cancel()
 			res := email.NewSMTPSender(mail.SMTP, mail.From).Send(ctx, email.Message{
-				To: to, From: mail.From, Subject: "Delistd Test Email",
-				Body: fmt.Sprintf("Hello %s,\n\nThis is a test email from Delistd to verify your email configuration is working correctly.\n\nBest,\nDelistd", profile.FirstName),
+				To: to, From: mail.From, Subject: "Outis Test Email",
+				Body: fmt.Sprintf("Hello %s,\n\nThis is a test email from Outis to verify your email configuration is working correctly.\n\nBest,\nOutis", profile.FirstName),
 			})
 			if !res.Success {
 				if res.Error == nil {

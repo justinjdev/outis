@@ -5,7 +5,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{.Title}} - Delistd</title>
+    <title>{{.Title}} - Outis</title>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 
     <script src="/static/js/htmx.min.js"></script>
@@ -20,45 +20,33 @@
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to main content</a>
-    <nav class="site-nav" aria-label="Main">
-        <div class="max-w-6xl mx-auto px-4 site-nav-inner">
-            <a href="/" class="row-tight">
-                <img src="/static/favicon.svg" alt="" class="brand-mark" width="26" height="26">
-                <span class="font-display font-semibold text-lg text-primary">delistd</span>
+    <header class="site-nav">
+        <a href="/" class="brand" translate="no"><img src="/static/favicon.svg" alt="" width="34" height="34">Outis</a>
+        <div class="site-nav-end">
+            <!-- shown on any page while a send job runs, whichever page started it -->
+            <a id="global-job-indicator" href="/brokers" class="font-medium gap-1.5 hidden items-center px-2.5 py-1 rounded-full text-xs tint-info">
+                <span class="spinner spinner-sm"></span>
+                <span id="global-job-indicator-text" class="truncate">Sending...</span>
             </a>
-
-            <div class="desktop-nav gap-1 h-full items-stretch">
-                {{range .Nav}}<a href="{{.Href}}" class="nav-link{{if eq $.Title .Title}} active{{end}}">{{.Label}}</a>{{end}}
-            </div>
-
-            <div class="row-tight">
-                <!-- shown on any page while a send job runs, whichever page started it -->
-                <a id="global-job-indicator" href="/brokers" class="font-medium gap-1.5 hidden items-center px-2.5 py-1 rounded-full text-xs tint-info">
-                    <span class="spinner spinner-sm"></span>
-                    <span id="global-job-indicator-text" class="truncate">Sending...</span>
-                </a>
-                {{template "partials/profile-switcher.html" (dict "Page" . "FormClass" "" "SelectClass" "")}}
-                {{template "partials/theme-switch.html" "theme-switch-bar"}}
-                <button class="mobile-menu theme-toggle" aria-label="Toggle menu" aria-expanded="false">{{icon "menu" ""}}</button>
-            </div>
+            {{template "partials/profile-switcher.html" (dict "Page" . "FormClass" "" "SelectClass" "")}}
+            <nav class="menu" aria-label="Main">
+                {{range .Nav}}<a href="{{.Href}}" class="nav-link{{if .Active}} active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
+            </nav>
         </div>
-
-        <div id="mobile-nav" class="bg-surface border-t hidden">
-            <div class="flex flex-col gap-1 max-w-6xl mx-auto px-4 py-3">
-                <div class="flex items-center justify-between mb-2 px-3"><span class="note">Theme</span>{{template "partials/theme-switch.html" "theme-switch-menu"}}</div>
-                {{template "partials/profile-switcher.html" (dict "Page" . "FormClass" "mb-2" "SelectClass" "w-full")}}
-                {{range .Nav}}<a href="{{.Href}}" class="nav-link-mobile{{if eq $.Title .Title}} active{{end}}">{{.Label}}</a>{{end}}
-            </div>
-        </div>
+    </header>
+    {{with .SubNav}}
+    <nav class="subnav" aria-label="Settings">
+        {{range .}}<a href="{{.Href}}" class="subnav-link{{if .Active}} active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
     </nav>
+    {{end}}
 
-    <main id="main" tabindex="-1" class="max-w-6xl mx-auto pb-12 pt-8 px-4">
+    <main id="main" tabindex="-1">
         {{with .LawNotice}}
         <form method="POST" action="/api/notices/ack" class="alert alert-warning mb-6" role="note">
             <input type="hidden" name="id" value="{{.ID}}">
             <input type="hidden" name="redirect" value="{{$.CurrentPath}}">
             <strong class="block">Your requests now use a template written for your country's law</strong>
-            <p class="mt-1">Your profile country has its own data-protection law, so Delistd now sends a letter that cites it instead of the GDPR one. The letter is in English for the United Kingdom (UK GDPR) and in the local language elsewhere. It has not been reviewed by a local lawyer. Your history and past requests are unchanged.</p>
+            <p class="mt-1">Your profile country has its own data-protection law, so Outis now sends a letter that cites it instead of the GDPR one. The letter is in English for the United Kingdom (UK GDPR) and in the local language elsewhere. It has not been reviewed by a local lawyer. Your history and past requests are unchanged.</p>
             <p class="mt-1" data-t>Template: <code>{{.Template}}</code> (<span translate="no">{{.Law}}</span>)</p>
             <div class="flex flex-wrap gap-2 mt-3">
                 <button type="submit" class="btn btn-secondary">Got it</button>
@@ -70,32 +58,23 @@
         {{template "content" .}}
     </main>
 
-    <footer class="border-t mt-auto">
-        <div class="max-w-6xl mx-auto px-4 py-6">
-            <div class="flex flex-col gap-4 items-center justify-between sm:flex-row">
-                <div class="row-tight">
-                    {{icon "shield-check" "w-5 h-5 text-accent"}}
-                    <span class="note">Delistd - Open Source Privacy Protection</span>
-                </div>
-                <div class="flex flex-wrap gap-4 items-center justify-center text-muted text-sm">
-                    <a href="https://github.com/drumandbytes/delistd" target="_blank" rel="noopener" class="gap-1.5 hover:text-primary inline-flex items-center transition-colors">{{icon "github" "w-4 h-4"}}Source code</a>
-                    <form method="POST" action="/api/lang" class="lang-switcher" translate="no">
-                        <input type="hidden" name="redirect" value="{{.CurrentPath}}">
-                        <select name="lang" data-autosubmit aria-label="Language">
-                            {{range .LangOptions}}<option value="{{.Code}}"{{if eq .Code $.Lang}} selected{{end}}>{{.Name}}</option>{{end}}
-                        </select>
-                    </form>
-                    <span>{{.Version}}</span>
-                </div>
-            </div>
-        </div>
+    <footer class="site-foot">
+        <span translate="no">Free and open source. Based on <a href="https://github.com/drumandbytes/delistd" target="_blank" rel="noopener">Delistd</a>.</span>
+        <form method="POST" action="/api/lang" class="lang-switcher" translate="no">
+            <input type="hidden" name="redirect" value="{{.CurrentPath}}">
+            <select name="lang" data-autosubmit aria-label="Language">
+                {{range .LangOptions}}<option value="{{.Code}}"{{if eq .Code $.Lang}} selected{{end}}>{{.Name}}</option>{{end}}
+            </select>
+        </form>
+        {{template "partials/theme-switch.html" ""}}
+        <span>{{.Version}}</span>
     </footer>
 
     <template id="js-strings"><span data-k="Delete all failed records? This cannot be undone.">Delete all failed records? This cannot be undone.</span><span data-k="Failed to clear records">Failed to clear records</span><span data-k="Clearing...">Clearing...</span><span data-k="Sending {}/{}">Sending {}/{}</span><span data-k="Retry Failed">Retry Failed</span><span data-k="Send to All">Send to All</span><span data-k="Sending to: {}">Sending to: {}</span><span data-k="{} of {} complete ({} sent, {} failed)">{} of {} complete ({} sent, {} failed)</span><span data-k="Error:">Error:</span><span data-k="Send to all matching brokers regardless of send history?">Send to all matching brokers regardless of send history?</span><span data-k="Failed to start sending">Failed to start sending</span><span data-k="Network error: {}">Network error: {}</span><span data-k="Remove profile &quot;{}&quot;? This does not delete its existing send history - just the profile itself.">Remove profile "{}"? This does not delete its existing send history - just the profile itself.</span><span data-k="Failed to delete profile: {}">Failed to delete profile: {}</span><span data-k="Failed to clear history">Failed to clear history</span><span data-k="Error: {}">Error: {}</span><span data-k="Refresh page">Refresh page</span><span data-k="Select what to clear first.">Select what to clear first.</span><span data-k="all send history (sent + failed + pending records)">all send history (sent + failed + pending records)</span><span data-k="all account checklist marks">all account checklist marks</span><span data-k="all still-listed checks">all still-listed checks</span><span data-k="Delete {} for this profile? This cannot be undone. Your broker database and settings are not affected.">Delete {} for this profile? This cannot be undone. Your broker database and settings are not affected.</span><span data-k="Email {} now?">Email {} now?</span><span data-k="Email {} companies now?">Email {} companies now?</span><span data-k="{} more go out later.">{} more go out later.</span><span data-k="Sending emails...">Sending emails...</span><span data-k="Cancel">Cancel</span><span data-k="Lost track of this send.">Lost track of this send.</span><span data-k="It may have finished, or you switched profiles mid-send. {} to check the latest status.">It may have finished, or you switched profiles mid-send. {} to check the latest status.</span><span data-k="Email Authentication Failed">Email Authentication Failed</span><span data-k="Sent {} emails before stopping. Your email provider blocked further sends.">Sent {} emails before stopping. Your email provider blocked further sends.</span><span data-k="What to do:">What to do:</span><span data-k="Check your email account for security alerts">Check your email account for security alerts</span><span data-k="Generate a new app password with your provider and update it in {}">Generate a new app password with your provider and update it in {}</span><span data-k="Settings">Settings</span><span data-k="Wait 24 hours before trying again (rate limits reset daily)">Wait 24 hours before trying again (rate limits reset daily)</span><span data-k="Check your {} - some providers cap how many emails an app password can send per day">Check your {} - some providers cap how many emails an app password can send per day</span><span data-k="SMTP settings">SMTP settings</span><span data-k="{} brokers remaining.">{} brokers remaining.</span><span data-k="Filter by &quot;Pending&quot; status to send to them later.">Filter by "Pending" status to send to them later.</span><span data-k="Daily Limit Reached">Daily Limit Reached</span><span data-k="Sent {} emails today.">Sent {} emails today.</span><span data-k="{} brokers left. They go out with the next automatic run ({}), or click Send all again tomorrow.">{} brokers left. They go out with the next automatic run ({}), or click Send all again tomorrow.</span><span data-k="Settings → Automation">Settings → Automation</span><span data-k="Cancelled!">Cancelled!</span><span data-k="Complete!">Complete!</span><span data-k="Sent {} emails ({} failed).">Sent {} emails ({} failed).</span><span data-k="May have been sent">May have been sent</span><span data-k="Starting...">Starting...</span><span data-k="Copied">Copied</span><span data-k="That date doesn&#x27;t exist (check the day against the month)">That date doesn't exist (check the day against the month)</span><span data-k="The daily limit is ignored for this run.">The daily limit is ignored for this run.</span><span data-k="The daily limit of {} leaves room for {} more today ({} already sent in the last 24 hours). The rest go out later.">The daily limit of {} leaves room for {} more today ({} already sent in the last 24 hours). The rest go out later.</span><span data-k="Preview: Send to All would email {} of {} matching brokers now. Nothing was sent.">Preview: Send to All would email {} of {} matching brokers now. Nothing was sent.</span><span data-k="Preview: Mark all shown as sent would record {} brokers as sent by hand: {}. Nothing was saved.">Preview: Mark all shown as sent would record {} brokers as sent by hand: {}. Nothing was saved.</span><span data-k="Record {} brokers as sent by hand, starting with {}? Nothing is emailed. This only adds them to your history.">Record {} brokers as sent by hand, starting with {}? Nothing is emailed. This only adds them to your history.</span><span data-k="Recorded {} brokers as sent by hand.">Recorded {} brokers as sent by hand.</span><span data-k="Ignore the daily limit? Sending many emails in one run can get your email account suspended by your provider. Only continue if your provider allows this volume.">Ignore the daily limit? Sending many emails in one run can get your email account suspended by your provider. Only continue if your provider allows this volume.</span></template>
     {{if .SocialPrompt}}
     <dialog class="card p-6 prompt-dialog" data-autoshow aria-labelledby="social-prompt-title">
         <h2 id="social-prompt-title" class="emph mb-2">New: account deletion checklist</h2>
-        <p class="note mb-4">Delistd now has a checklist of links for deleting accounts you made yourself, on social media, shopping and other services. It runs on this computer and sends nothing anywhere. Add it as the Accounts tab? You can change this in Settings.</p>
+        <p class="note mb-4">Outis now has a checklist of links for deleting accounts you made yourself, on social media, shopping and other services. It runs on this computer and sends nothing anywhere. Add it as the Accounts tab? You can change this in Settings.</p>
         <form method="POST" action="/settings/social" class="cluster">
             <input type="hidden" name="from" value="dialog">
             <button type="submit" name="enabled" value="1" class="btn btn-primary">Yes, show it</button>

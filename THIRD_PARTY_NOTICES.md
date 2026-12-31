@@ -30,3 +30,9 @@ SOFTWARE.
 
 Used in: `internal/playbook/playbooks/*.json`, unmodified, from duckduckgo/Android at commit ff6560d.
 Copyright (c) 2021 Duck Duck Go, Inc. Apache License 2.0, see `internal/playbook/playbooks/LICENSE`.
+
+## GFS Neohellenic
+
+Used in: `internal/web/static/fonts/gfs-neohellenic-*.ttf`, unmodified, from Google Fonts.
+Copyright (c) 1993-2001 Takis Katsoulidis and George D. Matthiopoulos (Greek Font Society). SIL Open Font License 1.1, see
+`internal/web/static/fonts/OFL.txt`.

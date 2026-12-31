@@ -2,61 +2,71 @@
    SPDX-License-Identifier: MIT */
 
 /* Design tokens: colour, elevation, type scale and corners. Nothing else names a
-   raw colour or a font size. Both themes (Coral) redefine the same custom
+   raw colour or a font size. Both themes redefine the same custom
    properties; the `.light` class on <html> (set by theme.js) selects the light
-   values. Dark is a warm dark derived from light, its elevation tuned by eye. */
+   values. The look is the Greek eye amulet: glass blues, white, and one yellow
+   that only ever means "this needs you". */
 
-/* Dark theme (default): warm charcoal, never blue-black */
+/* Dark theme (default): the same glass at night */
 :root {
     color-scheme: dark;
-    --bg-base: oklch(19% 0.010 50);
-    --bg-surface: oklch(23% 0.010 50);
-    --bg-elevated: oklch(27% 0.010 50);
-    --bg-glass: oklch(19% 0.010 50 / 0.92);
+    --bg-base: #081440;
+    --bg-surface: #101F58;
+    --bg-elevated: #1A2C6E;
 
-    --accent: oklch(78% 0.130 30);
-    --accent-hover: oklch(84% 0.120 30);
-    --accent-solid: oklch(95% 0.006 70);
-    --accent-solid-hover: oklch(88% 0.008 70);
-    --accent-ink: oklch(20% 0.012 38);
-    --accent-muted: oklch(78% 0.130 30 / 0.14);
-    --accent-glow: oklch(78% 0.130 30 / 0.28);
+    --accent: #8CC8F2;
+    --accent-hover: #C4E3F8;
+    --accent-solid: #8CC8F2;
+    --accent-solid-hover: #C4E3F8;
+    --accent-ink: #0B1F63;
+    --accent-muted: #8CC8F226;
+    --accent-glow: #8CC8F240;
 
-    --success: oklch(74% 0.130 150);
-    --warning: oklch(80% 0.120 80);
-    --error: oklch(74% 0.150 27);
+    --success: #7FE0B5;
+    --warning: #FFD23F;
+    --error: #FFA8A0;
 
-    --text-primary: oklch(95% 0.006 70);
-    --text-secondary: oklch(80% 0.008 65);
-    --text-muted: oklch(68% 0.010 60);
+    --text-primary: #F2F8FD;
+    --text-secondary: #CFDDF1;
+    --text-muted: #A3B8DD;
 
-    --border: oklch(33% 0.010 50);
-    --border-subtle: oklch(28% 0.010 50);
-    --focus: oklch(80% 0.130 30);
+    --border: #2C4187;
+    --border-subtle: #213575;
+    --focus: #FFD23F;
 
-    --shadow: 0 1px 2px oklch(8% 0.01 40 / 0.4);
-    --shadow-lg: 0 6px 14px -4px oklch(8% 0.01 40 / 0.5);
+    /* the eye */
+    --eye-rim: #2A56D6;
+    --eye-seg-gone: #050D2E;
+    --eye-seg-waiting: #A9D5F2;
+    --eye-seg-you: #FFD23F;
+    --eye-seg-new: #FFFFFF;
+    --eye-iris: #6DB9EA;
+    --eye-pupil: #0B1F63;
 
-    --font-display: "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --shadow: none;
+    --shadow-lg: none;
+
+    --font-display: "GFS Neohellenic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     --font-body: var(--font-display);
     --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-    /* Type scale (rem, so browser text-size settings apply). */
-    --fs-xs: 0.75rem;      /* 12 */
-    --fs-caption: 0.8125rem; /* 13 */
-    --fs-sm: 0.875rem;     /* 14 */
-    --fs-body: 0.9375rem;  /* 15 */
-    --fs-base: 1rem;       /* 16 */
-    --fs-lg: 1.125rem;     /* 18 */
-    --fs-xl: 1.25rem;      /* 20 */
-    --fs-2xl: 1.5rem;      /* 24 */
-    --fs-3xl: 1.875rem;    /* 30 */
-    --fs-figure: 2.125rem; /* 34, dashboard numbers */
+    /* Type scale (rem, so browser text-size settings apply). GFS Neohellenic is
+       small on its body, so each step is larger than usual. */
+    --fs-xs: 0.9375rem; /* 15 */
+    --fs-caption: 1rem; /* 16 */
+    --fs-sm: 1.0625rem; /* 17 */
+    --fs-body: 1.1875rem; /* 19 */
+    --fs-base: 1.1875rem; /* 19 */
+    --fs-lg: 1.3125rem; /* 21 */
+    --fs-xl: 1.5rem; /* 24 */
+    --fs-2xl: 1.75rem; /* 28 */
+    --fs-3xl: 2.75rem; /* 44 */
+    --fs-figure: 2.5rem; /* 40 */
 
     /* Corners: pill for chips and dots, card for surfaces, control for inputs and buttons, sm for tags. */
     --radius-sm: 6px;
-    --radius-control: 8px;
-    --radius-card: 12px;
+    --radius-control: 10px;
+    --radius-card: 14px;
     --radius-pill: 9999px;
 
     --dur-micro: 120ms;
@@ -64,34 +74,36 @@
     --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Light theme: warm paper, cotton cards, ink buttons, one deep coral */
+/* Light theme: pale glass, white paper, cobalt buttons */
 .light {
     color-scheme: light;
-    --bg-base: oklch(97% 0.006 55);
-    --bg-surface: oklch(98.8% 0.0045 80);
-    --bg-elevated: oklch(94.5% 0.007 55);
-    --bg-glass: oklch(97% 0.006 55 / 0.92);
+    --bg-base: #DCEBF7;
+    --bg-surface: #FFFFFF;
+    --bg-elevated: #C9DFF0;
 
-    --accent: oklch(49% 0.165 29);
-    --accent-hover: oklch(41% 0.165 29);
-    --accent-solid: oklch(22% 0.011 40);
-    --accent-solid-hover: oklch(32% 0.012 40);
-    --accent-ink: oklch(96.5% 0.006 70);
-    --accent-muted: oklch(54% 0.165 29 / 0.09);
-    --accent-glow: oklch(54% 0.165 29 / 0.22);
+    --accent: #1539A8;
+    --accent-hover: #0B1F63;
+    --accent-solid: #1539A8;
+    --accent-solid-hover: #0B1F63;
+    --accent-ink: #FFFFFF;
+    --accent-muted: #1539A81A;
+    --accent-glow: #1539A833;
 
-    --success: oklch(46% 0.120 150);
-    --warning: oklch(47% 0.110 65);
-    --error: oklch(49% 0.170 27);
+    --success: #0A5638;
+    --warning: #6B4200;
+    --error: #A01919;
 
-    --text-primary: oklch(21% 0.012 38);
-    --text-secondary: oklch(33% 0.013 40);
-    --text-muted: oklch(47% 0.013 45);
+    --text-primary: #0B1F63;
+    --text-secondary: #1E3272;
+    --text-muted: #3C4F88;
 
-    --border: oklch(87% 0.009 55);
-    --border-subtle: oklch(92% 0.008 55);
-    --focus: oklch(54% 0.170 30);
+    --border: #A9CBE6;
+    --border-subtle: #C5DCEE;
+    --focus: #1539A8;
 
-    --shadow: 0 1px 2px oklch(32% 0.03 50 / 0.06);
-    --shadow-lg: 0 6px 14px -4px oklch(32% 0.03 50 / 0.14);
+    --eye-rim: #1539A8;
+    --eye-seg-gone: #0F2C86;
+    --eye-seg-waiting: #BFE0F5;
+    --eye-seg-you: #FFD23F;
+    --eye-seg-new: #FFFFFF;
 }

@@ -184,15 +184,15 @@ func (s *Server) handleSetupTestSend(w http.ResponseWriter, r *http.Request) {
 	testMsg := email.Message{
 		To:      session.Profile.Email,
 		From:    session.Email.From,
-		Subject: "Delistd Test Email",
+		Subject: "Outis Test Email",
 		Body: fmt.Sprintf(`Hello %s,
 
-This is a test email from Delistd to verify your email configuration is working correctly.
+This is a test email from Outis to verify your email configuration is working correctly.
 
 If you received this email, your setup is complete and you're ready to start sending data removal requests!
 
 Best,
-Delistd`, session.Profile.FirstName),
+Outis`, session.Profile.FirstName),
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)

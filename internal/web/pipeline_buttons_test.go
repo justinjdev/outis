@@ -27,13 +27,13 @@ func TestPipelineMailboxButtons(t *testing.T) {
 	for _, want := range []string{
 		`hx-post="/api/inbox/scan"`, `hx-post="/api/inbox/reclassify"`, `hx-post="/api/inbox/bounces"`,
 		`hx-indicator="#scan-spinner"`, `id="scan-spinner"`, `hx-indicator="#reclassify-spinner"`, `id="reclassify-spinner"`,
-		"Scan Inbox", "Reclassify", "Check bounces", `a "Delistd" folder`,
+		"Scan Inbox", "Reclassify", "Check bounces", `a "Outis" folder`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("pipeline page lacks %q", want)
 		}
 	}
-	if strings.Contains(body, `an "Delistd"`) {
-		t.Error("the old 'an \"Delistd\"' wording is back")
+	if strings.Contains(body, `an "Outis"`) {
+		t.Error("the old 'an \"Outis\"' wording is back")
 	}
 }

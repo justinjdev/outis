@@ -163,7 +163,8 @@ func (s *Server) renderPartial(w http.ResponseWriter, name string, data any) {
 func (s *Server) renderWithCSRF(w http.ResponseWriter, r *http.Request, name string, data map[string]interface{}) {
 	// the CSRF check is Sec-Fetch-Site based and uses no tokens; the keys stay
 	// so a template mentioning {{.CSRFField}} still renders
-	data["Nav"] = slices.DeleteFunc(slices.Clone(navItems), func(n struct{ Href, Label, Title string }) bool { return n.Href == "/letters" })
+	title, _ := data["Title"].(string)
+	data["Nav"], _ = menuItems(title, false, false)
 	data["CSRFField"] = template.HTML("")
 
 	// always set, even before any config exists (the first /setup visit):
@@ -183,10 +184,7 @@ func (s *Server) renderWithCSRF(w http.ResponseWriter, r *http.Request, name str
 		data["Profiles"] = cfg.GetProfiles()
 		data["ActiveProfile"] = s.activeProfile(r)
 		data["LawNotice"] = lawNoticeFor(cfg, s.activeProfile(r))
-		lettersOn := inUS(s.activeProfile(r))
-		data["Nav"] = slices.DeleteFunc(slices.Clone(navItems), func(n struct{ Href, Label, Title string }) bool {
-			return (n.Href == "/accounts" && !cfg.Social.On()) || (n.Href == "/letters" && !lettersOn)
-		})
+		data["Nav"], data["SubNav"] = menuItems(title, inUS(s.activeProfile(r)), cfg.Social.On())
 		// one-time question after an upgrade; not on the pages that run before there is a config
 		data["SocialPrompt"] = !cfg.Social.Asked() && !strings.HasPrefix(r.URL.Path, "/setup") && r.URL.Path != "/unlock" && len(cfg.GetProfiles()) > 0
 	}
@@ -217,14 +215,40 @@ func returnPath(u *url.URL) string {
 	return u.EscapedPath() + "?" + keep.Encode()
 }
 
-// navItems are the main navigation links. Title is the page title that marks
-// a link as the current one.
-var navItems = []struct{ Href, Label, Title string }{
-	{"/", "Dashboard", "Dashboard"},
-	{"/letters", "Letters", "Letters"},
-	{"/brokers", "Brokers", "Data Brokers"},
-	{"/pipeline", "Pipeline", "Pipeline"},
-	{"/history", "History", "History"},
-	{"/accounts", "Accounts", "Accounts"},
-	{"/settings", "Settings", "Settings"},
+// navItem is a link in the main menu or in the row under it on Settings pages.
+type navItem struct {
+	Href, Label string
+	Active      bool
+}
+
+// menuItems are the main menu and the links the Settings pages share. Pages
+// deeper in are found by their title, which is unique per page.
+func menuItems(title string, lettersOn, accountsOn bool) (menu, sub []navItem) {
+	in := func(titles ...string) bool { return slices.Contains(titles, title) }
+	brokers := in("Data Brokers", "Add Broker") || strings.HasSuffix(title, " - removal email")
+	accounts := title == "Accounts" || strings.HasSuffix(title, " - deletion email")
+	sub = []navItem{
+		{"/settings", "Settings", in("Settings", "Add Profile", "Edit Profile", "Automation approvals")},
+		{"/brokers", "Broker list", brokers},
+		{"/history", "History", title == "History"},
+	}
+	if accountsOn {
+		sub = append(sub, navItem{"/accounts", "Accounts", accounts})
+	}
+	settings := slices.ContainsFunc(sub, func(n navItem) bool { return n.Active })
+	send := navItem{"/letters", "Letters", title == "Letters"}
+	if !lettersOn { // the broker list is then how you send
+		send = navItem{"/brokers", "Brokers", brokers}
+		settings = settings && !brokers
+		sub = slices.DeleteFunc(sub, func(n navItem) bool { return n.Href == "/brokers" })
+	}
+	if !settings {
+		sub = nil
+	}
+	return []navItem{
+		{"/", "Home", title == "Home"},
+		send,
+		{"/pipeline", "Replies", in("Replies", "Review Response", "Action Needed", "Task Detail") || strings.HasPrefix(title, "CAPTCHA Task: ")},
+		{"/settings", "Settings", settings},
+	}, sub
 }

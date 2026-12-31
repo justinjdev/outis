@@ -1,4 +1,4 @@
-# Design: hands-off fork of Delistd
+# Design: Outis, a hands-off fork of Delistd
 
 One Go service that runs unattended in a Proxmox container. It is a local fork of Delistd v3.10.3 (MIT). The earlier plan for a separate TypeScript browser worker is dropped; `worker/` holds the read-only page checker that led to that decision.
 
@@ -27,6 +27,10 @@ One Go service that runs unattended in a Proxmox container. It is a local fork o
 3. Built, but blocked on the live site (see Known gaps): playbook runner (`internal/browser/playbook.go`, `delistd playbook`), starting with 411.com (also Whitepages), which needs no listing. It uses the state's two-letter code and Chrome's own user agent.
 4. Finding a listing first, for the other five playbooks.
 5. Login for the web UI, then the Proxmox installer.
+
+## Name and look
+
+The interface is called Outis. Code paths, the `delistd` command and the `~/.delistd` folder keep their names, so changes from upstream still merge. The look is a Greek eye amulet: one part of the eye per operator company, dark once it confirms. Yellow is used only for "this needs you". Home, Letters, Replies and Settings are the whole menu; the broker list, history and accounts sit under Settings.
 
 ## Known gaps
 

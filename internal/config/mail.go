@@ -89,7 +89,7 @@ type InboxConfig struct {
 	ClientID      string `yaml:"client_id,omitempty"` // OAuth app (client) id; empty = the shared default (DefaultOAuthClientID)
 	Folder        string `yaml:"folder"`              // Folder to monitor (default: "INBOX")
 	AutoArchive   bool   `yaml:"auto_archive"`        // Automatically move processed emails to archive folder
-	ArchiveFolder string `yaml:"archive_folder"`      // Folder to archive emails to (default: "Delistd")
+	ArchiveFolder string `yaml:"archive_folder"`      // Folder to archive emails to (default: "Outis")
 	// AccountReplies is what a scan does with replies to account deletion
 	// emails: "folder" (default) moves them to ArchiveFolder, "read" marks
 	// them read in place, "label" adds a Gmail label and leaves them in the
@@ -155,7 +155,7 @@ func ApplyInboxDefaults(inbox *InboxConfig) {
 		inbox.Folder = "INBOX"
 	}
 	if inbox.ArchiveFolder == "" {
-		inbox.ArchiveFolder = "Delistd"
+		inbox.ArchiveFolder = "Outis"
 	}
 	if inbox.Server != "" {
 		return

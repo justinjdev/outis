@@ -59,7 +59,7 @@ func TestCatalogsComplete(t *testing.T) {
 }
 
 func TestTranslate(t *testing.T) {
-	doc := `<html><title>Settings - Delistd</title><body><h1>Request History</h1>
+	doc := `<html><title>Settings - Outis</title><body><h1>Request History</h1>
 <p>Showing 1–4 of 4</p><input type="submit" value="Save Changes"><a title="Settings" href="/x">Settings</a>
 <script>var s = "Request History";</script><code>Request History</code><span translate="no">Request History</span>
 <p>Created Dec 4, 2026 6:14 PM</p><p>Germany</p><p>Acme Corp</p></body></html>`

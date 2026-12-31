@@ -41,7 +41,7 @@ func optionFields(cfg *config.Config) (before []optField, after []optField) {
 	before = []optField{
 		{Label: "Default Template", ID: "opt-template", Name: "template", Kind: "select", Options: templates,
 			Hint:  "gdpr goes out in the broker's own language when a translation exists, otherwise in English. ccpa, cpa (Colorado), generic and custom are always English.",
-			Hint2: "In California, use DROP first (privacy.ca.gov/drop): it is free and one request reaches every registered data broker. Delistd covers what DROP does not: brokers that are not registered, other states and companies that are not brokers."},
+			Hint2: "In California, use DROP first (privacy.ca.gov/drop): it is free and one request reaches every registered data broker. Outis covers what DROP does not: brokers that are not registered, other states and companies that are not brokers."},
 		{Label: "Custom template text", ID: "opt-custom", Name: "custom_template", Kind: "textarea", Value: o.CustomTemplate, Class: "font-mono text-xs",
 			Placeholder: "Subject: Data erasure request\n\nTo {{.BrokerName}},\n...\n{{.FullName}}",
 			Hint: template.HTML(`Used when the template above is "custom". An optional first line <code>Subject: ...</code> sets the subject. Fields: ` + //nolint:gosec // literal markup, no user input
@@ -51,7 +51,7 @@ func optionFields(cfg *config.Config) (before []optField, after []optField) {
 	}
 	after = []optField{
 		{Label: "Daily send limit", ID: "opt-daily", Name: "daily_send_limit", Kind: "input", Type: "number", Attrs: `min="1"`, Value: strconv.Itoa(o.DailySendLimit),
-			Hint: "Counted over a rolling 24 hours across every profile that sends from the same mailbox. Delistd stops there and the rest wait for the next run."},
+			Hint: "Counted over a rolling 24 hours across every profile that sends from the same mailbox. Outis stops there and the rest wait for the next run."},
 		{Label: "Re-check confirmed brokers after (days)", ID: "opt-resend", Name: "resend_after_days", Kind: "input", Type: "number", Attrs: `min="0"`, Value: strconv.Itoa(o.ResendAfterDays),
 			Hint: "How long a broker that confirmed deletion or holds no data is left alone before it is emailed again. 0 means 180. A broker that has not replied is asked again after 31 days."},
 		{Label: "Broker list", ID: "opt-list", Name: "broker_list", Kind: "select", Options: list},
@@ -72,8 +72,8 @@ func inboxFolderFields(cfg *config.Config) (fields []formField, autoArchive bool
 	config.ApplyInboxDefaults(&in)
 	return []formField{
 		{Name: "folder", Label: "Folder to scan", Type: "text", Value: in.Folder, Placeholder: "INBOX",
-			Hint: "The mailbox folder Delistd reads for broker replies. Use another folder if a mail filter moves them out of the inbox.", HintClass: hintSmall},
-		{Name: "archive_folder", Label: "Archive folder", Type: "text", Value: in.ArchiveFolder, Placeholder: "Delistd",
+			Hint: "The mailbox folder Outis reads for broker replies. Use another folder if a mail filter moves them out of the inbox.", HintClass: hintSmall},
+		{Name: "archive_folder", Label: "Archive folder", Type: "text", Value: in.ArchiveFolder, Placeholder: "Outis",
 			Hint: "Where processed replies move to when archiving is on. It is created if it doesn't exist.", HintClass: hintSmall},
 		{Name: "auth_server_id", Label: "Server name in authentication results (optional)", Type: "text", Value: in.AuthServerID, Placeholder: "mx.example.org",
 			Hint: "Only needed if replies from your mail server are never treated as verified: the name it puts in the Authentication-Results header. Leave empty for the usual providers.", HintClass: hintSmall},

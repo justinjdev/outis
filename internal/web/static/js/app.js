@@ -35,18 +35,6 @@
             sync();
         });
 
-        const menu = document.querySelector('.mobile-menu');
-        if (menu) {
-            const nav = document.getElementById('mobile-nav');
-            const setOpen = (open) => {
-                nav.classList.toggle('hidden', !open);
-                menu.setAttribute('aria-expanded', String(open));
-            };
-            menu.addEventListener('click', () => setOpen(nav.classList.contains('hidden')));
-            // the button is hidden once the links fit the bar (rotation, split view)
-            window.addEventListener('resize', () => { if (!menu.offsetParent) setOpen(false); });
-        }
-
         document.querySelectorAll('select[data-autosubmit]').forEach((sel) =>
             sel.addEventListener('change', () => sel.form.submit()));
     });

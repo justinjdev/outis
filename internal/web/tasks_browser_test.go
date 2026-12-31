@@ -49,12 +49,6 @@ func TestTasksPageRefreshesInRealBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Click measures the button, then clicks that point, and WaitVisible does not
-	// wait for .fade-in-up: until its first frames the page still sits 20px low,
-	// more than half the button, so the click misses and nothing is posted.
-	// Reduced motion only shortens the animation, it does not remove that jump.
-	if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`Promise.all(document.querySelector('.fade-in-up').getAnimations().map(a => a.finished)).then(() => true)`, chromedp.EvalAwaitPromise)); err != nil {
-		t.Fatal(err)
-	}
 	run(chromedp.Click(`#items-list button[hx-post]`), chromedp.WaitVisible(`#empty-state`))
 }
 

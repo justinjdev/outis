@@ -175,8 +175,8 @@ var (
 
 	// Delistd's own test email, never a broker reply
 	testEmailPatterns = phrases(
-		`delistd test email`,
-		`test email from delistd`,
+		`(outis|delistd) test email`,
+		`test email from (outis|delistd)`,
 		`this is a test email`,
 	)
 

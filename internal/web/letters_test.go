@@ -220,8 +220,8 @@ func TestLettersUseTheBuiltInList(t *testing.T) {
 func TestLettersAreLinkedForUSProfilesOnly(t *testing.T) {
 	s := lettersServer(t, smtptest.Start(t))
 	home := do(t, s, http.MethodGet, "/", false).Body.String()
-	if !strings.Contains(home, `<a href="/letters" class="nav-link`) || !strings.Contains(home, "11 letters are ready") {
-		t.Error("the dashboard does not lead to the letters")
+	if !strings.Contains(home, `<a href="/letters" class="nav-link`) || !strings.Contains(home, "Review 11 letters") {
+		t.Error("Home does not lead to the letters")
 	}
 	setOptions(s, func(c *config.Config) {
 		c.Profiles = slices.Clone(c.Profiles)
@@ -232,15 +232,15 @@ func TestLettersAreLinkedForUSProfilesOnly(t *testing.T) {
 	}
 }
 
-func TestDashboardDropsTheLettersOnceSent(t *testing.T) {
+func TestHomeDropsTheLettersOnceSent(t *testing.T) {
 	s := lettersServer(t, smtptest.Start(t))
 	for _, id := range broker.OperatorIDs {
 		if err := s.historyStore.Add(&history.Record{ProfileID: "default", BrokerID: id, BrokerName: id, Status: history.StatusSent, SentAt: time.Now()}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if home := do(t, s, http.MethodGet, "/", false).Body.String(); strings.Contains(home, "ready for you to review") {
-		t.Error("the dashboard still offers letters that went out")
+	if home := do(t, s, http.MethodGet, "/", false).Body.String(); strings.Contains(home, `class="btn btn-primary btn-lg"`) {
+		t.Error("Home still offers letters that went out")
 	}
 }
 

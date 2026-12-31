@@ -55,12 +55,12 @@ func (s *Server) handleAPIUnmatched(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(list) == 0 {
-		writeScanAlert(w, "info", "No unmatched replies found.", fmt.Sprintf("Nothing in the last %d days looks like a reply that Delistd could not place.", days))
+		writeScanAlert(w, "info", "No unmatched replies found.", fmt.Sprintf("Nothing in the last %d days looks like a reply that Outis could not place.", days))
 		return
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, `<div class="alert alert-info"><strong>%d unmatched reply(ies).</strong>
-		<p class="mt-1 text-sm">Delistd could not tell which broker these answer. Read one, then type the broker and file it: a reply you file counts as coming from that broker.</p>
+		<p class="mt-1 text-sm">Outis could not tell which broker these answer. Read one, then type the broker and file it: a reply you file counts as coming from that broker.</p>
 		<datalist id="unmatched-brokers">`, len(list))
 	sorted := append([]broker.Broker(nil), s.brokers().Brokers...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })

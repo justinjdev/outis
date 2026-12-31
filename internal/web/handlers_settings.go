@@ -113,7 +113,7 @@ func (s *Server) handleSettingsAutomation(w http.ResponseWriter, r *http.Request
 		}
 		s.config.Store(&newCfg)
 		if newCfg.Schedule.Enabled {
-			s.renderAutomationMessage(w, r, "Automation is on. Delistd runs "+schedule.EveryFor(newCfg.Schedule.IntervalHours)+" while this web app is open.", true)
+			s.renderAutomationMessage(w, r, "Automation is on. Outis runs "+schedule.EveryFor(newCfg.Schedule.IntervalHours)+" while this web app is open.", true)
 		} else {
 			s.renderAutomationMessage(w, r, "In-app automation is off.", true)
 		}
@@ -137,7 +137,7 @@ func (s *Server) handleSettingsAutomation(w http.ResponseWriter, r *http.Request
 			return
 		}
 		s.config.Store(&newCfg)
-		msg := "Delistd now runs " + schedule.EveryFor(hours) + "."
+		msg := "Outis now runs " + schedule.EveryFor(hours) + "."
 		if s.osInstalled() {
 			msg += " The scheduled job keeps its old times until you remove it and schedule it again."
 		}
@@ -161,7 +161,7 @@ func (s *Server) handleSettingsAutomation(w http.ResponseWriter, r *http.Request
 			s.renderAutomationMessage(w, r, "Couldn't install the scheduled job: "+err.Error(), false)
 			return
 		}
-		s.renderAutomationMessage(w, r, "Scheduled. Your OS now runs Delistd "+schedule.EveryFor(cfg.Schedule.IntervalHours)+", even when this web app is closed.", true)
+		s.renderAutomationMessage(w, r, "Scheduled. Your OS now runs Outis "+schedule.EveryFor(cfg.Schedule.IntervalHours)+", even when this web app is closed.", true)
 
 	case "remove":
 		if err := s.removeOS(); err != nil {

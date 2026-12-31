@@ -21,7 +21,7 @@
             <p class="text-sm"><span class="emph">{{.From}}</span> <span class="note">{{.ReceivedAt.Format "2 Jan 2006"}}</span></p>
             <p class="text-sm">{{.Subject}}</p>
             <pre class="bg-elevated border mt-2 p-4 rounded-lg text-sm whitespace-pre-wrap">{{.Body}}</pre>
-            {{if .ConfirmURL}}<p class="mt-2 note">They ask you to confirm: <a href="{{.ConfirmURL}}" target="_blank" rel="noopener noreferrer" class="link">{{.ConfirmURL}}</a> (Delistd does not open links for you.)</p>{{end}}
+            {{if .ConfirmURL}}<p class="mt-2 note">They ask you to confirm: <a href="{{.ConfirmURL}}" target="_blank" rel="noopener noreferrer" class="link">{{.ConfirmURL}}</a> (Outis does not open links for you.)</p>{{end}}
             {{if .FormURL}}<p class="mt-2 note">They ask for a form: <a href="{{.FormURL}}" target="_blank" rel="noopener noreferrer" class="link">{{.FormURL}}</a></p>{{end}}
         </div>
         {{else}}
@@ -67,7 +67,7 @@
     </form>
     {{end}}
 
-    <p class="mb-4 note">This email is off until you allow account deletion emails in Settings. Delistd never sends it on its own, not even from Automation. It is only sent when you click Send, and a second email to the same service waits 25 days. It counts toward the daily send limit with your broker requests. A reply is matched to it by the message it answers, then by the address you wrote to.</p>
+    <p class="mb-4 note">This email is off until you allow account deletion emails in Settings. Outis never sends it on its own, not even from Automation. It is only sent when you click Send, and a second email to the same service waits 25 days. It counts toward the daily send limit with your broker requests. A reply is matched to it by the message it answers, then by the address you wrote to.</p>
 
     {{if .Platform.DeleteURL}}<p class="note">They also have a page for it: <a href="{{.Platform.DeleteURL}}" target="_blank" rel="noopener noreferrer" class="link">{{.Platform.DeleteURL}}</a></p>{{end}}
 </div>

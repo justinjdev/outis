@@ -18,7 +18,7 @@ func dashboard(t *testing.T, s *Server) string {
 	return rec.Body.String()
 }
 
-// The nav-link rule (display: inline-flex) outranks .hidden, so without its own
+// The rule that makes links tall (display: inline-flex) outranks .hidden, so without its own
 // override the job pill is visible on every page even when nothing is sending.
 func TestJobPillStaysHiddenWithoutAJob(t *testing.T) {
 	body := dashboard(t, smokeServer(t))
@@ -29,7 +29,7 @@ func TestJobPillStaysHiddenWithoutAJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(css), ".site-nav-inner a.hidden { display: none; }") {
+	if !strings.Contains(string(css), ".site-nav-end a.hidden { display: none; }") {
 		t.Error("the hidden override for nav links is missing: the pill would show with no job running")
 	}
 }

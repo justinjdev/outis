@@ -50,7 +50,7 @@ func pageStrings(t *testing.T) []string {
 	for _, k := range []string{"Welcome back, {}", "Data removal evidence report - {}",
 		// the local-law banner and its settings checkbox only render for BR/MX/AR/ZA/GB profiles
 		"Your requests now use a template written for your country's law",
-		"Your profile country has its own data-protection law, so Delistd now sends a letter that cites it instead of the GDPR one. The letter is in English for the United Kingdom (UK GDPR) and in the local language elsewhere. It has not been reviewed by a local lawyer. Your history and past requests are unchanged.",
+		"Your profile country has its own data-protection law, so Outis now sends a letter that cites it instead of the GDPR one. The letter is in English for the United Kingdom (UK GDPR) and in the local language elsewhere. It has not been reviewed by a local lawyer. Your history and past requests are unchanged.",
 		"Template:", "Got it", "Keep the GDPR letter",
 		// shown on the account composer after a send whose history row was lost
 		"Sent. The history could not be saved; do not send it again.",
@@ -101,15 +101,15 @@ func goFragments() []string {
 		`<strong>No broker emails found.</strong> No emails from known data brokers in the last 7 days.`,
 		`<strong>Reclassification failed:</strong>`, `<strong>No responses to reclassify.</strong>`,
 		// unmatched.go: list, the box to file one, the answers
-		`<strong>No unmatched replies found.</strong> Nothing in the last 30 days looks like a reply that Delistd could not place.`,
-		`<div class="alert alert-info"><strong>3 unmatched reply(ies).</strong><p>Delistd could not tell which broker these answer. Read one, then type the broker and file it: a reply you file counts as coming from that broker.</p></div>`,
+		`<strong>No unmatched replies found.</strong> Nothing in the last 30 days looks like a reply that Outis could not place.`,
+		`<div class="alert alert-info"><strong>3 unmatched reply(ies).</strong><p>Outis could not tell which broker these answer. Read one, then type the broker and file it: a reply you file counts as coming from that broker.</p></div>`,
 		`<form><input class="input" placeholder="Broker"><button class="btn" type="submit">File under this broker</button></form>`,
 		`<strong>Pick a broker for this reply.</strong>`,
 		`<strong>That reply is no longer in the unmatched list.</strong> It may already be filed. Run the list again.`,
 		// complaint.Warnings, the zip's READ-ME-FIRST.txt (plain text, translated per part)
 		"<p>{} does not take a complaint without your postal address, and your profile has none. Add it to the profile and generate the complaints again, or write it into the letters by hand before sending.</p>",
 		"<p>The Personal Data Protection Board (KVKK article 14) takes a complaint within 30 days of the day you learned the controller's answer, and in any case no later than 60 days after your application. If the controller never answered, wait until its 30 days have run out and file between day 31 and day 60. A request sent more than 60 days ago can no longer be complained about; send a new request first.</p>",
-		"<p>The Australian regulator (OAIC) generally requires you to complain to the company first and give it 30 days to respond. Delistd's Australian follow-up letter is that complaint; turn on follow-up letters in Settings to send it. File a complaint with the OAIC only once 30 days have passed since the follow-up without an answer.</p>",
+		"<p>The Australian regulator (OAIC) generally requires you to complain to the company first and give it 30 days to respond. Outis's Australian follow-up letter is that complaint; turn on follow-up letters in Settings to send it. File a complaint with the OAIC only once 30 days have passed since the follow-up without an answer.</p>",
 		"<p>The Japanese PPC takes complaints about businesses by telephone only (03-6457-9849, in Japanese, weekdays 9:30-17:30) and does not accept them by email, post or in person. The Japanese file is a set of notes to read out on that call, not a letter to send.</p>",
 		`<strong>Could not file the reply:</strong>`,
 		`<span class="text-success text-sm"><strong>Filed under 1.</strong> Classified as 1.</span>`,

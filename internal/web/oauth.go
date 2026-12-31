@@ -175,7 +175,7 @@ func (s *Server) handleOAuthStart(w http.ResponseWriter, r *http.Request) {
 		user = strings.TrimSpace(r.FormValue("mail_address"))
 	}
 	if user == "" {
-		s.renderPartial(w, "partials/oauth-status.html", oauthView{Error: "Enter your Outlook.com address above first: Delistd checks that the sign-in belongs to it."})
+		s.renderPartial(w, "partials/oauth-status.html", oauthView{Error: "Enter your Outlook.com address above first: Outis checks that the sign-in belongs to it."})
 		return
 	}
 	c := oauth.NewClient(oauth.MicrosoftConsumers, config.OAuthClientID(clientID))

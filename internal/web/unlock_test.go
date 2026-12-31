@@ -61,7 +61,7 @@ func TestLockedServerRedirectsToUnlock(t *testing.T) {
 	}
 	rec = httptest.NewRecorder()
 	s.setupRouter().ServeHTTP(rec, loopbackRequest(http.MethodGet, "/unlock", nil))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Unlock Delistd") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Unlock Outis") {
 		t.Errorf("unlock page = %d", rec.Code)
 	}
 }
@@ -243,7 +243,7 @@ func TestErrorStatusPagesAndFragmentsStayHTMLAndTranslated(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: langCookie, Value: "de"}) //nolint:gosec // test client cookie
 	rec := httptest.NewRecorder()
 	s.setupRouter().ServeHTTP(rec, req)
-	if rec.Code != http.StatusTooManyRequests || !strings.Contains(rec.Body.String(), "Delistd entsperren") {
+	if rec.Code != http.StatusTooManyRequests || !strings.Contains(rec.Body.String(), "Outis entsperren") {
 		t.Errorf("429 page not translated: %d %.200s", rec.Code, rec.Body.String())
 	}
 

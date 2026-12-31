@@ -415,7 +415,7 @@ func TestServeUntilInterrupted(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("serve didn't stop on SIGINT")
 	}
-	mustContain(t, out, "Starting Delistd web UI", "Shutting down...")
+	mustContain(t, out, "Starting Outis web UI", "Shutting down...")
 }
 
 func freeTCPPort(t *testing.T) int {

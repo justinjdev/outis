@@ -344,7 +344,7 @@ func (s *Server) handlePipeline(w http.ResponseWriter, r *http.Request) {
 		htmlStatus(w, http.StatusInternalServerError)
 	}
 	s.renderWithCSRF(w, r, "pipeline.html", map[string]interface{}{
-		"Title": "Pipeline", "Pipeline": v, "InboxConfigured": cfg.InboxForProfile(active).Enabled,
+		"Title": "Replies", "Pipeline": v, "InboxConfigured": cfg.InboxForProfile(active).Enabled,
 		"InboxActions": inboxActions, "Steps": pipelineSteps,
 	})
 }
@@ -360,7 +360,7 @@ type inboxAction struct {
 
 var inboxActions = []inboxAction{
 	{ID: "scan-inbox-btn", Class: "btn btn-primary", Post: "/api/inbox/scan", Label: "Scan Inbox", Icon: "mail", Spinner: "scan-spinner", DaysID: "scan-days", DaysDefault: 7, TipWidth: "w-72",
-		Tip: `Fetches the broker emails of the last 7 days (or the number of days you set) and extracts opt-out form links. Processed emails are automatically moved to a "Delistd" folder in your inbox. Replies from unverified senders are flagged for review and do not change a broker's status.`},
+		Tip: `Fetches the broker emails of the last 7 days (or the number of days you set) and extracts opt-out form links. Processed emails are automatically moved to a "Outis" folder in your inbox. Replies from unverified senders are flagged for review and do not change a broker's status.`},
 	{ID: "reclassify-btn", Class: "btn btn-secondary", Post: "/api/inbox/reclassify", Label: "Reclassify", Icon: "refresh", Spinner: "reclassify-spinner", TipWidth: "w-64",
 		Tip: "Re-analyzes previously scanned emails to extract form URLs that may have been missed. Use if forms aren't showing up."},
 	{ID: "bounces-btn", Class: "btn btn-secondary", Post: "/api/inbox/bounces", Label: "Check bounces", DaysID: "bounce-days", DaysDefault: 30, TipWidth: "w-64",
@@ -374,6 +374,6 @@ var inboxActions = []inboxAction{
 var pipelineSteps = []struct{ Lead, Rest template.HTML }{
 	{"Send removal requests", ` from the <a href="/brokers" class="text-accent hover:underline">Brokers</a> page`},
 	{"Wait for responses", " (usually 1-7 days)"},
-	{`Click "Scan Inbox"`, ` to fetch broker emails and extract opt-out form links (emails are moved to a "Delistd" folder)`},
+	{`Click "Scan Inbox"`, ` to fetch broker emails and extract opt-out form links (emails are moved to a "Outis" folder)`},
 	{`Check "Action Required"`, " below for forms that need manual completion"},
 }
