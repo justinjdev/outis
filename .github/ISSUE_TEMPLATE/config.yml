@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Setup help
-    url: https://github.com/justinjdev/outis/blob/outis/docs/getting-started.md
-    about: The step by step guide, with troubleshooting. If it doesn't answer your question, use the feedback form.
+    url: https://github.com/justinjdev/outis/blob/outis/README.md#first-use
+    about: The first steps, one by one. If they don't answer your question, use the feedback form.
   - name: Security vulnerability
     url: https://github.com/justinjdev/outis/blob/outis/CONTRIBUTING.md#reporting-a-security-problem
     about: Please read this first, and don't put the details in a public issue.
