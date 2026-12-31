@@ -52,7 +52,10 @@ type Broker struct {
 	ResponseTime string   `yaml:"response_time,omitempty"` // what their policy says
 	Sources      []string `yaml:"sources,omitempty"`
 	Researched   string   `yaml:"researched,omitempty"` // YYYY-MM-DD
-	Guide        bool     `yaml:"guide,omitempty"`      // give a long-tail broker its own guide page
+	// AlsoCovers lists other sites an opt-out here may clear too. The Texas
+	// letter names them.
+	AlsoCovers []string `yaml:"also_covers,omitempty"`
+	Guide      bool     `yaml:"guide,omitempty"` // give a long-tail broker its own guide page
 }
 
 // BrokerDatabase is the top level of a broker YAML document.

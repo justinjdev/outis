@@ -1,0 +1,59 @@
+Dear {{.BrokerName}} privacy team,
+
+I am a Texas resident making a request under the Texas Data Privacy and Security Act (TDPSA), Texas Business and Commerce Code chapter 541.
+
+DETAILS TO FIND MY RECORDS
+- Name: {{.FullName}}
+{{- if .OtherNames}}
+- Also known as: {{.OtherNames}}
+{{- end}}
+- Email: {{.Email}}
+{{- if .OtherEmails}}
+- Other emails I have used: {{.OtherEmails}}
+{{- end}}
+{{- if .Phone}}
+- Phone: {{.Phone}}
+{{- end}}
+{{- if .OtherPhones}}
+- Other phone numbers: {{.OtherPhones}}
+{{- end}}
+{{- if .Address}}
+- Street address: {{.Address}}
+{{- end}}
+{{- if .City}}
+- City: {{.City}}
+{{- end}}
+{{- if .State}}
+- State or province: {{.State}}
+{{- end}}
+{{- if .ZipCode}}
+- Postal code: {{.ZipCode}}
+{{- end}}
+{{- if .Country}}
+- Country: {{.Country}}
+{{- end}}
+{{- if .OtherAddresses}}
+- Previous addresses: {{.OtherAddresses}}
+{{- end}}
+{{- if .DateOfBirth}}
+- Date of birth: {{.DateOfBirth}}
+{{- end}}
+
+WHAT I ASK YOU TO DO
+1. Delete all personal data you have obtained about me, whatever its source (§ 541.051(b)(3)).
+2. Remove every listing or profile of me from public display.
+3. Opt me out of the sale of my personal data, targeted advertising and profiling (§ 541.051(b)(5)).
+4. Keep only the minimum needed to make sure my data stays deleted (§ 541.052(f)).
+5. Apply this to every website and service you operate or supply with my data
+{{- if .AlsoCovers}}, including, where that applies, {{.AlsoCovers}}{{end}}.
+6. Confirm in writing what you removed and from which websites. If any site above needs a separate request, please tell me where to send it.
+
+Please use the details above only to find my records and carry out this request.
+
+Section 541.052 requires a response without undue delay and within 45 days. If you decline any part of this request, please give your reasons and explain how I can appeal under § 541.053.
+
+If you need anything more to verify my identity, reply to {{.Email}}.
+
+Thank you,
+{{.FullName}}
+{{.Date}}

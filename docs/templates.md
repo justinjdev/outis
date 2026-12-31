@@ -11,6 +11,7 @@
 | `ai-provider` | GDPR Articles 15, 17, 19 and 21 for AI providers (English; access to chat history, account data, uploads and training data, erasure, objection to AI training). Not selectable: sent automatically to brokers of category `ai-provider`, which are skipped unless `options.ai_providers` is on (or you name the category or a broker), to every profile whatever its country, language or template (a `custom` template still wins) | one calendar month (Article 12(3)) |
 | `ccpa` | California Consumer Privacy Act, Civil Code § 1798.105 | 45 days |
 | `cpa` | Colorado Privacy Act, C.R.S. § 6-1-1306(1)(d), with the Colorado Attorney General's rules (4 CCR 904-3) | 45 days, extendable once by 45 |
+| `tdpsa` | Texas Data Privacy and Security Act, Tex. Bus. & Com. Code §§ 541.051 to 541.053 | 45 days, extendable once by 45 |
 | `generic` | GDPR, CCPA/CPRA, VCDPA and CPA together; works anywhere | 30 days requested |
 | `lgpd` | Brazil, LGPD art. 18 (Brazilian Portuguese) | 30 days requested |
 | `lfpdppp` | Mexico, LFPDPPP ARCO rights (Spanish) | 30 days requested |
@@ -55,7 +56,7 @@ The Australian follow-up (`privacyau-followup`, English) is a formal complaint t
 
 **Custom templates.** `template: custom` with `custom_template: |` takes a Go text template. An optional first line `Subject: ...` sets the subject. The fields are `FullName`, `FirstName`, `LastName`, `Email`, `Address`, `City`, `State`, `ZipCode`, `Country`, `Phone`, `DateOfBirth`, `OtherNames`, `OtherEmails`, `OtherAddresses`, `OtherPhones`, `BrokerName`, `BrokerEmail`, `BrokerWebsite`, `BrokerOptOut`, `Date`, `Year` and `Month`; wrap optional ones in `{{if}}` as the built-in letters do. Settings has a "Custom template text" box. Preview with `delistd draft <broker-id>`.
 
-Which to pick: EU and EEA residents use `gdpr`, UK residents get `ukgdpr` automatically; California residents `ccpa`; Colorado residents `cpa`; Brazil, Mexico, Argentina, South Africa, Japan, South Korea, Turkey, Russia, mainland China, Taiwan, Hong Kong, Australia, Malaysia, Indonesia, Vietnam, Saudi Arabia, the United Arab Emirates, Egypt and Singapore get their own automatically too; everyone else `generic`. [EU-NOTES.md](../EU-NOTES.md) covers the EU side.
+Which to pick: EU and EEA residents use `gdpr`, UK residents get `ukgdpr` automatically; California residents `ccpa`; Colorado residents `cpa`; Texas residents `tdpsa`; Brazil, Mexico, Argentina, South Africa, Japan, South Korea, Turkey, Russia, mainland China, Taiwan, Hong Kong, Australia, Malaysia, Indonesia, Vietnam, Saudi Arabia, the United Arab Emirates, Egypt and Singapore get their own automatically too; everyone else `generic`. [EU-NOTES.md](../EU-NOTES.md) covers the EU side.
 
 ## Authorities
 

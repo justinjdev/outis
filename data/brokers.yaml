@@ -57,13 +57,19 @@ brokers:
       researched: "2026-10-25"
     - id: whitepages
       name: Whitepages
-      email: ""
+      email: privacyrequest@whitepages.com
       website: https://www.whitepages.com
       opt_out_url: https://www.whitepages.com/suppression-requests
       search_url: https://www.whitepages.com/name/{first}-{last}
       region: us
       category: people-search
-      notes: Search link checked in a browser on 2026-12-20 (opens the name results page; a multi-word first name and an accented name also resolve, the site normalises both; the state form was not checked). Email bounced on 2026-08-20; use the opt_out_url web form instead - no working email found for this broker. A second entry (Whitepages, Inc., legal@whitepages.com, https://www.whitepages.com/privacy/consumer-rights) was merged into this one on 2026-09-12 - same legal entity/site; the consumer-rights form is an alternate channel.
+      notes: Search link checked in a browser on 2026-12-20 (opens the name results page; a multi-word first name and an accented name also resolve, the site normalises both; the state form was not checked). privacyrequest@whitepages.com read on the Consumer Privacy Rights page (last updated 2026-12-02) on 2026-12-31. The page gives it for opt-out and deletion in its California section; its section for Texas and other states points to the FAQ for removing a listing and to support@whitepages.com for other requests and appeals. An earlier address bounced on 2026-08-20. A second entry (Whitepages, Inc., legal@whitepages.com, https://www.whitepages.com/privacy/consumer-rights) was merged into this one on 2026-09-12 - same legal entity/site; the consumer-rights form is an alternate channel.
+      sources:
+        - https://www.whitepages.com/privacy/consumer-rights
+      researched: "2026-12-31"
+      also_covers:
+        - 411.com
+        - peoplesearch.com
     - id: intelius
       name: Intelius
       email: privacy@intelius.com
@@ -6884,6 +6890,17 @@ brokers:
       region: us
       category: people-search
       notes: From the California and Oregon data-broker registries (2026); contact details as the broker filed them.
+      also_covers:
+        - truepeoplesearch.com
+        - fastpeoplesearch.com
+        - usphonebook.com
+        - searchpeoplefree.com
+        - smartbackgroundchecks.com
+        - peoplesearchnow.com
+        - advancedbackgroundchecks.com
+        - cyberbackgroundchecks.com
+        - fastbackgroundcheck.com
+        - usa-people-search.com
     - id: phantom-data-llc
       name: PHANTOM DATA LLC
       email: support@phantomdata.io

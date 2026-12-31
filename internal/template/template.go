@@ -41,6 +41,8 @@ var subjects = map[string]string{
 	"ccpa":               "CCPA Data Deletion Request - Right to Delete Personal Information",
 
 	"cpa": "Colorado Privacy Act (CPA) Request - Deletion & Opt-Out of Sale of Personal Data",
+
+	"tdpsa": "Texas Data Privacy and Security Act Request - Deletion and Opt-Out of Sale",
 }
 
 // langSubjects holds the gdpr.<lang> and gdpr-followup.<lang> subject lines.
@@ -131,6 +133,7 @@ type EmailData struct {
 	BrokerEmail   string
 	BrokerWebsite string
 	BrokerOptOut  string
+	AlsoCovers    string // comma-separated other sites the request may clear
 
 	// when and what
 	Date string
@@ -501,6 +504,7 @@ func newEmailData(name string, p config.Profile, b broker.Broker, now time.Time)
 		BrokerEmail:    b.Email,
 		BrokerWebsite:  b.Website,
 		BrokerOptOut:   b.OptOutURL,
+		AlsoCovers:     strings.Join(b.AlsoCovers, ", "),
 		Date:           date,
 		Year:           now.Year(),
 		Month:          now.Format("January"),

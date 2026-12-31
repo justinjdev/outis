@@ -2681,6 +2681,17 @@ brokers:
       region: us
       category: people-search
       notes: From the California and Oregon data-broker registries (2026); contact details as the broker filed them.
+      also_covers:
+        - truepeoplesearch.com
+        - fastpeoplesearch.com
+        - usphonebook.com
+        - searchpeoplefree.com
+        - smartbackgroundchecks.com
+        - peoplesearchnow.com
+        - advancedbackgroundchecks.com
+        - cyberbackgroundchecks.com
+        - fastbackgroundcheck.com
+        - usa-people-search.com
     - id: pludo-inc
       name: Pludo Inc
       email: privacy@cashmereai.com

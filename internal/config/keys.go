@@ -18,7 +18,7 @@ import (
 // BuiltinTemplates are the request templates that ship with Delistd
 // (internal/template/templates); options.template also accepts "custom".
 var BuiltinTemplates = func() []string {
-	t := []string{"gdpr", "ccpa", "cpa", "generic"}
+	t := []string{"gdpr", "ccpa", "cpa", "tdpsa", "generic"}
 	for _, l := range LocalLaws {
 		t = append(t, l.ID)
 	}
