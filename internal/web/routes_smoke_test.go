@@ -123,16 +123,6 @@ func TestGETRoutesRenderWithoutError(t *testing.T) {
 			}
 		})
 	}
-
-	// Routes that are intentional redirects.
-	for _, route := range []string{"/forms"} {
-		req := loopbackRequest(http.MethodGet, route, nil)
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
-		if rec.Code != http.StatusFound {
-			t.Errorf("%s: got %d, want 302", route, rec.Code)
-		}
-	}
 }
 
 // A brand-new install (no config yet) must not 500 anywhere in the wizard, and

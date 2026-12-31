@@ -15,10 +15,6 @@ import (
 
 // The "forms" routes predate the unified Action Needed page; the list moved
 // to /tasks and the two actions now set the pipeline stage.
-func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
-	http.Redirect(w, r, "/tasks", http.StatusFound)
-}
-
 func (s *Server) handleFormComplete(w http.ResponseWriter, r *http.Request) {
 	s.settleForm(w, r, history.PipelineConfirmed)
 }

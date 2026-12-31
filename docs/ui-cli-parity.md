@@ -52,7 +52,8 @@ The web UI is available in 35 languages (footer picker, else the browser's langu
 | Home (`/`) | US profiles: the eye and every company in scope, by who has to act next (the first 8 of each group). Others: response pipeline, coverage progress, recent activity | `pipeline` |
 | Brokers (`/brokers`) | List with filters, per-broker send, exclude, mark sent or bounced, Send to All, the email page (`/brokers/<id>/email`), drafts download, "+ Add broker" (`/brokers/new`) | `brokers list`, `send`, `draft`, `mark-sent`, `bounces mark`, `brokers add` |
 | Pipeline (`/pipeline`) | Status cards, response filters and search, response review and setting a reply's type by hand (`/pipeline/responses/<id>`), inbox scan, rescan, reclassify, bounce check, unmatched replies and filing one under a broker | `pipeline`, `monitor`, `bounces clear` |
-| Tasks (`/tasks`) and Forms (`/forms`) | What needs you: forms, confirmation links, notes, screenshots, a helper per task; complete or skip | `fill`, `pipeline` |
+| Tasks (`/tasks`) | What needs you: forms, confirmation links, notes, screenshots, a helper per task; complete or skip | `fill`, `pipeline` |
+| Forms (`/forms`) | US profiles: companies that only take a web form, the biggest 20 first; open the form, copy your details (`/forms/<id>`), mark it sent, leave it out or bring it back | `brokers list`, `mark-sent` |
 | History (`/history`) | Every request; Export evidence (`/export`), Complaint letters (`/export/complaints.zip`) | `pipeline requests`, `export`, `complaint` |
 | Accounts (`/accounts`) | The account deletion checklist, marks, the optional deletion email (`/accounts/<id>/email`) | `social` |
 | Automation (`/automation`) | Approve or review batches an MCP agent proposed | `mcp approve`, `mcp pending` |

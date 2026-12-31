@@ -115,6 +115,8 @@ func standing(b BrokerWithStatus, req *history.Record, action string, confirmed,
 		return groupYou, "The letter may not have gone out. Check your Sent mail", "/history"
 	}
 	switch req.Template {
+	case history.MethodForm:
+		return groupWaiting, "You sent its form " + req.SentAt.Format(noteDay), ""
 	case "tdpsa", "ccpa", "cpa": // a deadline these laws set; other letters only ask
 		due := evidence.DeadlineFor(req.Template, req.SentAt)
 		if now.After(due) {
@@ -199,22 +201,28 @@ func (s *Server) homeData(p config.NamedProfile, now time.Time) (map[string]any,
 		return nil, err
 	}
 	others := s.everyoneRows(p.ID)
-	if rows = append(rows, others...); len(rows) == 0 {
+	rows = append(rows, others...)
+	requests, err := s.latestRequests(p.ID)
+	if err != nil {
+		return nil, err
+	}
+	forms := 0 // companies that only take a form, and were not sent it
+	formOnly, _ := s.formRows(p)
+	for _, b := range formOnly {
+		if formSettled(requests[b.ID]) {
+			rows = append(rows, b)
+		} else {
+			forms++
+		}
+	}
+	if len(rows) == 0 {
 		return nil, nil
 	}
-	requests := map[string]*history.Record{}
 	confirmed := map[string]time.Time{}
 	var actions history.ActionItems
 	var askedByEmail map[string]time.Time
 	linked := map[string]bool{} // companies whose form is known, and so in actions while it is open
 	if store := s.historyStore; store != nil {
-		latest, err := store.LatestRequests(p.ID)
-		if err != nil {
-			return nil, err
-		}
-		for i := range latest {
-			requests[latest[i].BrokerID] = &latest[i]
-		}
 		replies, err := store.GetBrokerResponses(p.ID, "success", false, -1)
 		if err != nil {
 			return nil, err
@@ -230,11 +238,11 @@ func (s *Server) homeData(p config.NamedProfile, now time.Time) (map[string]any,
 		if askedByEmail, err = store.FormRepliesWaiting(p.ID, now); err != nil {
 			return nil, err
 		}
-		forms, err := store.GetFormsWithStatus(p.ID)
+		answers, err := store.GetFormsWithStatus(p.ID)
 		if err != nil {
 			return nil, err
 		}
-		for _, f := range forms {
+		for _, f := range answers {
 			linked[f.BrokerID] = true
 		}
 	}
@@ -307,7 +315,7 @@ func (s *Server) homeData(p config.NamedProfile, now time.Time) (map[string]any,
 	return map[string]any{
 		"Title": "Home", "Headline": headline, "Lead": lead, "Left": left, "Eye": eye(counts), "EyeLabel": label,
 		"Groups":  slices.DeleteFunc(groups, func(g homeGroup) bool { return len(g.Companies) == 0 }),
-		"NeedYou": needYou, "Letters": letters, "Unwritten": unwritten, "Others": hidden, "Brokers": s.brokerTotal(),
+		"NeedYou": needYou, "Letters": letters, "Unwritten": unwritten, "Others": hidden, "Forms": forms, "Brokers": s.brokerTotal(),
 	}, nil
 }
 

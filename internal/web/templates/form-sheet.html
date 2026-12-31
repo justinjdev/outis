@@ -1,0 +1,38 @@
+{{- /* Copyright the Delistd contributors. SPDX-License-Identifier: MIT */ -}}
+{{define "content"}}
+<div class="max-w-4xl" translate="no" lang="en">
+    <p class="mb-4"><a href="/forms" class="underline">All forms</a></p>
+    <h1 class="page-title">{{.Company.Name}}</h1>
+    {{with .Company.Why}}<p class="lede mb-4">{{.}}</p>{{end}}
+    {{with .Company.Letter}}<div class="alert alert-info mb-4">The letter to {{.}} already asks about this site. Wait for that answer before you spend time here.</div>{{end}}
+    <p class="mb-6">{{with .Company.Expect}}{{.}} {{end}}Give it only what it marks as required, and never a photo of your ID.</p>
+
+    <div class="cluster mb-6">
+        <a href="{{.Company.URL}}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Open the form</a>
+        {{with .Company.Search}}<a href="{{.}}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Look for your listing</a>{{end}}
+    </div>
+
+    <h2 class="emph">Your details</h2>
+    <p class="note mb-2">Click one to copy it, then paste it into the form.</p>
+    <div class="gap-3 grid grid-cols-1 lg:grid-cols-2 mb-6">
+        {{range .Details}}
+        <button type="button" class="bg-elevated copy-field cursor-pointer flex items-center justify-between p-3 rounded-lg transition-colors" data-value="{{.Value}}">
+            <span class="text-left"><span class="note block">{{.Label}}</span><span class="emph">{{.Value}}</span></span>
+            {{icon "clipboard-copy" "w-5 h-5"}}
+        </button>
+        {{end}}
+    </div>
+
+    {{if .Sent}}
+    <div class="alert alert-success">You sent this form on {{.Company.SentOn}}.</div>
+    {{else}}
+    <div class="cluster">
+        <form method="POST" action="/forms/{{.Company.ID}}/sent"><button type="submit" class="btn btn-primary">I sent it</button></form>
+        <form method="POST" action="/forms/{{.Company.ID}}/leave"><button type="submit" class="btn btn-ghost">Leave it out</button></form>
+    </div>
+    <p class="note mt-2">Home then shows it as waiting. If it emails you a link to confirm, open that too, or nothing happens.</p>
+    {{end}}
+</div>
+{{end}}
+
+{{template "layout" .}}

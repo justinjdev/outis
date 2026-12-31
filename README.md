@@ -24,6 +24,7 @@ Nobody can tell which brokers have you, so many will answer that they hold nothi
 - It has no servers and no account. Your details leave your computer only in the emails it sends for you.
 - It has a letter for the Texas Data Privacy and Security Act, plus Delistd's letters for California, Colorado, the EU, the UK and others.
 - It reads replies in your mailbox if you turn that on, and tells you which ones need you.
+- For companies that only take a web form, the **Forms** page (linked from Home and Letters) opens each form with your details beside it to copy, the 20 biggest first. You send these yourself, and it is optional.
 - When a company answers "use our web form", it can reply once and ask for the request to be handled by email. This is off until you read and approve the wording.
 
 ## What it does not do

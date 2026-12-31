@@ -125,6 +125,10 @@ func (s *Server) pageRoutes() []route {
 		{mPost, "/tasks/{taskID}/complete", s.handleTaskComplete},
 		{mPost, "/tasks/{taskID}/skip", s.handleTaskSkip},
 		{mGet, "/forms", s.handleForms},
+		{mGet, "/forms/{brokerID}", s.handleFormSheet},
+		{mPost, "/forms/{brokerID}/sent", s.handleFormSent},
+		{mPost, "/forms/{brokerID}/leave", s.handleFormLeave},
+		{mPost, "/forms/{brokerID}/return", s.handleFormReturn},
 		{mPost, "/forms/{brokerID}/complete", s.handleFormComplete},
 		{mPost, "/forms/{brokerID}/skip", s.handleFormSkip},
 

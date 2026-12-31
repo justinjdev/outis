@@ -40,7 +40,7 @@
     </section>
     {{end}}
 
-    <p class="who-more">{{if .Others}}<a href="/tasks">{{.Others}} more from the broker list need{{if eq .Others 1}}s{{end}} you</a>. {{end}}Outis knows {{.Brokers}} companies. The ones without an email address, or that only handle other countries, are in the <a href="/brokers">broker list</a>.</p>
+    <p class="who-more">{{if .Others}}<a href="/tasks">{{.Others}} more from the broker list need{{if eq .Others 1}}s{{end}} you</a>. {{end}}{{if .Forms}}{{.Forms}} more only take{{if eq .Forms 1}}s{{end}} a web form. <a href="/forms">Send the biggest ones yourself</a>. {{end}}Outis knows {{.Brokers}} companies. The ones without an email address, or that only handle other countries, are in the <a href="/brokers">broker list</a>.</p>
 </div>
 {{end}}
 

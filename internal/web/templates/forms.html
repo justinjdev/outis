@@ -1,0 +1,59 @@
+{{- /* Copyright the Delistd contributors. SPDX-License-Identifier: MIT */ -}}
+{{define "forms-row"}}
+<li translate="no" lang="en"><a href="/forms/{{.ID}}"><span><span class="emph">{{.Name}}</span>{{if .Why}}<span class="note block">{{.Why}}</span>{{end}}{{if .Letter}}<span class="note block">The letter to {{.Letter}} already asks about this site.</span>{{end}}</span><span aria-hidden="true">{{icon "arrow-right" "w-4 h-4"}}</span></a></li>
+{{end}}
+
+{{define "content"}}
+<div class="max-w-4xl" translate="no" lang="en">
+    <h1 class="page-title">Forms</h1>
+    <p class="lede mb-6">These companies take no email, only their own web form. You fill those in yourself, with your details ready to copy. This is optional: the <a href="/letters" class="underline">letters</a> need none of it.</p>
+
+    {{if .Asked}}<div class="alert alert-warning mb-6">{{.Asked}} compan{{if eq .Asked 1}}y{{else}}ies{{end}} answered your letter by asking for a form. <a href="/tasks" class="underline">Do {{if eq .Asked 1}}that one{{else}}those{{end}} first</a>.</div>{{end}}
+
+    {{if .First}}
+    <section id="first" class="mb-6" aria-labelledby="first-title">
+        <h2 id="first-title" class="emph mb-2">Start with these {{len .First}}</h2>
+        <ul class="ledger-rows">{{range .First}}{{template "forms-row" .}}{{end}}</ul>
+    </section>
+    {{end}}
+
+    {{if .Sent}}
+    <section id="sent" class="mb-6" aria-labelledby="sent-title">
+        <h2 id="sent-title" class="emph mb-2">Sent</h2>
+        <ul class="ledger-rows">
+            {{range .Sent}}<li><span>{{.Name}}</span><span class="note">{{if .Confirmed}}It confirmed{{else}}You sent it on {{.SentOn}}{{end}}</span></li>{{end}}
+        </ul>
+    </section>
+    {{end}}
+
+    {{if .Rest}}
+    <section id="rest" class="mb-6" aria-labelledby="rest-title">
+        <h2 id="rest-title" class="emph">{{.RestCount}} more</h2>
+        <p class="note mb-2">Smaller or more specialized. Nobody expects you to do them all.</p>
+        <ul class="letter-list">
+            {{range .Rest}}
+            <li class="letter">
+                <details>
+                    <summary><span class="emph">{{.Name}}</span> <span class="note">{{len .Companies}} compan{{if eq (len .Companies) 1}}y{{else}}ies{{end}}</span></summary>
+                    <ul class="ledger-rows">{{range .Companies}}{{template "forms-row" .}}{{end}}</ul>
+                </details>
+            </li>
+            {{end}}
+        </ul>
+    </section>
+    {{end}}
+
+    {{if .LeftOut}}
+    <section id="left" class="mb-6" aria-labelledby="left-title">
+        <h2 id="left-title" class="emph mb-2">Left out</h2>
+        <ul class="ledger-rows">
+            {{range .LeftOut}}<li><span>{{.Name}}</span><form method="POST" action="/forms/{{.ID}}/return"><button type="submit" class="btn btn-ghost btn-sm">Bring back</button></form></li>{{end}}
+        </ul>
+    </section>
+    {{end}}
+
+    {{if not (or .First .Rest .Sent .LeftOut)}}<div class="alert alert-info">No company in your list needs a form.</div>{{end}}
+</div>
+{{end}}
+
+{{template "layout" .}}

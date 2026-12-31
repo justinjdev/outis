@@ -1,0 +1,283 @@
+// Copyright the Delistd contributors.
+// SPDX-License-Identifier: MIT
+
+package web
+
+import (
+	"cmp"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/drumandbytes/delistd/internal/broker"
+	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/go-chi/chi/v5"
+)
+
+// firstForm is a company worth doing before the others, with what a person
+// meets at its form. The facts are from the notes in data/brokers.yaml and
+// docs/findings-forms.md.
+type firstForm struct{ ID, Why, Expect string }
+
+const (
+	needsListing = "It asks for the link to your listing, so find yourself on the site first."
+	unread       = "We could not read this page ourselves, so follow what it says there."
+	pickDelete   = "Choose deletion or “do not sell” if it offers several requests."
+)
+
+var firstForms = []firstForm{
+	{"spokeo", "One of the biggest people-search sites.", needsListing},
+	{"radaris", "A big people-search site.", unread + " It may be offline."},
+	{"national-public-data", "People search. It had a very large data breach in 2024.", needsListing + " It then asks for your email address."},
+	{"peoplewhiz", "People search.", "It asks for your full name, city, state and age."},
+	{"private-records", "People search and public records.", "You look yourself up and pick your listing. Then click the link it emails you."},
+	{"allpeople", "People search.", "You look yourself up and pick your listing. Then click the link it emails you."},
+	{"propertyrecs", "Property records with names and addresses.", unread},
+	{"publicrecords-info", "Public records search.", "The removal covers only this site."},
+	{"spy-dialer", "Looks up who owns a phone number.", "Have your phone number ready."},
+	{"searchbug", "People and phone search for businesses.", "It may ask you to prove who you are."},
+	{"tracers", "Background data for investigators and companies.", pickDelete},
+	{"liveramp", "Links people’s details across a great many advertisers.", "Its privacy page leads to the form. It may ask you to prove who you are."},
+	{"epsilon", "One of the biggest marketing databases. It also answers for Lotame.", pickDelete},
+	{"oracle-data-cloud", "Collected marketing data under the names BlueKai and Datalogix.", "Look for the form among the privacy choices."},
+	{"neustar-transunion", "Identity and marketing data, owned by TransUnion.", pickDelete},
+	{"infutor-data-solutions", "Sells consumer identity data to marketers.", "Its privacy center leads to the form."},
+	{"claritas", "Sorts households into marketing groups.", "It does not answer if it cannot check who you are."},
+	{"wiland", "Marketing data from shops and charities.", "It takes requests only through this page."},
+	{"alliant-cooperative-data-solutions", "Pools purchase data from many companies.", "The policy page links the form. " + pickDelete},
+	{"i360", "Voter and consumer data for political campaigns.", pickDelete},
+}
+
+type formCompany struct {
+	ID, Name, Why, Expect, SentOn string
+	URL, Search                   string
+	Letter                        string // the company whose letter already names this site
+	Confirmed                     bool
+}
+
+type formKind struct {
+	Name      string
+	Companies []formCompany
+}
+
+// takesForm reports whether b can only be asked through its own web form, by
+// someone it may know by name.
+func takesForm(b broker.Broker, us bool) bool {
+	u, err := url.Parse(b.OptOutURL)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" &&
+		strings.TrimSpace(b.Email) == "" && b.Category != broker.DeviceIDCategory && (!us || b.Region != "eu")
+}
+
+// formRows are the companies for the Forms page. The ones a person left out by
+// name are in left.
+func (s *Server) formRows(p config.NamedProfile) (rows, left []BrokerWithStatus) {
+	us := inUS(p)
+	named := broker.Set(s.getConfig().Options.ExcludedBrokers)
+	for _, b := range s.listBrokers(p.ID, brokerQuery{ShowExcluded: true}) {
+		switch {
+		case !takesForm(b.Broker, us):
+		case !b.Excluded:
+			rows = append(rows, b)
+		case named[strings.ToLower(b.ID)]:
+			left = append(left, b)
+		}
+	}
+	return rows, left
+}
+
+// formSettled reports whether req, a company's latest request, leaves nothing
+// to do at its form: it was sent, or the company has answered already.
+func formSettled(req *history.Record) bool {
+	return req != nil && (answered(req) || req.Template == history.MethodForm && req.Status.MayHaveGone())
+}
+
+func answered(req *history.Record) bool {
+	return req.PipelineStatus == history.PipelineConfirmed || req.PipelineStatus == history.PipelineNoData
+}
+
+// latestRequests is the profile's newest request per company.
+func (s *Server) latestRequests(profileID string) (map[string]*history.Record, error) {
+	requests := map[string]*history.Record{}
+	if s.historyStore == nil {
+		return requests, nil
+	}
+	latest, err := s.historyStore.LatestRequests(profileID)
+	for i := range latest {
+		requests[latest[i].BrokerID] = &latest[i]
+	}
+	return requests, err
+}
+
+// namedInLetters maps a site to the operator whose letter asks about it too.
+func (s *Server) namedInLetters() map[string]string {
+	sites := map[string]string{}
+	for _, id := range broker.OperatorIDs {
+		if b := s.brokers().FindByID(id); b != nil {
+			for _, site := range b.AlsoCovers {
+				sites[strings.ToLower(site)] = b.Name
+			}
+		}
+	}
+	return sites
+}
+
+func (s *Server) formCompany(p config.NamedProfile, b BrokerWithStatus, letters map[string]string) formCompany {
+	c := formCompany{ID: b.ID, Name: b.Name, URL: b.OptOutURL, Letter: letters[b.Domain()], SentOn: b.LastSent}
+	if i := slices.IndexFunc(firstForms, func(f firstForm) bool { return f.ID == b.ID }); i >= 0 {
+		c.Why, c.Expect = firstForms[i].Why, firstForms[i].Expect
+	}
+	if b.HasNameSearch() {
+		c.Search = b.Website
+		if link, ok := b.SearchLink(p.SearchFields()); ok {
+			c.Search = link
+		}
+	}
+	return c
+}
+
+func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
+	if cfg := s.getConfig(); cfg == nil || !cfg.HasProfile() {
+		http.Redirect(w, r, "/setup", http.StatusFound)
+		return
+	}
+	p := s.activeProfile(r)
+	requests, err := s.latestRequests(p.ID)
+	if err != nil {
+		http.Error(w, "Could not read your history: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	asked := 0
+	if store := s.historyStore; store != nil {
+		actions, err := store.GetActionItems(p.ID)
+		if err != nil {
+			http.Error(w, "Could not read your history: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		asked = actions.FormsToFill()
+	}
+
+	letters := s.namedInLetters()
+	var first, sent, left []formCompany
+	var rest []formKind
+	open := 0
+	rows, out := s.formRows(p)
+	for _, b := range rows {
+		c := s.formCompany(p, b, letters)
+		if req := requests[b.ID]; formSettled(req) {
+			c.Confirmed = answered(req)
+			sent = append(sent, c)
+			continue
+		}
+		open++
+		if c.Why != "" {
+			first = append(first, c)
+			continue
+		}
+		kind := cmp.Or(brokerKinds[b.Category], "Other")
+		i := slices.IndexFunc(rest, func(k formKind) bool { return k.Name == kind })
+		if i < 0 {
+			i = len(rest)
+			rest = append(rest, formKind{Name: kind})
+		}
+		rest[i].Companies = append(rest[i].Companies, c)
+	}
+	for _, b := range out {
+		left = append(left, s.formCompany(p, b, letters))
+	}
+	place := func(c formCompany) int {
+		return slices.IndexFunc(firstForms, func(f firstForm) bool { return f.ID == c.ID })
+	}
+	slices.SortFunc(first, func(a, b formCompany) int { return cmp.Compare(place(a), place(b)) })
+	slices.SortStableFunc(rest, func(a, b formKind) int { return cmp.Compare(len(b.Companies), len(a.Companies)) })
+	s.renderWithCSRF(w, r, "forms.html", map[string]any{
+		"Title": "Forms", "First": first, "Rest": rest, "Sent": sent, "LeftOut": left,
+		"Open": open, "RestCount": open - len(first), "Asked": asked,
+	})
+}
+
+// formTarget is the company a form request is about. It answers 404 itself.
+func (s *Server) formTarget(w http.ResponseWriter, r *http.Request) (config.NamedProfile, BrokerWithStatus, bool) {
+	p := s.activeProfile(r)
+	b, ok := s.brokerRow(p.ID, chi.URLParam(r, "brokerID"))
+	if !ok || !takesForm(b.Broker, inUS(p)) {
+		http.Error(w, "No such form", http.StatusNotFound)
+		return p, b, false
+	}
+	return p, b, true
+}
+
+type formDetail struct{ Label, Value string }
+
+// formDetails are the profile's values one by one, as forms ask for them.
+func formDetails(p config.Profile) []formDetail {
+	all := []formDetail{
+		{"Full name", p.FullName()}, {"First name", p.FirstName}, {"Middle name", p.MiddleName}, {"Last name", p.LastName}, {"Email", p.Email},
+	}
+	for _, e := range p.AdditionalEmails {
+		all = append(all, formDetail{"Other email", e})
+	}
+	all = append(all, formDetail{"Street address", p.Address}, formDetail{"City", p.City}, formDetail{"State", p.State},
+		formDetail{"ZIP", p.ZipCode}, formDetail{"Phone", p.Phone}, formDetail{"Date of birth", p.DateOfBirth})
+	return slices.DeleteFunc(all, func(d formDetail) bool { return strings.TrimSpace(d.Value) == "" })
+}
+
+func (s *Server) handleFormSheet(w http.ResponseWriter, r *http.Request) {
+	p, b, ok := s.formTarget(w, r)
+	if !ok {
+		return
+	}
+	requests, err := s.latestRequests(p.ID)
+	if err != nil {
+		http.Error(w, "Could not read your history: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	s.renderWithCSRF(w, r, "form-sheet.html", map[string]any{
+		"Title": "Form", "Company": s.formCompany(p, b, s.namedInLetters()), "Details": formDetails(p.Profile), "Sent": formSettled(requests[b.ID]),
+	})
+}
+
+// handleFormSent records that the person sent the company's own form.
+func (s *Server) handleFormSent(w http.ResponseWriter, r *http.Request) {
+	p, b, ok := s.formTarget(w, r)
+	if !ok {
+		return
+	}
+	store := s.store(w, "Database not available")
+	if store == nil {
+		return
+	}
+	requests, err := s.latestRequests(p.ID)
+	if err == nil && !formSettled(requests[b.ID]) {
+		err = store.Add(&history.Record{
+			ProfileID: p.ID, BrokerID: b.ID, BrokerName: b.Name, Template: history.MethodForm, SentMethod: history.MethodForm,
+			Status: history.StatusSent, SentAt: time.Now(),
+		})
+		if err == nil {
+			err = store.UpdatePipelineStatus(p.ID, b.ID, history.PipelineFormFilled)
+		}
+	}
+	if err != nil {
+		http.Error(w, "Could not save it: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/forms", http.StatusSeeOther)
+}
+
+func (s *Server) handleFormLeave(w http.ResponseWriter, r *http.Request)  { s.leaveForm(w, r, true) }
+func (s *Server) handleFormReturn(w http.ResponseWriter, r *http.Request) { s.leaveForm(w, r, false) }
+
+// leaveForm leaves a company out of everything Outis does, or takes it back.
+func (s *Server) leaveForm(w http.ResponseWriter, r *http.Request, leave bool) {
+	_, b, ok := s.formTarget(w, r)
+	if !ok {
+		return
+	}
+	if err := s.excludeBroker(b.ID, leave); err != nil {
+		http.Error(w, "Failed to save configuration: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/forms", http.StatusSeeOther)
+}

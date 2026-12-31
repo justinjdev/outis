@@ -79,6 +79,17 @@ func (s *Server) setBrokerExcluded(w http.ResponseWriter, r *http.Request, exclu
 		return
 	}
 
+	if err := s.excludeBroker(b.ID, exclude); err != nil {
+		http.Error(w, "Failed to save configuration: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	row, _ := s.brokerRow(s.activeProfile(r).ID, b.ID)
+	s.renderPartial(w, "partials/broker-actions.html", row)
+}
+
+// excludeBroker leaves one broker out in the configuration, or takes it back.
+func (s *Server) excludeBroker(brokerID string, exclude bool) error {
 	// Load-copy-mutate-store, same pattern as handleSettingsInbox - s.config
 	// is read concurrently by other handlers and background send-job
 	// goroutines, so the pointer from getConfig() must never be mutated in
@@ -90,7 +101,7 @@ func (s *Server) setBrokerExcluded(w http.ResponseWriter, r *http.Request, exclu
 	}
 	newCfg := *cfg
 
-	id := strings.ToLower(b.ID)
+	id := strings.ToLower(brokerID)
 	var updated []string
 	found := false
 	for _, e := range newCfg.Options.ExcludedBrokers {
@@ -109,13 +120,10 @@ func (s *Server) setBrokerExcluded(w http.ResponseWriter, r *http.Request, exclu
 	newCfg.Options.ExcludedBrokers = updated
 
 	if err := s.saveConfig(&newCfg); err != nil {
-		http.Error(w, "Failed to save configuration: "+err.Error(), http.StatusInternalServerError)
-		return
+		return err
 	}
 	s.config.Store(&newCfg)
-
-	row, _ := s.brokerRow(s.activeProfile(r).ID, b.ID)
-	s.renderPartial(w, "partials/broker-actions.html", row)
+	return nil
 }
 
 func (s *Server) handleAPIDeleteFailed(w http.ResponseWriter, r *http.Request) {
