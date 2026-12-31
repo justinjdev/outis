@@ -10,14 +10,15 @@
 
 A few companies run most of the big US people-search sites. Outis writes each one a letter naming every site it runs, shows you all of them in full, and sends the ones you tick from your own email account. Home shows an eye with one part per company. Each time a company confirms you are gone, its part goes dark.
 
-- It has no servers and no account. Your details leave your computer only in the emails you send.
+- It has no servers and no account. Your details leave your computer only in the emails it sends for you.
 - It has a letter for the Texas Data Privacy and Security Act, plus Delistd's letters for California, Colorado, the EU, the UK and others.
 - It reads replies in your mailbox if you turn that on, and tells you which ones need you.
+- When a company answers "use our web form", it can reply once and ask for the request to be handled by email. This is off until you read and approve the wording.
 - A longer list of smaller data brokers is under Settings.
 
 ## What it does not do
 
-- It does not solve or get around CAPTCHAs, and it does not disguise its browser. A site that insists on a web form is shown to you as "needs you".
+- It does not solve or get around CAPTCHAs, and it does not disguise its browser. A company that still insists on its web form is listed under "Needs you" on Home, and you fill in the form yourself.
 - It cannot make a company comply. A confirmation is what the company says, not proof.
 - The web page has no login. It answers only on your own computer unless you change that. Do not put it on a network or the internet as it is.
 
@@ -46,6 +47,16 @@ cd outis && go build -o delistd ./cmd/delistd && ./delistd serve
 ```
 
 Then open <http://localhost:8080>. The program and its data folder (`~/.delistd`) keep Delistd's name.
+
+## First use
+
+1. Follow the setup: your name and address, then the email account to send from. Most providers want an app password, not your normal one.
+2. Connect the mailbox as well, so Outis can read the replies.
+3. Open **Letters**, read them, untick any you don't want, and send the rest.
+4. At the bottom of the same page, approve the web form reply if you want it.
+5. Open **Replies** now and then and press **Scan Inbox**. Home shows where each company stands.
+
+**Before you turn on Automation in Settings:** it checks your mailbox for you, but it also emails every company on the longer broker list that is due, not only the ones on the Letters page. For someone in the US that is hundreds of companies, up to 450 emails a day unless you lower the limit. If you don't want that, leave it off and use **Scan Inbox**.
 
 ## Credits
 
