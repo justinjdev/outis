@@ -318,7 +318,7 @@ func TestAutoCycleFailures(t *testing.T) {
 		t.Errorf("unreachable inbox in a cycle: %v", err)
 	}
 
-	noSend := newCLIEnv(t, "profiles:\n  - id: default\n    first_name: A\n    last_name: B\n    email: a@b.example\n")
+	noSend := newCLIEnv(t, "profiles:\n  - id: default\n    first_name: A\n    last_name: B\n    email: a@b.example\n"+sendingCycles)
 	if _, err := noSend.run(t, "", "auto", "--once"); err == nil || !strings.Contains(err.Error(), "send (default)") {
 		t.Errorf("invalid send config in a cycle: %v", err)
 	}

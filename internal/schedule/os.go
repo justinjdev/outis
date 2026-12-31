@@ -135,6 +135,9 @@ func NewJob(cfg *config.Config, configPath string) (Job, error) {
 	if cfg.PassphraseProtected {
 		return Job{}, fmt.Errorf("a passphrase protects your mail password, and an OS job can't enter it; use `delistd auto` or `delistd serve` (they ask once at startup), or run `delistd passphrase clear`")
 	}
+	if !cfg.Schedule.SendRequests && len(cfg.ConfiguredInboxes()) == 0 {
+		return Job{}, fmt.Errorf("nothing to automate: automatic runs only check your mailbox, and none is connected")
+	}
 	if cfg.IsManualSend() && len(cfg.ConfiguredInboxes()) == 0 {
 		return Job{}, fmt.Errorf("nothing to automate: send_mode is manual and no inbox is configured")
 	}

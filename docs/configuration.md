@@ -72,6 +72,7 @@ The file is YAML. Unknown keys are ignored, so a newer config still loads on an 
 | `pipeline.browser_headless` | Run Chrome without a window for `fill` (default true; `--headless` wins) |
 | `pipeline.browser_timeout_sec` | Per browser operation |
 | `schedule.enabled` | A running `delistd serve` runs a cycle every `schedule.interval_hours` hours, 6 by default (ignored while the OS job is installed) |
+| `schedule.send_requests` | Cycles also email every broker in scope that is due, without asking each time. Off by default: a cycle only checks the mailbox |
 | `social.enabled` | `false` turns the account checklist off in the web UI and CLI; unset means not asked yet, treated as on |
 | `social.categories` | Categories the default checklist views show (empty = all) |
 | `social.email` | Allow the account deletion email composer (default off) |

@@ -15,7 +15,7 @@ The web UI is available in 35 languages (footer picker, else the browser's langu
 | Check whether a broker you contacted still lists you: a search link opened in your own browser, then your own mark (listed, not found, unsure) | `listed`, `listed mark <broker> --listed\|--not-found\|--unsure` | Brokers page, "Check if listed" (not built yet) |
 | Account deletion email for services that take requests by email (opt-in), with replies matched in a scan | `social <name> --email [--send]` | Accounts tab, "Write the deletion email" |
 | Browse brokers, with country scope | `brokers list` (hides out-of-scope for `--profile`; `--all-countries`) | Brokers (badges, "N hidden", "Include other countries") |
-| First-send step | prints a notice, never asks, so unattended runs keep working | asks once per profile before the first send and before automation |
+| First-send step | prints a notice, never asks, so unattended runs keep working | asks once per profile before the first send and before automation that sends |
 | Send removal requests | `send` (`--dry-run`, `--ignore-daily-limit`, `--broker`, `--exclude`, `--status`, `--resend`, `--manual`) | Send, Send to All, Preview Send to All, the daily-limit checkbox; a broker named by id is sent to even outside the profile's country |
 | Review and send the letters to the big US people-search companies | `operators` (`--dry-run`, `--exclude`) | Letters page (shown for US profiles, English only): every letter in full, a tick per company, one Send button |
 | Approve the one-time reply to "use our web form" | none: approving means reading the text on the page. A cycle (`auto`) sends it once approved | Letters page, "If a company sends you to a web form": the full reply, Approve and Stop |

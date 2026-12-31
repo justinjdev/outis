@@ -94,6 +94,7 @@ var Keys = []Key{
 	intKey("pipeline.browser_timeout_sec", "Seconds allowed per browser operation", func(c *Config) *int { return &c.Pipeline.BrowserTimeoutSec }, 1),
 	boolKey("schedule.enabled", "Let a running `delistd serve` run a cycle on the interval below", func(c *Config) *bool { return &c.Schedule.Enabled }),
 	scheduleIntervalKey(),
+	boolKey("schedule.send_requests", "Automatic cycles also email every broker in scope that is due; off, they only check the mailbox", func(c *Config) *bool { return &c.Schedule.SendRequests }),
 
 	stringKey("email.from", "Address removal requests are sent from", func(c *Config) *string { return &c.Email.From }, checkAddress),
 	stringKey("email.smtp.host", "SMTP server", func(c *Config) *string { return &c.Email.SMTP.Host }, nil),

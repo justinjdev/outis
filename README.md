@@ -56,7 +56,7 @@ Then open <http://localhost:8080>. The program and its data folder (`~/.delistd`
 4. At the bottom of the same page, approve the web form reply if you want it.
 5. Open **Replies** now and then and press **Scan Inbox**. Home shows where each company stands.
 
-**Before you turn on Automation in Settings:** it checks your mailbox for you, but it also emails every company on the longer broker list that is due, not only the ones on the Letters page. For someone in the US that is hundreds of companies, up to 450 emails a day unless you lower the limit. If you don't want that, leave it off and use **Scan Inbox**.
+To have step 5 done for you, turn on **Automation** in Settings. By default it only checks your mailbox, and sends the web form reply if you approved it. It can also email the whole longer broker list. That is a separate choice, because for someone in the US it means hundreds of companies.
 
 ## Credits
 

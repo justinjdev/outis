@@ -82,6 +82,7 @@ func TestKeysSetAndGet(t *testing.T) {
 		"pipeline.browser_timeout_sec": {"45", "45"},
 		"schedule.enabled":             {"on", "true"},
 		"schedule.interval_hours":      {"12", "12"},
+		"schedule.send_requests":       {"on", "true"},
 		"email.from":                   {"me@example.org", "me@example.org"},
 		"email.smtp.host":              {"smtp.example.org", "smtp.example.org"},
 		"email.smtp.port":              {"587", "587"},

@@ -435,7 +435,7 @@ func TestScheduleStatusAndInstall(t *testing.T) {
 
 func TestAutoOnce(t *testing.T) {
 	rl := smtptest.Start(t)
-	e := newCLIEnv(t, relayConfig(rl, imapInbox(t, [3]string{"privacy@acme.example", "Re: request", "We deleted your data."})))
+	e := newCLIEnv(t, relayConfig(rl, imapInbox(t, [3]string{"privacy@acme.example", "Re: request", "We deleted your data."})+sendingCycles))
 	t.Setenv("XPC_SERVICE_NAME", "")
 	t.Setenv("INVOCATION_ID", "")
 	t.Setenv("DELISTD_AUTO_MODE", "serve")
@@ -459,7 +459,7 @@ func TestAutoOnce(t *testing.T) {
 	mustContain(t, out, "already running")
 
 	// Manual mode skips sends; a broken config is recorded as the error.
-	m := newCLIEnv(t, manualConfig)
+	m := newCLIEnv(t, manualConfig+sendingCycles)
 	t.Setenv("DELISTD_AUTO_MODE", "")
 	out, _ = m.run(t, "", "auto", "--once")
 	mustContain(t, out, "send_mode is manual - skipping sends")

@@ -113,6 +113,9 @@ type Schedule struct {
 	// IntervalChoices, 0 meaning the default of 6. An installed OS job keeps
 	// its old slots until `delistd schedule install` runs again.
 	IntervalHours int `yaml:"interval_hours,omitempty"`
+	// SendRequests makes a cycle also email every broker in scope that is due,
+	// hundreds of them for most people. Off, a cycle only reads the mailbox.
+	SendRequests bool `yaml:"send_requests,omitempty"`
 }
 
 // IntervalChoices are the hours between cycles that fit evenly into a day,

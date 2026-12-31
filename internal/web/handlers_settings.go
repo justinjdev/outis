@@ -42,7 +42,11 @@ type automationView struct {
 	Next      time.Time // zero when nothing is scheduled
 	Message   string
 	Success   bool
-	Gated     bool // a profile has not confirmed its first send yet
+	Gated     bool // it sends, and a profile has not confirmed its first send yet
+	Sends     bool // cycles also email the broker list (schedule.send_requests)
+	NoInbox   bool // cycles only read the mailbox, and there is none
+	Due       int  // companies a sending cycle would email now, over all profiles
+	Limit     int  // most emails a day
 }
 
 type intervalChoice struct {
@@ -61,7 +65,17 @@ func (s *Server) automationView() automationView {
 	if cfg := s.getConfig(); cfg != nil {
 		v.Enabled = cfg.Schedule.Enabled
 		v.Hours = cfg.Schedule.IntervalHours
-		v.Gated = s.anySendGated(cfg)
+		v.Sends = cfg.Schedule.SendRequests
+		v.Gated = v.Sends && s.anySendGated(cfg)
+		v.NoInbox = !v.Sends && len(cfg.ConfiguredInboxes()) == 0
+		v.Limit = effectiveDailyLimit(cfg)
+		for _, p := range cfg.GetProfiles() {
+			for _, b := range s.listBrokers(p.ID, brokerQuery{Status: "eligible"}) {
+				if strings.TrimSpace(b.Email) != "" {
+					v.Due++
+				}
+			}
+		}
 	}
 	v.Every, v.Hours = schedule.EveryFor(v.Hours), config.Schedule{IntervalHours: v.Hours}.Hours()
 	for _, h := range config.IntervalChoices {
@@ -91,7 +105,7 @@ func (s *Server) handleSettingsAutomation(w http.ResponseWriter, r *http.Request
 
 	switch r.FormValue("action") {
 	case "enable", "install", "run":
-		if s.anySendGated(s.getConfig()) {
+		if cfg := s.getConfig(); cfg != nil && cfg.Schedule.SendRequests && s.anySendGated(cfg) {
 			s.renderAutomationMessage(w, r, sendGateScheduleBlock, false)
 			return
 		}
@@ -132,6 +146,13 @@ func (s *Server) handleSettingsAutomation(w http.ResponseWriter, r *http.Request
 		}
 		newCfg := *cfg
 		newCfg.Schedule.IntervalHours = hours
+		if task := r.FormValue("automation_task"); task != "" {
+			newCfg.Schedule.SendRequests = task == "send"
+		}
+		if newCfg.Schedule.SendRequests && !cfg.Schedule.SendRequests && s.anySendGated(cfg) {
+			s.renderAutomationMessage(w, r, sendGateScheduleBlock, false)
+			return
+		}
 		if err := s.saveConfig(&newCfg); err != nil {
 			s.renderAutomationMessage(w, r, "Failed to save configuration: "+err.Error(), false)
 			return

@@ -33,10 +33,10 @@ func autoCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "auto",
-		Short: "Send due removal requests and check the inbox, once or on a loop",
-		Long: `Run one unattended cycle for every profile: send to brokers that are due
-(the resend wait and daily_send_limit apply, as with 'delistd send'), then
-scan each configured inbox for replies.
+		Short: "Check the inbox, and send due removal requests if you chose that, once or on a loop",
+		Long: `Run one unattended cycle for every profile: scan each configured inbox for
+replies. With schedule.send_requests on, first send to every broker that is due
+(the resend wait and daily_send_limit apply, as with 'delistd send').
 
 'delistd schedule install' has the OS run 'delistd auto --once' every 6 hours.
 Where that isn't available (Windows, containers) or wanted, run 'delistd auto'
@@ -165,7 +165,12 @@ func autoCycle(cfgPath string, start time.Time) error {
 	}
 
 	var errs []error
-	if cfg.IsManualSend() {
+	if !cfg.Schedule.SendRequests {
+		fmt.Println("📬 Automatic runs only check your mailbox. To also email every broker that is due, set schedule.send_requests to true.")
+		if len(cfg.ConfiguredInboxes()) == 0 {
+			fmt.Println("Nothing to do: no mailbox is connected.")
+		}
+	} else if cfg.IsManualSend() {
 		fmt.Println("⏭️  send_mode is manual - skipping sends (they need you to send each email by hand).")
 	} else {
 		// Select each profile in turn, then restore the flag before monitoring.

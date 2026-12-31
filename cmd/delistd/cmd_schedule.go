@@ -78,7 +78,11 @@ func runScheduleInstall() error {
 	if cfg.IsManualSend() {
 		fmt.Println("   send_mode is manual, so runs only check the inbox.")
 	} else {
-		fmt.Println("   Each run emails every broker in scope that is due, without asking. Preview with 'delistd send --dry-run'.")
+		if cfg.Schedule.SendRequests {
+			fmt.Println("   Each run emails every broker in scope that is due, without asking. Preview with 'delistd send --dry-run'.")
+		} else {
+			fmt.Println("   Each run only checks your mailbox. To also email the brokers that are due, set schedule.send_requests to true.")
+		}
 	}
 	switch runtime.GOOS {
 	case "darwin":

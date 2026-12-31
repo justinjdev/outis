@@ -109,3 +109,4 @@ options:
 # web UI closed; use this where the OS can't schedule it.
 # schedule:
 #   enabled: true
+#   send_requests: true   # also email every broker that is due; without it, runs only check the mailbox

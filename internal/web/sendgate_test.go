@@ -36,6 +36,7 @@ func TestFirstSendIsGated(t *testing.T) {
 			t.Errorf("%s: %d %s", target, rec.Code, rec.Body.String())
 		}
 	}
+	setOptions(s, func(c *config.Config) { c.Schedule.SendRequests = true })
 	for _, action := range []string{"enable", "run"} {
 		rec := post(t, s, "/settings/automation", url.Values{"action": {action}})
 		if !strings.Contains(rec.Body.String(), "before turning on automation") {

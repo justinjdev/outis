@@ -305,6 +305,7 @@ func TestNewJob(t *testing.T) {
 	valid := &config.Config{
 		Profiles: []config.NamedProfile{{ID: "jane", Profile: config.Profile{FirstName: "Jane", LastName: "Doe", Email: "jane@example.com"}}},
 		Email:    config.EmailConfig{From: "jane@example.com", SMTP: config.SMTPConfig{Host: "smtp.example.com", Port: 465, Username: "jane"}},
+		Schedule: config.Schedule{SendRequests: true},
 	}
 	if _, err := NewJob(&config.Config{}, "c.yaml"); err == nil || !strings.Contains(err.Error(), "fix your config") {
 		t.Errorf("invalid config: %v", err)
@@ -313,6 +314,12 @@ func TestNewJob(t *testing.T) {
 	manual.Options.SendMode = "manual"
 	if _, err := NewJob(&manual, "c.yaml"); err == nil || !strings.Contains(err.Error(), "nothing to automate") {
 		t.Errorf("manual without inbox: %v", err)
+	}
+
+	readOnly := *valid
+	readOnly.Schedule.SendRequests = false
+	if _, err := NewJob(&readOnly, "c.yaml"); err == nil || !strings.Contains(err.Error(), "none is connected") {
+		t.Errorf("mailbox only without a mailbox: %v", err)
 	}
 
 	locked := *valid

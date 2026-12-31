@@ -130,7 +130,7 @@ Some brokers answer with a link to click or a form to fill in. Delistd lists the
 
 Your country decides the letter. EU and EEA profiles send the GDPR letter, in the language of the broker where a translation exists. The 20 countries with a local-law letter, from the United Kingdom, Brazil and Mexico to Turkey, Saudi Arabia and Singapore, get a letter written for their own law (the UK GDPR letter is in English), and Colorado residents can pick the Colorado Privacy Act letter under **Settings**. [templates.md](templates.md) has the list.
 
-Brokers re-list people over time, so repeat every few weeks. To have Delistd do that automatically, open **Settings > Automation** and install the schedule.
+Brokers re-list people over time, so repeat every few weeks. To have Delistd do that automatically, open **Settings > Automation**, choose "Check my mailbox and email the whole broker list", and install the schedule.
 
 ## Sending by hand
 
