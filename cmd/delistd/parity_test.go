@@ -49,6 +49,7 @@ var commandParity = map[string]parity{
 	"delistd fill":                  {oneSided: "drives Chrome on this machine (CLI or MCP); the Tasks and Forms pages guide a person through the same forms by hand"},
 	"delistd playbook":              {oneSided: "drives Chrome on this machine; it is meant to run unattended, and the web UI does not show it yet"},
 	"delistd guides":                {oneSided: "generates the website's guide data from a source checkout; repository tooling"},
+	"delistd reset-login":           {oneSided: "the way back in when nobody can open the web UI; changing a known password is in Settings > Login"},
 	"delistd healthcheck":           {oneSided: "a container probe that starts nothing a person uses"},
 	"delistd history":               {web: []string{"Settings > Danger Zone"}},
 	"delistd history clear":         {web: []string{"DELETE /api/history"}},

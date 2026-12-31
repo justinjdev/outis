@@ -45,6 +45,7 @@ func (s *Server) setupRouter() *chi.Mux {
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
 	r.Use(s.reloadConfigOnChange)
+	r.Use(s.requireLogin)
 	r.Use(s.requireUnlock)
 	r.Use(middleware.Compress(5))
 	r.Use(translate)
@@ -89,6 +90,11 @@ func (s *Server) pageRoutes() []route {
 		{mGet, "/export", s.handleExport},
 		{mGet, "/export/drafts.zip", s.handleDraftsZip},
 		{mGet, "/export/complaints.zip", s.handleComplaintsZip},
+
+		{mGet, "/login", s.handleLogin},
+		{mPost, "/login", s.handleLogin},
+		{mPost, "/logout", s.handleLogout},
+		{mPost, "/settings/login", s.handleSettingsLogin},
 
 		{mGet, "/unlock", s.handleUnlock},
 		{mPost, "/unlock", s.handleUnlock},

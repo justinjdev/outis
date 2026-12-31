@@ -11,7 +11,8 @@ Every command except `profile`, `config` and `brokers add` accepts a global `--p
 
 | Command | What it does |
 |---|---|
-| `delistd` / `delistd serve [-p 8080] [--listen 127.0.0.1] [--allowed-hosts host1,host2]` | The web UI (what double-clicking the binary runs). `--listen` and `--allowed-hosts` (also `DELISTD_ALLOWED_HOSTS`; `*` allows any host) are for containers and LANs ([docker.md](docker.md)); the UI has no login, so leave it on loopback otherwise ([security.md](security.md)) |
+| `delistd` / `delistd serve [-p 8080] [--listen 127.0.0.1] [--https] [--redirect-port 80] [--allowed-hosts host1,host2]` | The web UI (what double-clicking the binary runs). `--listen` and `--allowed-hosts` (also `DELISTD_ALLOWED_HOSTS`; `*` allows any host) are for containers and LANs ([docker.md](docker.md)); any address but loopback turns on the login, and `--https` encrypts with a certificate of its own ([security.md](security.md)) |
+| `reset-login` | Forget the web UI's password and print a one-time code for choosing a new one; it logs every device out ([security.md](security.md#the-web-ui)) |
 | `init` | Interactive config setup |
 | `config list\|get <key>\|set <key> <value>`, `config add\|rm <list-key> <value>`, `config secret <key>` | Read and change settings (`options.*`, `inbox.*`, `pipeline.*`, `schedule.*`, `social.*`, `email.*`) without editing `config.yaml`. Lists are comma-separated, an empty value clears a setting, `add`/`rm` change one entry of a list, and unknown keys are refused. `config secret email.smtp.password` (or `inbox.password`) reads the password from a hidden prompt or one line on stdin, never from an argument. OAuth sign-in and profiles keep `oauth` and `profile` |
 | `send [--dry-run] [--resend] [--ignore-daily-limit] [--manual] [--list full\|verified] [--broker id] [--region eu] [--category c] [--exclude id] [--status eligible\|never\|failed\|all]` | Send removal requests; `--manual` walks the list so you send each yourself |

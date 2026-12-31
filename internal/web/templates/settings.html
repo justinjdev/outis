@@ -158,6 +158,29 @@
         {{endcard}}
         {{end}}
 
+        {{if .HasLogin}}
+        {{section "lock" "Login" "The password for opening Outis on your network" "login"}}
+            <form method="POST" action="/settings/login#login" class="space-y-4" translate="no" lang="en">
+                <div>
+                    <label for="login-current" class="label">Current password</label>
+                    <input type="password" name="current" id="login-current" class="input" autocomplete="current-password" required>
+                </div>
+                <div class="gap-4 grid grid-cols-2">
+                    <div>
+                        <label for="login-new" class="label">New password</label>
+                        <input type="password" name="new" id="login-new" class="input" autocomplete="new-password" minlength="10" required>
+                    </div>
+                    <div>
+                        <label for="login-confirm" class="label">Same password again</label>
+                        <input type="password" name="confirm" id="login-confirm" class="input" autocomplete="new-password" minlength="10" required>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary">Change password</button>
+            </form>
+            {{template "partials/flash.html" (dict "Text" .LoginMessage "OK" .LoginSuccess)}}
+        {{endcard}}
+        {{end}}
+
         {{section "lock" "Passphrase" (or (and .Passphrase.Protected "Your mail passwords are protected by a passphrase") "An extra gate on your stored mail passwords") "passphrase"}}
             <p class="mb-3 text-secondary text-sm">Mail passwords are always encrypted for this machine and user. A passphrase also stops someone logged in as you from using them.</p>
             <div class="alert alert-warning mb-4 text-sm" data-t>

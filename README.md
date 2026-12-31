@@ -30,7 +30,7 @@ Nobody can tell which brokers have you, so many will answer that they hold nothi
 
 - It does not solve or get around CAPTCHAs, and it does not disguise its browser. A company that still insists on its web form is listed under "Needs you" on Home, and you fill in the form yourself.
 - It cannot make a company comply. A confirmation is what the company says, not proof.
-- The web page has no login. It answers only on your own computer unless you change that. Do not put it on a network or the internet as it is.
+- It is not made for the internet. On your own computer nobody else can reach it. On a home server it asks for a password and encrypts the connection, but do not open it to the outside.
 
 This is early software and has not been tested against every company it lists.
 

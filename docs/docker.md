@@ -48,16 +48,20 @@ can act on it. It looks at port 8080, the image's default.
 ## Security: keep the port on 127.0.0.1
 
 > [!WARNING]
-> The web UI has no login, and it can send mail as you with the credentials it
-> holds. Always publish the port as `127.0.0.1:8080:8080`, never `8080:8080` or
-> `0.0.0.0:8080:8080`: those expose it to everyone on your network (and, on a
-> server, possibly the internet).
+> The web UI can send mail as you with the credentials it holds. It asks for a
+> password, but over plain HTTP that password can be read on the network. Publish
+> the port as `127.0.0.1:8080:8080`, not `8080:8080` or `0.0.0.0:8080:8080`,
+> unless you also run it with `--https`.
+
+On the first start `docker logs delistd` shows a one-time code. Open the web UI,
+enter it and choose a password. If you forget the password, run
+`docker exec delistd /usr/local/bin/delistd reset-login` for a new code.
 
 Inside the container the server listens on `0.0.0.0` (`serve --listen 0.0.0.0`,
 the image's default command) because Docker can't forward to a container's
 loopback. It prints a warning saying so. Requests whose `Host` header isn't
 `localhost`/`127.0.0.1`/`::1` are refused unless they match `DELISTD_ALLOWED_HOSTS`,
-a guard against DNS rebinding (not authentication). The image's default is
+a guard against DNS rebinding (the login is separate). The image's default is
 `lan,local`: a private IP (`192.168.1.5`) or a local name (`tower`, `tower.local`,
 anything under `.lan`, `.home.arpa` or `.internal`) works, so Unraid and other LAN
 setups work out of the box, while a public hostname is still refused (that is what
@@ -69,7 +73,7 @@ matches nothing (say `none`), leaves only loopback. You can also reach the UI vi
 (`ssh -L 8080:localhost:8080 server`).
 
 Other containers on the same Docker network can reach the container directly
-and send any `Host` header they like, so treat them as trusted. `compose.yaml`
+and send any `Host` header they like, so only the login stands in their way. `compose.yaml`
 gives Delistd a network of its own; with plain `docker run`, use a dedicated
 network as above rather than Docker's default bridge, which every container
 shares.

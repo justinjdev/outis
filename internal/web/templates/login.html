@@ -1,0 +1,41 @@
+{{- /* Copyright the Delistd contributors. SPDX-License-Identifier: MIT */ -}}
+{{define "content"}}
+<div class="center-stage" translate="no" lang="en">
+<div class="max-w-md w-full">
+    <div class="card p-8 space-y-5">
+        <div>
+            <img src="/static/favicon.svg" alt="" class="mb-4 rounded-card" width="48" height="48">
+            <h1 class="font-display font-semibold text-2xl text-primary">{{if .First}}Choose a password{{else}}Log in to Outis{{end}}</h1>
+            {{if .First}}<p class="mt-2 text-secondary">Outis holds your address and your mail account, so it needs a password on a network. Enter the one-time code shown when it was installed.</p>{{end}}
+        </div>
+        <form method="POST" action="/login" class="space-y-4">
+            {{if .First}}
+            <div>
+                <label for="code" class="label">One-time code</label>
+                <input type="text" name="code" id="code" class="input" autocomplete="off" autocapitalize="characters" spellcheck="false" autofocus required>
+            </div>
+            <div>
+                <label for="new" class="label">New password</label>
+                <input type="password" name="new" id="new" class="input" autocomplete="new-password" minlength="{{.MinLength}}" aria-describedby="new-hint" required>
+                <p id="new-hint" class="note">At least {{.MinLength}} characters.</p>
+            </div>
+            <div>
+                <label for="confirm" class="label">Same password again</label>
+                <input type="password" name="confirm" id="confirm" class="input" autocomplete="new-password" minlength="{{.MinLength}}" required>
+            </div>
+            {{else}}
+            <div>
+                <label for="password" class="label">Password</label>
+                <input type="password" name="password" id="password" class="input" autocomplete="current-password" autofocus required>
+            </div>
+            {{end}}
+            {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
+            <button type="submit" class="btn btn-primary">{{if .First}}Save and log in{{else}}Log in{{end}}</button>
+        </form>
+        <p class="note">{{if .First}}Lost the code? It is also in the file <code>setup-code</code> in the Outis data folder on the server.{{else}}Forgot it? On the server, <code>delistd reset-login</code> prints a code for choosing a new one.{{end}}</p>
+    </div>
+</div>
+</div>
+{{end}}
+
+{{template "layout" .}}

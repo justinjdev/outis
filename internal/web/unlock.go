@@ -33,7 +33,7 @@ func (s *Server) locked() bool {
 // terminal to ask on).
 func (s *Server) requireUnlock(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.locked() || r.URL.Path == "/unlock" || strings.HasPrefix(r.URL.Path, "/static/") {
+		if !s.locked() || r.URL.Path == "/unlock" || r.URL.Path == "/login" || r.URL.Path == "/logout" || strings.HasPrefix(r.URL.Path, "/static/") {
 			next.ServeHTTP(w, r)
 			return
 		}

@@ -9,17 +9,19 @@ import (
 	"testing"
 )
 
-func TestWarnNonLoopback(t *testing.T) {
-	for _, listen := range []string{"127.0.0.1", "localhost", "::1"} {
+func TestWarnPlainNetwork(t *testing.T) {
+	for _, tc := range []struct {
+		listen string
+		https  bool
+		want   string
+	}{
+		{"127.0.0.1", false, ""}, {"localhost", false, ""}, {"::1", false, ""},
+		{"0.0.0.0", true, ""}, {"0.0.0.0", false, "without encryption"},
+	} {
 		var out bytes.Buffer
-		warnNonLoopback(&out, listen)
-		if out.Len() != 0 {
-			t.Errorf("%s: unexpected warning %q", listen, out.String())
+		warnPlainNetwork(&out, tc.listen, tc.https)
+		if (tc.want == "") != (out.Len() == 0) || !strings.Contains(out.String(), tc.want) {
+			t.Errorf("%s, https %v: %q", tc.listen, tc.https, out.String())
 		}
-	}
-	var out bytes.Buffer
-	warnNonLoopback(&out, "0.0.0.0")
-	if !strings.Contains(out.String(), "0.0.0.0") || !strings.Contains(out.String(), "no login") {
-		t.Errorf("0.0.0.0: warning = %q", out.String())
 	}
 }

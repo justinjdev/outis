@@ -26,6 +26,7 @@ func serveCmd() *cobra.Command {
 	var port int
 	var listen string
 	var allowedHosts string
+	var opts serveOptions
 
 	cmd := &cobra.Command{
 		Use:   "serve",
@@ -38,24 +39,33 @@ This opens a visual dashboard where you can:
 - Send removal requests with visual progress
 - View history and statistics
 
-The server runs locally on your machine - no data is sent to external servers.`,
+The server runs locally on your machine - no data is sent to external servers.
+It answers only this computer unless you pass --listen, and then it has a login.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runServeWithHosts(port, listen, allowedHosts)
+			return runServeWith(port, listen, allowedHosts, opts)
 		},
 	}
 
 	cmd.Flags().IntVarP(&port, "port", "p", 8080, "Port to listen on")
-	cmd.Flags().StringVar(&listen, "listen", "127.0.0.1", "Interface to bind. Leave it on loopback; 0.0.0.0 is for a container whose port is published to the host's 127.0.0.1 only (the web UI has no login)")
+	cmd.Flags().StringVar(&listen, "listen", "127.0.0.1", "Interface to bind. Leave it on loopback; with any other address the web UI asks for a password, chosen on the first visit with a one-time code printed here")
 	cmd.Flags().StringVar(&allowedHosts, "allowed-hosts", "", "Comma-separated list of allowed Host header values (e.g. '192.168.1.100,unraid.local' or '*' to allow all). Defaults to DELISTD_ALLOWED_HOSTS")
+	cmd.Flags().BoolVar(&opts.https, "https", false, "Encrypt with a certificate Outis makes for itself. Each browser warns about it once")
+	cmd.Flags().IntVar(&opts.redirectPort, "redirect-port", 0, "With --https, also answer plain HTTP on this port and send visitors to HTTPS (0 is off)")
 
 	return cmd
 }
 
 func runServe(port int, listen string) error {
-	return runServeWithHosts(port, listen, "")
+	return runServeWith(port, listen, "", serveOptions{})
 }
 
-func runServeWithHosts(port int, listen string, allowedHostsRaw string) error {
+// serveOptions are serve's settings for a network.
+type serveOptions struct {
+	https        bool
+	redirectPort int
+}
+
+func runServeWith(port int, listen string, allowedHostsRaw string, opts serveOptions) error {
 	web.Version = version
 	configPath := resolveConfigPath()
 	var cfg *config.Config
@@ -113,7 +123,8 @@ func runServeWithHosts(port int, listen string, allowedHostsRaw string) error {
 		allowedHostsRaw = os.Getenv(config.AllowedHostsEnv)
 	}
 	server.AllowedHosts = web.ParseAllowedHosts(allowedHostsRaw)
-	warnNonLoopback(os.Stdout, listen)
+	server.HTTPS, server.RedirectPort = opts.https, opts.redirectPort
+	warnPlainNetwork(os.Stdout, listen, opts.https)
 
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
@@ -129,12 +140,11 @@ func runServeWithHosts(port int, listen string, allowedHostsRaw string) error {
 	return server.Start()
 }
 
-// warnNonLoopback tells the user the UI is reachable beyond this machine when
-// listen isn't a loopback address; it prints nothing for loopback.
-func warnNonLoopback(w io.Writer, listen string) {
-	if web.IsLoopbackListen(listen) {
+// warnPlainNetwork says what plain HTTP means when others can reach the web UI.
+func warnPlainNetwork(w io.Writer, listen string, https bool) {
+	if web.IsLoopbackListen(listen) || https {
 		return
 	}
-	_, _ = fmt.Fprintf(w, "⚠️  Listening on %s, not loopback. The web UI has no login and holds your mail credentials:\n", listen)
-	_, _ = fmt.Fprintln(w, "   only do this inside a container whose port is published to 127.0.0.1 (docker run -p 127.0.0.1:8080:8080).")
+	_, _ = fmt.Fprintf(w, "⚠️  Listening on %s without encryption. The login protects the web UI, but others on the network could read the password on its way here.\n", listen)
+	_, _ = fmt.Fprintln(w, "   Use --https, or keep the port on this computer (docker run -p 127.0.0.1:8080:8080).")
 }

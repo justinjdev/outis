@@ -43,7 +43,11 @@ Settings, Danger Zone, "Clear selected data" deletes history and checklist data.
 
 ## The web UI
 
-- It binds to `127.0.0.1` by default. `--listen 0.0.0.0` is for a container whose port is published to the host's loopback only: the UI has no login ([docker.md](docker.md)).
+- It binds to `127.0.0.1` by default, and there it has no login: whoever can use your computer account can use it.
+- With any other `--listen` address it does not start without a login. `serve` prints a one-time code, which is also in the `setup-code` file in the data folder; the first visitor who enters it chooses the password. Only a PBKDF2 hash is kept (`web-login.json`, 600,000 rounds). A login lasts 30 days, or until the server restarts, the password changes or you log out. Wrong passwords and codes are limited per minute, for one address and for everyone together, so a guesser on your network can also slow you down.
+- Forgot the password? `delistd reset-login` on the server prints a new code and logs every device out.
+- `--https` encrypts with a certificate Outis makes for itself (`web-cert.pem`, renewed by itself). Nobody vouches for it, so each browser warns once; that first visit is the moment to be on a network you trust. `--redirect-port` also answers plain HTTP and only sends visitors on to HTTPS. Without `--https` the password crosses the network readable, and `serve` says so.
+- The login is made for a home network. Do not open the port to the internet.
 - The `Host` header must be loopback or listed in `--allowed-hosts` (or `DELISTD_ALLOWED_HOSTS`), which blocks DNS rebinding.
 - State-changing requests are checked with `Sec-Fetch-Site`, so a page on another site cannot post to it.
 - Agent batch approval (`/automation/approve`) only accepts a same-origin browser request.

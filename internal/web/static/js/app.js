@@ -127,6 +127,7 @@
     window.delistdJobPoll = {start, stop, get jobId() { return jobId; }};
 
     document.addEventListener('DOMContentLoaded', async () => {
+        if (!document.getElementById('global-job-indicator')) return; // the login page
         try {
             const data = await (await fetch('/api/job/active')).json();
             if (data.job && data.job.status === 'running') start(data.job.id);

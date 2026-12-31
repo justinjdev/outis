@@ -39,6 +39,8 @@ type Server struct {
 	// Settings the caller sets after NewServer.
 	BrokerOverride string   // serve's --brokers, so a reload resolves the list as startup did
 	ListenHost     string   // serve's --listen; empty binds 127.0.0.1, anything else is for containers
+	HTTPS          bool     // serve's --https: encrypt with a certificate of its own (https.go)
+	RedirectPort   int      // serve's --redirect-port: plain HTTP here leads to HTTPS; 0 is off
 	AllowedHosts   []string // serve's --allowed-hosts / DELISTD_ALLOWED_HOSTS; "*" allows any Host
 
 	// State shared with the handlers. config and brokerDB are swapped whole,
@@ -58,12 +60,14 @@ type Server struct {
 	unlockLimit  *RateLimiter // wrong passphrases from all clients together: behind a proxy every client shares one address
 	jobManager   *JobManager
 	port         int
+	login        *login // nil when only this computer can reach the web UI
 
 	brokerUpdateURL string // broker.DefaultUpdateURL; tests point it at a local server
 
 	// Lifecycle, guarded by lifeMu.
 	lifeMu        sync.Mutex
 	httpServer    *http.Server
+	redirecter    *http.Server
 	stopScheduler context.CancelFunc
 	shutDown      bool
 
@@ -142,6 +146,13 @@ func (s *Server) getConfig() *config.Config { return s.config.Load() }
 
 // Start serves until Shutdown. It returns at once if Shutdown already ran.
 func (s *Server) Start() error {
+	code := ""
+	if !IsLoopbackListen(s.ListenHost) { // others can reach it: no login, no server
+		var err error
+		if code, err = s.enableLogin(); err != nil {
+			return fmt.Errorf("the web UI needs a login on a network: %w", err)
+		}
+	}
 	router := s.setupRouter()
 
 	s.lifeMu.Lock()
@@ -156,7 +167,22 @@ func (s *Server) Start() error {
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
+	if s.HTTPS {
+		conf, err := s.tlsConfig()
+		if err != nil {
+			s.lifeMu.Unlock()
+			return fmt.Errorf("could not make a certificate: %w", err)
+		}
+		srv.TLSConfig = conf
+		if s.RedirectPort > 0 {
+			s.redirecter = &http.Server{
+				Addr: listenAddr(s.ListenHost, s.RedirectPort), Handler: s.redirectToHTTPS(),
+				ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second,
+			}
+		}
+	}
 	s.httpServer = srv
+	redirecter := s.redirecter
 	schedCtx, stopSched := context.WithCancel(context.Background())
 	s.stopScheduler = stopSched
 	s.lifeMu.Unlock()
@@ -168,14 +194,31 @@ func (s *Server) Start() error {
 		return fmt.Errorf("server error: %w", err)
 	}
 
+	if redirecter != nil {
+		plain, err := net.Listen("tcp", redirecter.Addr)
+		if err != nil {
+			stopSched()
+			_ = ln.Close()
+			return fmt.Errorf("server error: %w", err)
+		}
+		go func() { _ = redirecter.Serve(plain) }()
+	}
+
 	go s.runScheduler(schedCtx)
 	if IsLoopbackListen(s.ListenHost) { // a non-loopback bind is a container: no browser there
-		go OpenBrowser(fmt.Sprintf("http://localhost:%d", s.port))
+		go OpenBrowser(s.address())
 	}
-	fmt.Printf("Starting Outis web UI at http://localhost:%d\n", s.port)
+	fmt.Printf("Starting Outis web UI at %s\n", s.address())
+	if code != "" {
+		fmt.Printf("One-time code for choosing a password: %s\n", code)
+	}
 	fmt.Println("Press Ctrl+C to stop")
 
-	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	serve := srv.Serve
+	if s.HTTPS {
+		serve = func(ln net.Listener) error { return srv.ServeTLS(ln, "", "") }
+	}
+	if err := serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("server error: %w", err)
 	}
 	return nil
@@ -192,6 +235,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	if s.httpServer == nil {
 		return nil
+	}
+	if s.redirecter != nil {
+		_ = s.redirecter.Shutdown(ctx)
 	}
 	return s.httpServer.Shutdown(ctx)
 }

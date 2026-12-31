@@ -1,6 +1,6 @@
 # Running Delistd on Kubernetes
 
-Delistd is a single-user tool with no login, so Kubernetes is only worth it if
+Delistd is a single-user tool, so Kubernetes is only worth it if
 you already run a cluster and want it there. The shape is one pod: the Delistd
 container, plus the headless Chromium container if you use `fill` or `mcp`,
 sharing the pod's network. Read [docker.md](docker.md) first: the volume,
@@ -88,7 +88,7 @@ kind: Service
 metadata:
   name: delistd
 spec:
-  type: ClusterIP                # never LoadBalancer or an Ingress: no login
+  type: ClusterIP                # not LoadBalancer or an Ingress: plain HTTP
   selector: {app: delistd}
   ports:
     - {name: http, port: 8080, targetPort: http}
@@ -101,11 +101,14 @@ Delistd's loopback Host check:
 kubectl port-forward deploy/delistd 8080:8080   # then http://localhost:8080
 ```
 
+The first visit asks for the one-time code in `kubectl logs deploy/delistd -c delistd`
+and lets you choose a password.
+
 From 2.4 the Host check also accepts private IPs and local names, so another pod
 reaching the Service as `delistd` or `delistd.default.svc.cluster.local` passes
 it too. A public hostname (an Ingress) is refused unless you list it in
 `DELISTD_ALLOWED_HOSTS` ([docker.md](docker.md#security-keep-the-port-on-127001)); do
-that only behind a proxy that authenticates, since the UI has no login.
+that only behind a proxy that encrypts and authenticates.
 
 Commands run by exec-ing the binary directly (the image has no shell):
 
@@ -117,7 +120,8 @@ kubectl exec deploy/delistd -c delistd -- /usr/local/bin/delistd fill --pending
 
 ## Notes
 
-- **Don't expose it.** The web UI has no login and can send mail as you. Keep
+- **Don't expose it.** The web UI can send mail as you, and its login is meant for
+  a home network, not the internet. Keep
   the Service `ClusterIP` and reach it with `port-forward`, or put it behind an
   authenticating proxy you trust. The Host check is a DNS-rebinding guard, not
   authentication ([docker.md](docker.md#security-keep-the-port-on-127001)).

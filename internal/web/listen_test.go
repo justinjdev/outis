@@ -54,6 +54,7 @@ func TestStartOnAllInterfaces(t *testing.T) {
 	s := smokeServer(t)
 	s.port = freePort(t)
 	s.ListenHost = "0.0.0.0"
+	s.dataDir = t.TempDir()
 	done := make(chan error, 1)
 	go func() { done <- s.Start() }()
 

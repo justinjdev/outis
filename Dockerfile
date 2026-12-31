@@ -8,8 +8,8 @@
 #   docker compose up -d                       # web UI on http://localhost:8080
 #   docker compose --profile browser up -d     # plus Chromium
 #
-# Publish the web UI port to 127.0.0.1 only: it has no login and holds your
-# mail credentials.
+# Publish the web UI port to 127.0.0.1 only: its login crosses the network in
+# plain HTTP unless you add --https. The first start logs the one-time code.
 
 ARG GO_VERSION=1.26
 ARG DEBIAN_VERSION=trixie

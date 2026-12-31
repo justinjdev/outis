@@ -59,6 +59,7 @@ The web UI is available in 35 languages (footer picker, else the browser's langu
 | Settings (`/settings`) | Mail account and inbox, request options, broker list update, Profiles, Automation, Account Checklist, Passphrase, Danger Zone | `init`, `profile`, `passphrase`, `schedule`, `update` |
 | Setup wizard (`/setup`) | Welcome, your information, email, test email, complete | `init` |
 | Unlock (`/unlock`) | Asks for the passphrase when one is set | prompt at startup |
+| Login (`/login`) | Only when the server answers beyond this computer: choose a password with the one-time code, then log in. Settings > Login changes it | `serve --listen` prints the code |
 
 The language picker is in the footer on every page. There is also `/healthz` for health checks.
 
@@ -72,6 +73,7 @@ The language picker is in the footer on every page. There is also `/healthz` for
 | `playbook` | CLI only | It drives Chrome on this machine and is meant to run unattended; the web UI does not show it yet |
 | `audit-brokers`, `validate-brokers`, `guides` | CLI only | List maintenance and website generation from a source checkout, not end-user tasks |
 | `serve`, `mcp`, `healthcheck` | CLI only | They start the other surfaces, or probe them |
+| `reset-login` | CLI only | The way back in when nobody can open the web UI. Changing a password you know is in Settings > Login |
 | `update --url` | CLI only | A list source the user picks is a trust risk; the web UI fetches only the official address |
 | `confirm --url`, `confirm --validate-domain` | CLI only | Opening an arbitrary link, or skipping the broker-domain check, stays a deliberate command-line act; the web UI opens only links a stored reply carried, on that broker's own domain |
 | `pipeline reply-adid --reset` | CLI only | Frees a stuck send slot after a timed-out advertising-ID reply that was not delivered. A rare repair, so not a web button |

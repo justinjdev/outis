@@ -178,6 +178,7 @@ func (s *Server) renderWithCSRF(w http.ResponseWriter, r *http.Request, name str
 		data["CurrentPath"] = returnPath(r.URL)
 	}
 	data["Version"] = Version
+	data["HasLogin"] = s.login != nil
 	data["Lang"] = requestLang(r)
 	data["LangOptions"] = langOptions
 	if cfg := s.getConfig(); cfg != nil {

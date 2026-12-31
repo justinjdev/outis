@@ -115,7 +115,7 @@ SMTP provider (Gmail, Proton Mail Bridge, Fastmail and others).`,
 		initCmd, sendCmd, operatorsCmd, serveCmd, mcpCmd, brokersCmd,
 		monitorCmd, pipelineCmd, fillCmd, playbookCmd, confirmCmd, bouncesCmd,
 		auditBrokersCmd, profileCmd, exportCmd, complaintCmd, draftCmd, markSentCmd, updateCmd,
-		validateBrokersCmd, guidesCmd, healthcheckCmd, autoCmd, scheduleCmd, passphraseCmd, oauthCmd, socialCmd, configCmd, historyCmd, testEmailCmd, listedCmd,
+		validateBrokersCmd, guidesCmd, healthcheckCmd, resetLoginCmd, autoCmd, scheduleCmd, passphraseCmd, oauthCmd, socialCmd, configCmd, historyCmd, testEmailCmd, listedCmd,
 	} {
 		rootCmd.AddCommand(build())
 	}
