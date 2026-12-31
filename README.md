@@ -31,6 +31,16 @@ You need [Go](https://go.dev/dl/) 1.26 or newer.
 git clone https://github.com/justinjdev/outis.git
 ```
 
+**On a Mac**, build an app you can double-click:
+
+```bash
+cd outis && ./scripts/mac-app.sh
+```
+
+Open `dist/Outis.app`. It starts Outis and opens it in your browser. Quit it from the Dock to stop. It is signed only for the Mac that built it, so build your own rather than copying one.
+
+**Anywhere else:**
+
 ```bash
 cd outis && go build -o delistd ./cmd/delistd && ./delistd serve
 ```
