@@ -84,4 +84,4 @@ Open a GitHub issue, or write to support@drumandbytes.com if you don't use GitHu
 
 ### A security vulnerability
 
-Don't describe it in a public issue. Open one that only says you found a security problem in Outis, without details, and ask for a private way to send them. Problems in the code Outis shares with Delistd can go to [Delistd's private reporting](https://github.com/drumandbytes/delistd/security/advisories/new) as well.
+Don't describe it in a public issue. Use the [private report form](https://github.com/justinjdev/outis/security/advisories/new), which only the maintainer sees. Problems in the code Outis shares with Delistd can go to [Delistd's private reporting](https://github.com/drumandbytes/delistd/security/advisories/new) as well.

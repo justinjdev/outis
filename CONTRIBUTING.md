@@ -151,7 +151,7 @@ Try it with your own account: the "Test Your Setup" step of the web setup sends 
 
 ## Reporting a security problem
 
-There is no private report form yet. Open an [issue](https://github.com/justinjdev/outis/issues/new?template=bug_report.yml) that says only that you found a security problem and how to reach you, without any details of it.
+Use the [private report form](https://github.com/justinjdev/outis/security/advisories/new). Only the maintainer sees it. Don't put the details in a public issue.
 
 ## License
 
