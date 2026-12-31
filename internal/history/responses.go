@@ -70,9 +70,9 @@ func (s *Store) AddBrokerResponseIfNew(resp *BrokerResponse) (inserted bool, err
 // the variant of the column list that leaves the body out.
 const (
 	brokerResponseCols = `id, profile_id, broker_id, broker_name, response_type, email_from, email_subject, email_body,
-		form_url, confirm_url, confidence, needs_review, unverified, received_at, processed_at, created_at, reviewed, asks_ad_id`
+		form_url, confirm_url, confidence, needs_review, unverified, received_at, processed_at, created_at, reviewed, asks_ad_id, message_id`
 	brokerResponseColsNoBody = `id, profile_id, broker_id, broker_name, response_type, email_from, email_subject, '' AS email_body,
-		form_url, confirm_url, confidence, needs_review, unverified, received_at, processed_at, created_at, reviewed, asks_ad_id`
+		form_url, confirm_url, confidence, needs_review, unverified, received_at, processed_at, created_at, reviewed, asks_ad_id, message_id`
 )
 
 func scanBrokerResponse(row scanner) (*BrokerResponse, error) {
@@ -80,7 +80,7 @@ func scanBrokerResponse(row scanner) (*BrokerResponse, error) {
 	var review, unverified, reviewed, asksAdID int
 	var received, processed, created, body, formURL, confirmURL sql.NullString
 	if err := row.Scan(&r.ID, &r.ProfileID, &r.BrokerID, &r.BrokerName, &r.ResponseType, &r.EmailFrom, &r.EmailSubject, &body,
-		&formURL, &confirmURL, &r.Confidence, &review, &unverified, &received, &processed, &created, &reviewed, &asksAdID); err != nil {
+		&formURL, &confirmURL, &r.Confidence, &review, &unverified, &received, &processed, &created, &reviewed, &asksAdID, &r.MessageID); err != nil {
 		return nil, err
 	}
 	r.EmailBody, r.FormURL, r.ConfirmURL = body.String, formURL.String, confirmURL.String

@@ -132,6 +132,7 @@ func (s *Service) begin(_ context.Context, in beginInput) (map[string]any, error
 func configDigest(cfg *config.Config, p config.NamedProfile, db *broker.BrokerDatabase) string {
 	opts := cfg.Options
 	opts.NoticesSeen = nil
+	opts.FormReplyApproved = "" // no batch sends that reply
 	// the sending account: who mails and through which server, never the password or token
 	mail := cfg.EmailForProfile(p)
 	acct := []any{mail.From, mail.SMTP.Host, mail.SMTP.Port, mail.SMTP.Username, mail.SMTP.Auth, mail.SMTP.ClientID, mail.SMTP.TLS()}

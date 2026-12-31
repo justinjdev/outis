@@ -182,6 +182,8 @@ func autoCycle(cfgPath string, start time.Time) error {
 	if len(cfg.ConfiguredInboxes()) > 0 {
 		if err := runMonitor(autoInboxDays, false); err != nil {
 			errs = append(errs, fmt.Errorf("inbox: %w", err))
+		} else if err := sendFormReplies(cfg, cfgPath); err != nil { // only on fresh answers
+			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)

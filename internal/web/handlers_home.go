@@ -173,6 +173,8 @@ func (s *Server) homeData(p config.NamedProfile, now time.Time) (map[string]any,
 	requests := map[string]*history.Record{}
 	confirmed := map[string]time.Time{}
 	var actions history.ActionItems
+	var askedByEmail map[string]time.Time
+	linked := map[string]bool{} // companies whose form is known, and so in actions while it is open
 	if store := s.historyStore; store != nil {
 		latest, err := store.LatestRequests(p.ID)
 		if err != nil {
@@ -193,6 +195,16 @@ func (s *Server) homeData(p config.NamedProfile, now time.Time) (map[string]any,
 		if actions, err = store.GetActionItems(p.ID); err != nil {
 			return nil, err
 		}
+		if askedByEmail, err = store.FormRepliesWaiting(p.ID, now); err != nil {
+			return nil, err
+		}
+		forms, err := store.GetFormsWithStatus(p.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range forms {
+			linked[f.BrokerID] = true
+		}
 	}
 	notes := openActions(actions)
 
@@ -200,7 +212,13 @@ func (s *Server) homeData(p config.NamedProfile, now time.Time) (map[string]any,
 	var companies []homeCompany
 	var letters, goneSites int
 	for _, b := range rows {
-		group, note, href := standing(b, requests[b.ID], notes[b.ID], confirmed[b.ID], now)
+		req := requests[b.ID]
+		group, note, href := standing(b, req, notes[b.ID], confirmed[b.ID], now)
+		if _, asked := askedByEmail[b.ID]; group == groupWaiting && asked {
+			note = "Asked to do it by email. " + note
+		} else if group == groupWaiting && req.PipelineStatus == history.PipelineFormRequired && !linked[b.ID] {
+			group, note, href = groupYou, answerForm, "/pipeline?status=form_required" // it gave no link
+		}
 		c := homeCompany{Name: b.Name, Note: note, Href: href, Sites: 1 + len(b.AlsoCovers), group: group}
 		companies = append(companies, c)
 		if group == groupGone {

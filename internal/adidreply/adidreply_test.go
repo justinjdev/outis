@@ -206,11 +206,11 @@ func TestPlanAndSendEdgeCases(t *testing.T) {
 		"":                          "Re: Erasure request",
 		"RE:":                       "Re: Erasure request",
 	} {
-		if got := subjectFor(in); got != want {
-			t.Errorf("subjectFor(%q) = %q, want %q", in, got, want)
+		if got := Subject(in); got != want {
+			t.Errorf("Subject(%q) = %q, want %q", in, got, want)
 		}
 	}
-	if got := subjectFor(strings.Repeat("x", 400)); len([]rune(got)) != len("Re: ")+150 {
+	if got := Subject(strings.Repeat("x", 400)); len([]rune(got)) != len("Re: ")+150 {
 		t.Errorf("long subject not cut: %d", len([]rune(got)))
 	}
 

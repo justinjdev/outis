@@ -340,6 +340,7 @@ func (s *Server) scanInbox(w http.ResponseWriter, r *http.Request, opt inbox.Sca
 		writeScanAlert(w, "error", "Failed to fetch emails:", err.Error())
 		return
 	}
+	s.sendFormReplies(w, r)
 	if res.Summary.Total == 0 && res.AccountReplies > 0 {
 		writeScanAlert(w, "success", fmt.Sprintf("%d new reply(ies) to your account deletion emails.", res.AccountReplies), "See them under Accounts, My accounts.")
 		return

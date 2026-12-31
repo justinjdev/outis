@@ -15,6 +15,10 @@ type Message struct {
 	From    string
 	Subject string
 	Body    string
+	// InReplyTo and References are the Message-IDs that put
+	// a reply in its thread. Anything else in them is left out.
+	InReplyTo  string
+	References []string
 }
 
 // Result is the outcome of a send. Success is false when Error is set.
@@ -25,6 +29,9 @@ type Result struct {
 	// Uncertain: the letter went out in full but no answer to it arrived, so
 	// it may have been delivered. Success is false.
 	Uncertain bool
+	// Rejected: the server refused this recipient for good, so trying again is
+	// pointless. Success is false.
+	Rejected bool
 }
 
 // ValidateEmail rejects characters that could inject headers or extra

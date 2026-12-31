@@ -176,7 +176,11 @@ func (s *Store) CountSentSince(profileID string, since time.Time) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("failed to count recent sends: %w", err)
 	}
-	return n + m, nil
+	f, err := s.countFormRepliesSince(profileID, since)
+	if err != nil {
+		return 0, fmt.Errorf("failed to count recent sends: %w", err)
+	}
+	return n + m + f, nil
 }
 
 // CountSentSinceProfiles is CountSentSince summed over profiles: the daily cap

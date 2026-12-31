@@ -135,7 +135,8 @@ var accountRepliesModes = []string{AccountRepliesFolder, AccountRepliesLabel, Ac
 // The parity test fails on any yaml key that is in neither list.
 var exemptKeys = []string{
 	"profiles", "passphrase_protected",
-	"options.notices_seen", // which one-off notices were dismissed: state, not a setting
+	"options.notices_seen",        // which one-off notices were dismissed: state, not a setting
+	"options.form_reply_approved", // identifies a text the person read on the Letters page: an approval, not a setting
 	"email.smtp.password", "email.smtp.auth", "email.smtp.client_id",
 	"inbox.password", "inbox.auth", "inbox.client_id",
 }

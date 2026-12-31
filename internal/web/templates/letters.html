@@ -86,6 +86,30 @@
         {{end}}
     </ul>
     {{end}}
+
+    <section id="form-reply" class="mt-6" aria-labelledby="form-reply-title">
+        <h2 id="form-reply-title" class="emph">If a company sends you to a web form</h2>
+        <p class="note mb-2">Outis can answer once for you and ask it to handle your request by email. A company that still insists shows under “Needs you” on Home.</p>
+        <div class="letter-paper">
+            <dl>
+                <dt>To</dt><dd>The company that sent you to its form</dd>
+                {{if .From}}<dt>From</dt><dd>{{.From}}</dd>{{end}}
+                <dt>Subject</dt><dd>Re: the subject of its reply</dd>
+            </dl>
+            <pre>{{.FormReply}}</pre>
+        </div>
+        {{if not .Inbox}}<div class="alert alert-info mb-2">Outis can’t read replies yet. Connect your mailbox in <a href="/settings" class="underline">Settings</a> first.</div>{{end}}
+        <form method="POST" action="/letters/form-reply" class="cluster">
+            {{if .FormReplyOn}}
+            <button type="submit" name="action" value="stop" class="btn btn-secondary">Stop sending this reply</button>
+            <p class="note">On. It goes out after a mailbox check, one time to each company.</p>
+            {{else}}
+            <input type="hidden" name="wording" value="{{.Wording}}">
+            <button type="submit" name="action" value="approve" class="btn btn-primary">Approve this reply</button>
+            <p class="note">Off. Once you approve it, Outis sends it by itself, one time to each company.</p>
+            {{end}}
+        </form>
+    </section>
 </div>
 <script src="/static/js/letters.js"></script>
 {{end}}

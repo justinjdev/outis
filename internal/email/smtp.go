@@ -16,6 +16,7 @@ import (
 	"net/mail"
 	"net/smtp"
 	"net/textproto"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -74,7 +75,7 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) Result {
 		if errors.Is(err, errNoReply) {
 			return Result{Uncertain: true, MessageID: messageID, Error: errors.New(noReplyText)}
 		}
-		return fail(sanitizeSMTPError(err, s.config.Host))
+		return Result{Error: sanitizeSMTPError(err, s.config.Host), Rejected: recipientRejected(err)}
 	}
 	return Result{Success: true, MessageID: messageID}
 }
@@ -113,6 +114,12 @@ func formatMessage(msg Message, messageID string, now time.Time) string {
 	header("From", msg.From)
 	header("To", msg.To)
 	header("Subject", mime.QEncoding.Encode("utf-8", msg.Subject))
+	if ids := messageIDs(msg.InReplyTo); ids != "" {
+		header("In-Reply-To", ids)
+	}
+	if ids := messageIDs(msg.References...); ids != "" {
+		header("References", ids)
+	}
 	header("MIME-Version", "1.0")
 	header("Content-Type", "text/plain; charset=utf-8")
 	if plainEnough(msg.Body) {
@@ -126,6 +133,21 @@ func formatMessage(msg Message, messageID string, now time.Time) string {
 	_, _ = w.Write([]byte(msg.Body))
 	_ = w.Close()
 	return b.String()
+}
+
+var messageIDForm = regexp.MustCompile(`^[!-;=?-~]{1,250}$`)
+
+// messageIDs keeps what is a Message-ID. They come from other people's mail,
+// so a line break or anything else that could forge a header is dropped.
+func messageIDs(ids ...string) string {
+	var ok []string
+	for _, id := range ids {
+		id = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(id), "<"), ">")
+		if strings.Contains(id, "@") && messageIDForm.MatchString(id) {
+			ok = append(ok, "<"+id+">")
+		}
+	}
+	return strings.Join(ok, "\r\n ") // folded: a header line has a length limit
 }
 
 // plainEnough reports whether text can go out as 7bit: ASCII only, lines no
@@ -223,6 +245,13 @@ func rateLimitError(host string) error {
 	return fmt.Errorf("%s says the sending limit was reached (hourly or daily cap, or too many attempts), not that the settings are wrong; caps usually reset within an hour or a day, or send from another account", name)
 }
 
+// recipientRejected: the server refused the RCPT TO step for good.
+func recipientRejected(err error) bool {
+	var se *stepError
+	var tp *textproto.Error
+	return !isAuthFailure(err) && errors.As(err, &se) && se.recipient && errors.As(err, &tp) && tp.Code >= 500
+}
+
 func sanitizeSMTPError(err error, host string) error {
 	if isAuthFailure(err) {
 		return errors.New(authFailedText)
@@ -242,9 +271,9 @@ func sanitizeSMTPError(err error, host string) error {
 	}
 	// the server's own refusal of the recipient is the broker's answer, not a
 	// settings problem; the code is safe to keep, the text may not be
-	var se *stepError
-	var tp *textproto.Error
-	if errors.As(err, &se) && se.recipient && errors.As(err, &tp) && tp.Code >= 500 {
+	if recipientRejected(err) {
+		var tp *textproto.Error
+		errors.As(err, &tp)
 		return fmt.Errorf("recipient rejected by server (%d)", tp.Code)
 	}
 	return errors.New("SMTP error: check your configuration")

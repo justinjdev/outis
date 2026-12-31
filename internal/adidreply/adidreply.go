@@ -93,7 +93,7 @@ func Plan(store *history.Store, np config.NamedProfile, resp *history.BrokerResp
 	d := &Draft{
 		ResponseID: resp.ID, ProfileID: np.ID, BrokerID: b.ID, BrokerName: b.Name, To: to, Label: ad.Label,
 		IDHash: history.AdIDHash(ad.ID), Unverified: resp.Unverified,
-		Subject: subjectFor(resp.EmailSubject),
+		Subject: Subject(resp.EmailSubject),
 		Body: "Hello,\n\nYou asked for a mobile advertising ID before acting on my erasure request. Here it is (" + ad.Label + "):\n\n    " + ad.ID +
 			"\n\nPlease erase all data you hold under this ID, and confirm when it is done. This is a request under Article 17 GDPR. " +
 			"Please use the ID only for this purpose and do not link it to any other data.\n\nThank you.\n",
@@ -133,7 +133,8 @@ func pick(ids []config.AdvertisingID, label string) (config.AdvertisingID, error
 
 var rePrefix = regexp.MustCompile(`(?i)^\s*(re|aw|sv|vs|odp)\s*:\s*`)
 
-func subjectFor(s string) string {
+// Subject answers a reply under its own subject, with one "Re:".
+func Subject(s string) string {
 	s = strings.NewReplacer("\r", " ", "\n", " ").Replace(s)
 	for rePrefix.MatchString(s) {
 		s = rePrefix.ReplaceAllString(s, "")

@@ -81,7 +81,14 @@ func (s *Store) GetActionItems(profileID string) (ActionItems, error) {
 	for _, c := range a.Confirms {
 		confirms[c.BrokerID] = c
 	}
+	asked, err := s.FormRepliesWaiting(profileID, time.Now())
+	if err != nil {
+		return a, err
+	}
 	for _, f := range forms {
+		if _, ok := asked[f.BrokerID]; ok {
+			continue
+		}
 		// the broker has the form already and now waits for its link
 		if c, ok := confirms[f.BrokerID]; ok && !f.DetectedAt.After(c.CreatedAt) {
 			continue

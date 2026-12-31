@@ -76,6 +76,7 @@ func (s *Server) pageRoutes() []route {
 
 		{mGet, "/letters", s.handleLetters},
 		{mPost, "/letters", s.handleLettersSend},
+		{mPost, "/letters/form-reply", s.handleFormReply},
 
 		{mGet, "/history", s.handleHistory},
 		{mGet, "/accounts", s.handleAccounts},

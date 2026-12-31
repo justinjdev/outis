@@ -52,6 +52,10 @@ type Options struct {
 	AIProviders bool `yaml:"ai_providers,omitempty"`
 	// NoticesSeen lists the one-off notices the user has dismissed.
 	NoticesSeen []string `yaml:"notices_seen,omitempty"`
+	// FormReplyApproved identifies the wording of the reply to "use our web
+	// form" that the person read and approved. Empty, or another wording's, and
+	// no such reply is sent.
+	FormReplyApproved string `yaml:"form_reply_approved,omitempty"`
 	// CustomTemplate is the body of the user-written "custom" template (Go
 	// text/template with the built-in fields); an optional first line
 	// "Subject: ..." sets the subject. Used when Template is "custom".

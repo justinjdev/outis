@@ -14,6 +14,7 @@ import (
 	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/config"
 	"github.com/drumandbytes/delistd/internal/country"
+	"github.com/drumandbytes/delistd/internal/formreply"
 )
 
 // letter is one operator on the Letters page. Subject and Body are set only
@@ -127,6 +128,7 @@ func (s *Server) renderLetters(w http.ResponseWriter, r *http.Request, code int,
 	data := map[string]any{
 		"Title": "Letters", "Ready": ready, "Others": others, "Shown": shown, "Refusal": refusal,
 		"Block": lettersBlock(cfg, active), "From": cfg.EmailForProfile(active).From, "US": inUS(active),
+		"FormReply": formreply.Preview(active), "FormReplyOn": formreply.Approved(cfg), "Wording": formreply.Digest(), "Inbox": cfg.InboxForProfile(active).Enabled,
 	}
 	if job := s.jobManager.GetActive(active.ID); job != nil {
 		data["Running"] = job.ID

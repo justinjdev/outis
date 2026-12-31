@@ -18,6 +18,7 @@ The web UI is available in 35 languages (footer picker, else the browser's langu
 | First-send step | prints a notice, never asks, so unattended runs keep working | asks once per profile before the first send and before automation |
 | Send removal requests | `send` (`--dry-run`, `--ignore-daily-limit`, `--broker`, `--exclude`, `--status`, `--resend`, `--manual`) | Send, Send to All, Preview Send to All, the daily-limit checkbox; a broker named by id is sent to even outside the profile's country |
 | Review and send the letters to the big US people-search companies | `operators` (`--dry-run`, `--exclude`) | Letters page (shown for US profiles, English only): every letter in full, a tick per company, one Send button |
+| Approve the one-time reply to "use our web form" | none: approving means reading the text on the page. A cycle (`auto`) sends it once approved | Letters page, "If a company sends you to a web form": the full reply, Approve and Stop |
 | Hand-send requests, one or many | `draft`, `mark-sent` (broker ids, `--region`, `--category`, `--dry-run`) | per-broker email page and Mark sent in either send mode; Mark all shown as sent (with a preview); drafts download follows the filter |
 | Mark a bounce, with a note | `bounces mark [--note]` | Mark bounced (asks for a note) |
 | Add brokers | `brokers add` | Add broker |
