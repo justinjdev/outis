@@ -1,0 +1,44 @@
+{{- /* Copyright the Delistd contributors. SPDX-License-Identifier: MIT */ -}}
+{{/* The replies that wait for the person. Data: aiCards. */}}
+{{range .Cards}}
+<article class="ai-card" id="r{{.ResponseID}}" aria-labelledby="r{{.ResponseID}}-title" translate="no" lang="en">
+    <div class="ai-card-what">
+        <h3 id="r{{.ResponseID}}-title">{{.BrokerName}}</h3>
+        <p>{{.Summary}}</p>
+        {{if .Reason}}<p class="note">{{.Reason}}</p>{{end}}
+        {{if .Quote}}<blockquote>{{.Quote}}</blockquote>{{end}}
+        {{if .Deadline}}<p class="note">It named a date: {{.Deadline}}</p>{{end}}
+        {{if gt .ResponseID 0}}<a href="/pipeline/responses/{{.ResponseID}}" class="link">Read its email</a>{{end}}
+    </div>
+    <div class="ai-card-answer">
+        {{if .Notice}}<div class="alert alert-error mb-2" role="alert">{{.Notice}}</div>{{end}}
+        {{if .Text}}
+        <div class="letter-paper"><pre>{{.Text}}</pre></div>
+        {{if .Warnings}}<div class="alert alert-error mb-2"><ul>{{range .Warnings}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+        {{if .Blocked}}<div class="alert alert-error mb-2">This can’t be sent yet. {{.Blocked}}</div>{{end}}
+        {{if $.Manual}}<p class="note mb-2">Outis has no mail account to send from. Copy it into your mail app and answer the company’s email there.</p>{{end}}
+        {{end}}
+        <div class="cluster">
+            {{if and .Text (not .Blocked) (not $.Manual)}}
+            <form method="POST" action="/replies/{{.ResponseID}}/send">
+                <input type="hidden" name="text" value="{{.Text}}">
+                {{range .Warnings}}<input type="hidden" name="seen" value="{{.}}">{{end}}
+                <button type="submit" class="btn btn-primary">{{if .Warnings}}Send it anyway{{else}}Send{{end}}</button>
+            </form>
+            {{end}}
+            <form method="POST" action="/replies/{{.ResponseID}}/leave"><button type="submit" class="btn btn-secondary">{{if .Text}}Leave it{{else}}I’ve dealt with it{{end}}</button></form>
+        </div>
+        {{if not $.Manual}}
+        <details class="mt-2"{{if .Blocked}} open{{end}}>
+            <summary class="link">{{if .Text}}Edit before sending{{else}}Write an answer{{end}}</summary>
+            <form method="POST" action="/replies/{{.ResponseID}}/send" class="mt-2">
+                <label for="text-{{.ResponseID}}" class="label">Your answer to {{.BrokerName}}</label>
+                <textarea id="text-{{.ResponseID}}" name="text" rows="9" class="input mb-2" required>{{.Text}}</textarea>
+                {{range .Warnings}}<input type="hidden" name="seen" value="{{.}}">{{end}}
+                <button type="submit" class="btn btn-secondary">Send this version</button>
+            </form>
+        </details>
+        {{end}}
+    </div>
+</article>
+{{end}}

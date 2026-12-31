@@ -21,11 +21,28 @@ It treats two groups differently:
 
 Nobody can tell which brokers have you, so many will answer that they hold nothing.
 
-- It has no servers and no account. Your details leave your computer only in the emails it sends for you.
+- It has no servers and no account. Your details leave your computer only in the emails it sends for you. If you turn on AI replies, the text of companies' answers also goes to Anthropic, with the details in your profile taken out first.
 - It has a letter for the Texas Data Privacy and Security Act, plus Delistd's letters for California, Colorado, the EU, the UK and others.
 - It reads replies in your mailbox if you turn that on, and tells you which ones need you.
 - For companies that only take a web form, the **Forms** page (linked from Home and Letters) opens each form with your details beside it to copy, the 20 biggest first. You send these yourself, and it is optional.
 - When a company answers "use our web form", it can reply once and ask for the request to be handled by email. This is off until you read and approve the wording.
+- If you turn on **AI replies**, Claude reads the answers for you. See below. This is off until you add your own key.
+
+## AI replies
+
+Hundreds of companies will answer, and most answers need nothing from you. With this on, Claude (Anthropic's AI) reads each one, and Outis then does one of these:
+
+- **Records it**, when the company says your data is gone, that it holds nothing, or that it is working on it.
+- **Sends a letter you approved**, when the company can't find you, refuses without a legal reason, or misses the legal deadline. There are three such letters, for Texas profiles. You read each one in Settings, and none goes out until you approve it.
+- **Brings it to you**, for anything else: a short summary, and usually a draft you can send, edit or leave. It can also email you once a day when something new is waiting.
+
+Claude only sorts and drafts. Outis's own rules decide what is sent: only to the company's own address, each letter once per request, three automatic replies per company at most, and never an ID or your date of birth. Every decision is listed with the sentence it was based on, so you can check and correct it.
+
+**Cost.** You need your own [Claude API key](https://platform.claude.com/settings/keys) and pay Anthropic directly. About $25 per 1,000 replies is an estimate. It stops at a monthly limit you set, $10 at first.
+
+**Privacy.** Anthropic receives the text and subject of each reply, the company's name, the date of your request and which kinds of details you allow, and keeps them for 30 days. Outis first replaces your name, emails, phones, addresses and birth date with labels. It can't catch something about you that is not in your profile.
+
+This is new and has not been tried with real companies yet, so look through its list now and then.
 
 ## What it does not do
 
@@ -84,6 +101,7 @@ Writing to 800 companies brings a few weeks of automatic replies, and every one 
 - In your profile, put the new address under **Email Address**. The letters tell companies to reply there.
 - Put your real address and any older ones under **Other Email Addresses**. Every letter lists them, so companies can find you by the addresses they know. (Not if you turn on "Send only the details needed to find my records".)
 - Use the new account both for sending and for the mailbox Outis reads, so it never sees your personal mail.
+- If you use AI replies, tell it in Settings to send its daily note to the address you read every day.
 - A new account that suddenly writes a lot can be locked. Set the daily limit in Settings to about 10 at first and raise it over two weeks.
 - Keep the account. Companies answer weeks later, and Outis writes again when they stay silent.
 
@@ -93,7 +111,7 @@ Writing to 800 companies brings a few weeks of automatic replies, and every one 
 2. Connect the mailbox as well, so Outis can read the replies.
 3. Open **Letters**, read the ones to the people-search companies, untick any you don't want, and send the rest.
 4. Further down, read the letter to every other data broker and press **Start**. It takes a little over two weeks, while Outis is running. You can stop at any time.
-5. At the bottom of the same page, approve the web form reply if you want it.
+5. At the bottom of the same page, approve the web form reply if you want it. For more help with answers, turn on **AI replies** in Settings.
 6. Open **Replies** now and then and press **Scan Inbox**. Home shows where each company stands.
 
 Step 4 also turns on **Automation**, which does step 6 for you if your mailbox is connected. You can turn it on by itself in Settings: without step 4 it only checks your mailbox and sends the web form reply if you approved it. The daily limit is in Settings too.

@@ -1,6 +1,6 @@
 # AI replies: design
 
-Status: waiting for approval. Nothing is built.
+Status: approved on 2026-12-31 and built. Not yet tried against the real Claude API.
 
 ## Why
 

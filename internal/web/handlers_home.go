@@ -247,9 +247,20 @@ func (s *Server) homeData(p config.NamedProfile, now time.Time) (map[string]any,
 		}
 	}
 	notes := openActions(actions)
+	answered, err := s.aiStandings(p.ID)
+	if err != nil {
+		return nil, err
+	}
+	moreYou := "/tasks"
+	for id, r := range answered {
+		if r.State == history.AIWaiting {
+			moreYou = "/replies"
+			notes[id] = r.Summary // so one outside this page counts below
+		}
+	}
 
 	groups := []homeGroup{
-		{ID: groupYou, Title: "Needs you", MoreHref: "/tasks"}, {ID: groupWaiting, Title: "Waiting for an answer", MoreHref: "/brokers?status=sent"},
+		{ID: groupYou, Title: "Needs you", MoreHref: moreYou}, {ID: groupWaiting, Title: "Waiting for an answer", MoreHref: "/brokers?status=sent"},
 		{ID: groupNew, Title: "Not asked yet", MoreHref: "/brokers?status=never"}, {ID: groupGone, Title: "Can’t see you", MoreHref: "/pipeline?status=confirmed"},
 	}
 	counts := map[string]int{}
@@ -263,6 +274,9 @@ func (s *Server) homeData(p config.NamedProfile, now time.Time) (map[string]any,
 			note = "Asked to do it by email. " + note
 		} else if group == groupWaiting && req.PipelineStatus == history.PipelineFormRequired && !linked[b.ID] {
 			group, note, href = groupYou, answerForm, "/pipeline?status=form_required" // it gave no link
+		}
+		if review, ok := answered[b.ID]; ok && (review.State == history.AIWaiting || notes[b.ID] == "" && !b.ListedAgain) {
+			group, note, href = aiStanding(review, req, now, group, note, href)
 		}
 		sites := 1 + len(b.AlsoCovers)
 		counts[group]++
@@ -315,7 +329,7 @@ func (s *Server) homeData(p config.NamedProfile, now time.Time) (map[string]any,
 	return map[string]any{
 		"Title": "Home", "Headline": headline, "Lead": lead, "Left": left, "Eye": eye(counts), "EyeLabel": label,
 		"Groups":  slices.DeleteFunc(groups, func(g homeGroup) bool { return len(g.Companies) == 0 }),
-		"NeedYou": needYou, "Letters": letters, "Unwritten": unwritten, "Others": hidden, "Forms": forms, "Brokers": s.brokerTotal(),
+		"NeedYou": needYou, "OthersHref": moreYou, "Letters": letters, "Unwritten": unwritten, "Others": hidden, "Forms": forms, "Brokers": s.brokerTotal(),
 	}, nil
 }
 

@@ -1,0 +1,38 @@
+{{- /* Copyright the Delistd contributors. SPDX-License-Identifier: MIT */ -}}
+{{define "content"}}
+<div translate="no" lang="en">
+    <div class="mb-8">
+        <h1 class="page-title">{{if .AI.Cards}}{{len .AI.Cards}} {{if eq (len .AI.Cards) 1}}reply needs{{else}}replies need{{end}} you{{else}}Nothing needs you{{end}}</h1>
+        <p class="lede">{{if .On}}Claude reads what companies answer. What it can’t settle comes here.{{else}}Claude is not reading replies. <a href="/settings#ai" class="underline">Turn it on in Settings</a>.{{end}}</p>
+    </div>
+    {{if .Refusal}}<div class="alert alert-error mb-4" role="alert">{{.Refusal}}</div>{{end}}
+    {{template "partials/ai-cards.html" .AI}}
+
+    <section class="mt-6" aria-labelledby="done-title">
+        <h2 id="done-title" class="emph">What was done</h2>
+        {{if .Done}}
+        <p class="note mb-2">The last {{.LogSize}} decisions. If one is wrong, open the email and sort it yourself.</p>
+        <ul class="letter-list">
+            {{range .Done}}
+            <li class="letter">
+                <details>
+                    <summary><span class="emph">{{.BrokerName}}</span> <span class="note">{{.Did}}, {{formatDate .UpdatedAt}}</span></summary>
+                    <div class="ai-done">
+                        <p>{{.Summary}}</p>
+                        {{if .Reason}}<p class="note">{{.Reason}}</p>{{end}}
+                        {{if .Quote}}<blockquote>{{.Quote}}</blockquote>{{end}}
+                        {{if .Deadline}}<p class="note">It named a date: {{.Deadline}}</p>{{end}}
+                        {{if .Sent}}<div class="letter-paper"><pre>{{.Sent}}</pre></div>{{end}}
+                        {{if gt .ResponseID 0}}<a href="/pipeline/responses/{{.ResponseID}}" class="link">Read its email or correct this</a>{{end}}
+                    </div>
+                </details>
+            </li>
+            {{end}}
+        </ul>
+        {{else}}<p class="note">Nothing yet. Each reply Claude reads is listed here, with the sentence it relied on and what was sent.</p>{{end}}
+    </section>
+    <p class="mt-6"><a href="/pipeline" class="link">All replies and mailbox checks</a></p>
+</div>
+{{end}}
+
+{{template "layout" .}}

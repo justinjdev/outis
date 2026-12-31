@@ -85,6 +85,75 @@
             {{template "partials/flash.html" (dict "Text" .InboxMessage "OK" .InboxSuccess)}}
         {{endcard}}
 
+        {{with .AI}}
+        {{section "document-text" "AI replies" "Claude reads what companies answer, and you get only what needs you" "ai"}}
+        <div class="space-y-4" translate="no" lang="en">
+            {{template "partials/flash.html" (dict "Text" $.AIMessage "OK" $.AISuccess)}}
+            {{if .On}}<p class="emph">On. It has cost {{.Spent}} this month, of at most ${{.Limit}}.</p>
+            {{else}}<p class="emph">Off. Nothing goes to Anthropic.</p>{{end}}
+            {{if not .Inbox}}<div class="alert alert-info">Outis can’t read replies yet. Set up Inbox Monitoring first.</div>{{end}}
+
+            <div class="note">
+                <p>Anthropic, the company behind Claude, receives the text and subject of each reply, the company’s name, the date of your request, and which kinds of details you allow. It keeps them for 30 days.</p>
+                <p class="mt-2">Outis first takes out your name, emails, phones, addresses and birth date. It can’t take out something about you that is not in your profile. Attachments, passwords and your profile are never sent.</p>
+            </div>
+
+            <form method="POST" action="/settings/ai#ai">
+                <label for="ai-key" class="label">{{if .HasKey}}Replace your Claude API key{{else}}Your Claude API key{{end}}</label>
+                <input type="password" name="key" id="ai-key" class="input mb-2" autocomplete="off" spellcheck="false" placeholder="{{if .HasKey}}A key is saved{{else}}sk-ant-…{{end}}">
+                <p class="note mb-2">You get one from the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer" class="link">Claude Console</a> and pay Anthropic directly. As an estimate, 1,000 replies cost about $25.</p>
+                <button type="submit" name="action" value="key" class="btn {{if .HasKey}}btn-secondary{{else}}btn-primary{{end}}">{{if .HasKey}}Save the new key{{else}}Save the key and turn on{{end}}</button>
+            </form>
+            {{if .HasKey}}
+            <form method="POST" action="/settings/ai#ai" class="cluster">
+                {{if .On}}<button type="submit" name="action" value="off" class="btn btn-secondary">Turn off</button>{{else}}<button type="submit" name="action" value="on" class="btn btn-primary">Turn on</button>{{end}}
+                <button type="submit" name="action" value="forget" class="btn btn-ghost">Turn off and delete the key</button>
+            </form>
+            {{end}}
+
+            <div>
+                <h3 class="emph">Letters it may send for you</h3>
+                <p class="note mb-2">Read each one. Outis sends only the ones you approve, once per company and request. The others come to you as drafts.{{if not .Texas}} They cite Texas law, so they go out only for a profile in Texas.{{end}}</p>
+                <ul class="letter-list">
+                    {{range .Letters}}
+                    <li class="letter">
+                        <details>
+                            <summary><span class="emph">{{.Title}}</span> <span class="note">{{if .On}}Approved{{else}}Not approved{{end}}. {{.When}}</span></summary>
+                            <div class="ai-letter"><pre>{{.Text}}</pre></div>
+                            <form method="POST" action="/settings/ai#ai" class="mb-2">
+                                <input type="hidden" name="letter" value="{{.ID}}">
+                                {{if .On}}<button type="submit" name="action" value="stop" class="btn btn-secondary">Stop sending it</button>
+                                {{else}}<input type="hidden" name="wording" value="{{.Wording}}">
+                                <button type="submit" name="action" value="approve" class="btn btn-primary">Approve this letter</button>{{end}}
+                            </form>
+                        </details>
+                    </li>
+                    {{end}}
+                </ul>
+            </div>
+
+            <form method="POST" action="/settings/ai#ai" class="space-y-4">
+                <fieldset>
+                    <legend class="label">If a company can’t find you, Outis may also give it</legend>
+                    {{range .Choices}}<label class="flex gap-2 items-start text-secondary"><input type="checkbox" name="allow" value="{{.ID}}" class="mt-1"{{if .On}} checked{{end}}> <span>{{.Label}}</span></label>{{end}}
+                    <p class="note">Your name, email, city, state and ZIP are in every letter already. It never sends an ID or your date of birth.</p>
+                </fieldset>
+                <div>
+                    <label for="ai-limit" class="label">Most to spend in a month, in US dollars</label>
+                    <input type="number" name="limit" id="ai-limit" class="input" min="1" max="1000" step="any" value="{{.Limit}}" required>
+                </div>
+                <label class="flex gap-2 items-start text-secondary"><input type="checkbox" name="daily" value="1" class="mt-1"{{if .Daily}} checked{{end}}> <span>Email me when something new needs me, at most once a day</span></label>
+                <div>
+                    <label for="ai-daily-to" class="label">Send that email to</label>
+                    <input type="email" name="daily_to" id="ai-daily-to" class="input mb-2" value="{{.DailyTo}}" placeholder="{{.OwnEmail}}">
+                    <p class="note">If Outis has a mail account of its own, enter the one you read every day.</p>
+                </div>
+                <button type="submit" name="action" value="save" class="btn btn-secondary">Save</button>
+            </form>
+        </div>
+        {{endcard}}
+        {{end}}
+
         {{with .Automation}}
         {{section "clock" "Automation" (or (and .Sends (print "Send due requests and check the inbox " .Every ", for every profile")) .Every) "automation"}}
             {{if .Legacy}}<p class="alert alert-warning mb-4" role="status" data-t>An OS schedule installed under the old Eraser name is still set up, but the <code>eraser</code> command is gone in 3.0, so it no longer runs. Use <strong>Schedule with my OS</strong> below to replace it. Delistd 4.0 stops detecting it.</p>{{end}}

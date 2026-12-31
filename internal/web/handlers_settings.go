@@ -545,6 +545,7 @@ func (s *Server) renderSettings(w http.ResponseWriter, r *http.Request, extra ma
 		data["SocialEmail"], data["AccountReplies"] = cfg.Social.Email, cfg.Inbox.AccountRepliesMode()
 	}
 	if cfg != nil {
+		data["AI"] = s.aiSettings(cfg, s.activeProfile(r))
 		data["OptionsBefore"], data["OptionsAfter"] = optionFields(cfg)
 		if l, ok := config.LookupLaw(config.LocalLawTemplate(s.activeProfile(r).Country)); ok {
 			data["LocalLaw"] = l.Name

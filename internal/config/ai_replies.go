@@ -23,6 +23,8 @@ type AIReplies struct {
 	MonthlyLimit float64 `yaml:"monthly_limit,omitempty"`
 	// NoDailyEmail turns off the note to yourself about what is waiting.
 	NoDailyEmail bool `yaml:"no_daily_email,omitempty"`
+	// DailyTo is where that note goes; empty means the profile's own address.
+	DailyTo string `yaml:"daily_to,omitempty"`
 }
 
 // Active reports whether replies go to Claude.

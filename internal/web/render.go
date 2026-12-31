@@ -249,7 +249,7 @@ func menuItems(title string, lettersOn, accountsOn bool) (menu, sub []navItem) {
 	return []navItem{
 		{"/", "Home", title == "Home"},
 		send,
-		{"/pipeline", "Replies", in("Replies", "Review Response", "Action Needed", "Task Detail") || strings.HasPrefix(title, "CAPTCHA Task: ")},
+		{"/pipeline", "Replies", in("Replies", "Answers", "Review Response", "Action Needed", "Task Detail") || strings.HasPrefix(title, "CAPTCHA Task: ")},
 		{"/settings", "Settings", settings},
 	}, sub
 }

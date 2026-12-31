@@ -76,6 +76,10 @@ The file is YAML. Unknown keys are ignored, so a newer config still loads on an 
 | `schedule.send_requests` | Cycles also email every broker in scope that is due, for every profile, without asking each time. Off by default: a cycle only checks the mailbox |
 | `schedule.all_brokers` | Set by the Letters page: the profiles whose person approved writing to every broker except the people-search operators, whose letters are sent one by one. `delistd config` does not edit it |
 | `schedule.daily_limit` | Most emails cycles send in a day from one mailbox (default 50), under `options.daily_send_limit` |
+| `ai_replies.on`, `ai_replies.api_key` | Let Claude read companies' replies, with your own key (encrypted like the mail passwords). Set in Settings, AI replies, like every `ai_replies` key; `delistd config` does not edit them |
+| `ai_replies.letters`, `ai_replies.allow` | The letters approved, by a fingerprint of their wording, and the extra details a company that asks may get: `other_emails`, `phone`, `street_address`, `previous_addresses` |
+| `ai_replies.monthly_limit` | Most to spend in a calendar month, in US dollars (default 10) |
+| `ai_replies.no_daily_email`, `ai_replies.daily_to` | Turn off the daily note about replies that need you, or send it to another address than the profile's |
 | `social.enabled` | `false` turns the account checklist off in the web UI and CLI; unset means not asked yet, treated as on |
 | `social.categories` | Categories the default checklist views show (empty = all) |
 | `social.email` | Allow the account deletion email composer (default off) |

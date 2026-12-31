@@ -6,6 +6,7 @@ package web
 import (
 	"fmt"
 	"html/template"
+	"log"
 	"net/http"
 	"net/url"
 	"sort"
@@ -343,7 +344,12 @@ func (s *Server) handlePipeline(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		htmlStatus(w, http.StatusInternalServerError)
 	}
+	cards, err := s.aiCards(active)
+	if err != nil {
+		log.Printf("replies that need you: %v", err) // the list below still shows them
+	}
 	s.renderWithCSRF(w, r, "pipeline.html", map[string]interface{}{
+		"AI": cards, "AIOn": cfg.AIReplies.Active(),
 		"Title": "Replies", "Pipeline": v, "InboxConfigured": cfg.InboxForProfile(active).Enabled,
 		"InboxActions": inboxActions, "Steps": pipelineSteps,
 	})

@@ -18,6 +18,7 @@ internal/
                    batch.go runs a list of them (used by the CLI send loop and the web job)
   history/         SQLite: requests, replies, tasks, pipeline status, per-profile scoping
   inbox/           IMAP scan + reply classification (rules.go, classify.go, response.go)
+  aireply/         AI replies: hides details, asks Claude, checks the answer (decide.go), sends approved letters (run.go)
   evidence/        the export report (requests, replies, deadlines, authority)
   i18n/            web UI translation: rendered HTML is translated against per-language catalogs (catalogs/<lang>.json)
   social/          the account deletion checklist: embedded social.yaml, country scoping, draft.go for the email composer

@@ -105,6 +105,7 @@ func (s *Server) pageRoutes() []route {
 		{mPost, "/settings/options", s.handleSettingsOptions},
 		{mPost, "/settings/pipeline", s.handleSettingsPipeline},
 		{mPost, "/settings/automation", s.handleSettingsAutomation},
+		{mPost, "/settings/ai", s.handleSettingsAI},
 		{mPost, "/settings/brokers/update", long(s.handleSettingsBrokersUpdate)},
 		{mGet, "/settings/profiles/new", s.handleSettingsProfileNew},
 		{mPost, "/settings/profiles/new", s.handleSettingsProfileNew},
@@ -115,6 +116,9 @@ func (s *Server) pageRoutes() []route {
 		{mGet, "/pipeline", s.handlePipeline},
 		{mGet, "/pipeline/responses/{responseID}", s.handleResponseReview},
 		{mPost, "/pipeline/responses/{responseID}/reply-adid", long(s.handleAdIDReply)},
+		{mGet, "/replies", s.handleReplies},
+		{mPost, "/replies/{responseID}/send", long(s.handleReplySend)},
+		{mPost, "/replies/{responseID}/leave", s.handleReplyLeave},
 		{mGet, "/automation", s.handleAutomation},
 		{mPost, "/automation/approve", s.handleAutomationApprove},
 

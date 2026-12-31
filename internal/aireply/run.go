@@ -572,8 +572,8 @@ func SendDraft(ctx context.Context, d Deps, p config.NamedProfile, review histor
 // NotifyDaily emails the person, at most once a day, when something new waits
 // for them. It reports whether it did.
 func NotifyDaily(ctx context.Context, d Deps, p config.NamedProfile, now time.Time) (bool, error) {
-	from := d.Cfg.EmailForProfile(p)
-	if !d.Cfg.AIReplies.Active() || d.Cfg.AIReplies.NoDailyEmail || d.Cfg.Options.DryRun || d.Cfg.IsManualSend() || !from.Configured() || p.Email == "" {
+	from, to := d.Cfg.EmailForProfile(p), cmp.Or(d.Cfg.AIReplies.DailyTo, p.Email)
+	if !d.Cfg.AIReplies.Active() || d.Cfg.AIReplies.NoDailyEmail || d.Cfg.Options.DryRun || d.Cfg.IsManualSend() || !from.Configured() || to == "" {
 		return false, nil
 	}
 	waiting, err := d.Store.AIReviews(p.ID, history.AIWaiting, -1)
@@ -596,7 +596,7 @@ func NotifyDaily(ctx context.Context, d Deps, p config.NamedProfile, now time.Ti
 	}
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
-	res := d.Sender.Send(ctx, email.Message{To: p.Email, From: from.From, Subject: subject,
+	res := d.Sender.Send(ctx, email.Message{To: to, From: from.From, Subject: subject,
 		Body: first + "\n\n- " + strings.Join(names, "\n- ") + "\n\nOpen Outis to answer them. You can turn this email off in Settings, under AI replies.\n"})
 	if !res.Success && !res.Uncertain {
 		return false, errors.Join(res.Error, d.Store.RetryAutomationAction(p.ID, key))

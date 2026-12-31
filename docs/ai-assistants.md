@@ -24,7 +24,7 @@ An approval is bound to a digest of the options, the profile, the sending accoun
 
 ### What leaves your machine
 
-Delistd itself sends nothing to an AI provider and has no key for one ([security.md](security.md#what-leaves-your-machine)). Your MCP client does. Through the tools the model can receive:
+Unless you turn on AI replies in Settings, which sends companies' answers to Anthropic with your own key, Delistd itself sends nothing to an AI provider ([security.md](security.md#what-leaves-your-machine)). Your MCP client does. Through the tools the model can receive:
 
 - profile fields from `prepare_batch`: first, last and full name, email, phone, address, city, state, ZIP, country and date of birth, whichever you filled in;
 - the draft emails of a batch (they contain the same fields);

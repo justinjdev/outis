@@ -76,6 +76,12 @@
     </div>
     {{end}}
 
+    {{if .AI.Cards}}<section class="mb-6" translate="no" lang="en">
+        <h2 class="emph">Needs you</h2>
+        {{template "partials/ai-cards.html" .AI}}
+    </section>{{end}}
+    {{if .AIOn}}<p class="mb-6" translate="no" lang="en"><a href="/replies" class="link">See what Claude read and what was sent</a></p>{{end}}
+
     {{template "partials/pipeline-content.html" .Pipeline}}
 </div>
 

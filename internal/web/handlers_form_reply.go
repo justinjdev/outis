@@ -14,7 +14,6 @@ import (
 
 	"github.com/drumandbytes/delistd/internal/email"
 	"github.com/drumandbytes/delistd/internal/formreply"
-	"github.com/drumandbytes/delistd/internal/schedule"
 )
 
 // handleFormReply approves the reply to "use our web form", or stops it. An
@@ -58,16 +57,11 @@ func (s *Server) sendFormReplies(w io.Writer, r *http.Request) {
 	if !formreply.Approved(cfg) {
 		return
 	}
-	s.cycleMu.Lock()
-	release, locked, err := schedule.TryLock(s.dataDir)
-	busy := err != nil || !locked || s.cycleRunning || s.jobManager.GetActive(active.ID) != nil
-	s.cycleMu.Unlock()
-	if locked {
-		defer release()
-	}
-	if busy {
+	release, ok := s.holdMail(active.ID)
+	if !ok {
 		return
 	}
+	defer release()
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
 	from := cfg.EmailForProfile(active)

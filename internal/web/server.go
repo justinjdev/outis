@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/drumandbytes/delistd/internal/aireply"
 	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/config"
 	"github.com/drumandbytes/delistd/internal/datadir"
@@ -78,6 +79,8 @@ type Server struct {
 	osInstalled  func() bool
 	installOS    func(schedule.Job) error
 	removeOS     func() error
+
+	newAsker func(key string) aireply.Asker // replaced in tests
 }
 
 // NewServer wires a server around an already loaded config, broker list,
@@ -103,6 +106,7 @@ func NewServer(port int, cfg *config.Config, configPath string, brokerDB *broker
 		osInstalled:     schedule.Installed,
 		installOS:       schedule.Install,
 		removeOS:        schedule.Remove,
+		newAsker:        func(key string) aireply.Asker { return aireply.NewClaude(key) },
 	}
 	s.config.Store(cfg)
 	s.brokerDB.Store(brokerDB)

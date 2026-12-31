@@ -524,4 +524,11 @@ func TestDailyEmail(t *testing.T) {
 	if notify() {
 		t.Error("sent with nothing new")
 	}
+	w.cfg.AIReplies.DailyTo = "real@example.net"
+	w.asked("gamma", 5)
+	w.says("gamma", "Send your ID now.", time.Hour, wantsID)
+	w.mustRun()
+	if !notify() || w.sender.got[2].To != "real@example.net" {
+		t.Errorf("not sent to the chosen address: %+v", w.sender.got)
+	}
 }

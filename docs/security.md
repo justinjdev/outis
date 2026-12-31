@@ -10,6 +10,7 @@ What Delistd stores, what leaves your machine, and which checks stand between un
 | The brokers | The request: your name and the details you entered. Forms and confirmation links open on the broker's own site | Sending, `fill`, `confirm` |
 | GitHub | A conditional download of the public `brokers.yaml`; none of your details | Only when you run `delistd update` or press the Settings button |
 | Microsoft | The OAuth sign-in, for Outlook.com accounts | `oauth login` and token refresh |
+| Anthropic (`api.anthropic.com`) | The subject and text of a company's reply, with the details in your profile replaced by labels and the quoted copy of your letter cut off; the company's name; the date of your request; which kinds of details you allow. Never attachments, passwords or your profile. Anthropic keeps it for 30 days | Only with AI replies turned on (Settings) and your own API key saved: once per new reply, after a mailbox check |
 | Your AI agent | What the MCP tools return | Only with `delistd mcp` running and a batch you approved |
 
 There is no account, sync or telemetry. The project never receives anything. The website's own analytics are described on the [privacy page](https://delistd.dev/privacy/).
@@ -31,7 +32,7 @@ gh attestation verify delistd_<version>_<os>_<arch>.tar.gz --repo drumandbytes/d
 Everything is under `~/.delistd` (or the directory in `--config`):
 
 - `config.yaml`, mode 0600 in a 0700 directory: your profiles, options and mail settings. Loading it warns and corrects looser permissions.
-- `history.db` (SQLite): requests, replies, tasks, pipeline stage, account checklist marks, the account emails you sent and your "still listed?" checks, per profile. Account marks and listing checks live here and never in the config, because they show where you have accounts or where your data is.
+- `history.db` (SQLite): requests, replies, tasks, pipeline stage, account checklist marks, the account emails you sent and your "still listed?" checks, and what Claude made of each reply (summary, quoted sentence, draft, cost), per profile. Account marks and listing checks live here and never in the config, because they show where you have accounts or where your data is.
 - `brokers.yaml`, `brokers.local.yaml`, `dead-emails.yaml`, `brokers.stamp`, `brokers.etag`: the downloaded list, your own entries, cleared addresses and update bookkeeping.
 - `auto.lock`, `auto-state.json`, `auto.log`: unattended cycles.
 
@@ -39,7 +40,7 @@ Settings, Danger Zone, "Clear selected data" deletes history and checklist data.
 
 ## Mail passwords
 
-`smtp.password` and `inbox.password` are saved as `enc:v1:...`, AES-256-GCM under a key derived from the machine ID and your user. A config copied to another machine does not decrypt there, so re-enter the passwords after moving. Anyone logged in as you can still run Delistd. `delistd passphrase set` (Settings, Passphrase) adds a second gate: the passwords then cannot be decrypted without it. With a passphrase set, `schedule install` is refused, and `auto` and `serve` ask for it once at startup (the web UI shows an `/unlock` page). There is no recovery for a forgotten passphrase. For Outlook.com the stored value is the OAuth refresh token, encrypted the same way. SMTP and IMAP use TLS: port 465 or 993 is implicit TLS, other ports require STARTTLS, and `use_tls: false` is accepted only for a local relay without a username. Loopback hosts such as Proton Mail Bridge skip certificate verification.
+`smtp.password`, `inbox.password` and the Claude API key (`ai_replies.api_key`) are saved as `enc:v1:...`, AES-256-GCM under a key derived from the machine ID and your user. A config copied to another machine does not decrypt there, so re-enter the passwords after moving. Anyone logged in as you can still run Delistd. `delistd passphrase set` (Settings, Passphrase) adds a second gate: the passwords then cannot be decrypted without it. With a passphrase set, `schedule install` is refused, and `auto` and `serve` ask for it once at startup (the web UI shows an `/unlock` page). There is no recovery for a forgotten passphrase. For Outlook.com the stored value is the OAuth refresh token, encrypted the same way. SMTP and IMAP use TLS: port 465 or 993 is implicit TLS, other ports require STARTTLS, and `use_tls: false` is accepted only for a local relay without a username. Loopback hosts such as Proton Mail Bridge skip certificate verification.
 
 ## The web UI
 
@@ -57,6 +58,7 @@ Settings, Danger Zone, "Clear selected data" deletes history and checklist data.
 
 A reply is mail from the internet and the `From` header is free to forge.
 
+- **AI replies.** With these on, a hostile email can try to instruct Claude. Claude has no tools and returns only a fixed set of fields; `internal/aireply` decides. A reply from an unverified sender records and sends nothing. "Removed", "no data" and "refused" count only if the sentence Claude cites is in the email. Mail goes only to the broker's own address (`adidreply.Recipient`), in wording approved by digest, once per request and at most three times per broker. A draft needs a click, and a link or a detail you have not allowed is shown in red first. An ID or date of birth is never sent. Hiding your details covers what is in your profile, in common spellings; it cannot catch anything else about you.
 - **Unverified senders.** A reply that reads as "success" or "no data held" is held: stored with Needs review, confidence capped at 0.5, and no change to the request's status, unless the receiving server vouched for the sender or the reply quotes the `Message-ID` of an email you sent that broker. The vouching is `dmarc=pass`, or `dkim=pass` signed by the sender's domain (`header.d`, relaxed alignment), from an `Authentication-Results` header that is believed only when its authserv-id matches the inbox host's domain, a known provider or `inbox.auth_server_id`; otherwise a sender could have written the header. "Mark Reviewed" is your decision: it applies the status and the reply is not flagged again ([broker-replies.md](broker-replies.md)).
 - **Bounces.** A bounce for a real broker address counts only with a DMARC or DKIM pass or when it quotes a `Message-ID` Delistd sent. Any other is reported as unverified and not cleared unless you run `bounces clear --include-unverified`, so a forged bounce cannot dead-list a working address.
 - **Profile attribution.** With several profiles on one mailbox, a reply is assigned to the profile whose email carried the `Message-ID` it quotes, and only otherwise to the profile that last emailed that broker.
