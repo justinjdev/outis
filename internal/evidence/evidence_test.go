@@ -154,6 +154,23 @@ func TestBuildUnknownBrokerFallsBackToRecordName(t *testing.T) {
 	}
 }
 
+// A web form carried no letter and cited no statute, so the report must not
+// make one up or start a statutory clock.
+func TestBuildFormRequestIsNotALetter(t *testing.T) {
+	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	requests := []history.Record{{BrokerID: "acme", Template: history.MethodForm, SentMethod: history.MethodForm,
+		Status: history.StatusSent, SentAt: now.AddDate(0, 0, -90)}}
+	rep := Build(testProfile(), requests, nil, testBrokerDB(), testEngine(t), time.Time{}, now)
+	acme := findBroker(t, rep, "acme")
+	r := acme.Requests[0]
+	if r.RenderedBody != "" || r.Recipient != "the broker's opt-out form" || !strings.Contains(r.LegalBasis, "no statute") {
+		t.Errorf("request = %+v", r)
+	}
+	if acme.DeadlineDate != nil || acme.PastDeadline {
+		t.Errorf("deadline = %v, past = %v", acme.DeadlineDate, acme.PastDeadline)
+	}
+}
+
 // The deadline runs from the earliest successful send, and failed sends
 // count in the summary but never start the clock.
 func TestBuildDeadlineAndCounts(t *testing.T) {
@@ -240,6 +257,7 @@ func TestLegalBasisAndDeadline(t *testing.T) {
 		{"ukgdpr", "12A", time.Date(2026, 2, 28, 0, 0, 0, 0, time.UTC)},
 		{"ccpa", "1798.105", sent.AddDate(0, 0, 45)},
 		{"cpa", "C.R.S. § 6-1-1306", sent.AddDate(0, 0, 45)},
+		{"tdpsa", "§ 541.052", sent.AddDate(0, 0, 45)},
 		{"generic", "30 days", sent.AddDate(0, 0, 30)},
 	}
 	for _, c := range cases {

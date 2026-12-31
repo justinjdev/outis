@@ -110,6 +110,8 @@ func baseTemplate(name string) string {
 // legalBasisFor returns the citation and statutory deadline for a template name.
 func legalBasisFor(templateName string) string {
 	switch baseTemplate(templateName) {
+	case history.MethodForm:
+		return "Sent through the broker's own opt-out form; no statute was cited."
 	case "gdpr":
 		return "GDPR Article 17 (Right to Erasure). The controller must respond within one month (Article 12(3))."
 	case "ai-provider":
@@ -118,6 +120,8 @@ func legalBasisFor(templateName string) string {
 		return "CCPA / California Civil Code § 1798.105 (Right to Delete). The business must respond within 45 days (§ 1798.130)."
 	case "cpa":
 		return "Colorado Privacy Act (CPA), C.R.S. § 6-1-1306(1)(d) (Right to Delete). The controller must respond within 45 days, extendable once by 45 days with notice (§ 6-1-1306(2))."
+	case "tdpsa":
+		return "Texas Data Privacy and Security Act, Tex. Bus. & Com. Code § 541.051(b)(3) (Right to Delete). The controller must respond within 45 days, extendable once by 45 days with notice (§ 541.052)."
 	default:
 		if l, ok := config.LookupLaw(baseTemplate(templateName)); ok {
 			return l.Basis
@@ -156,7 +160,7 @@ func DeadlineFor(templateName string, sentAt time.Time) time.Time {
 // deadlineFor returns the statutory response deadline for a request.
 func deadlineFor(templateName string, sentAt time.Time) time.Time {
 	switch baseTemplate(templateName) {
-	case "ccpa", "cpa":
+	case "ccpa", "cpa", "tdpsa":
 		return sentAt.AddDate(0, 0, 45)
 	case "gdpr", "ukgdpr", "ai-provider":
 		return addMonthClamped(sentAt)
@@ -256,7 +260,11 @@ func Build(
 				Minimal:    req.Minimal,
 				Error:      req.Error,
 			}
-			if b != nil {
+			byForm := req.SentMethod == history.MethodForm
+			if byForm {
+				re.Recipient = "the broker's opt-out form"
+			}
+			if b != nil && !byForm {
 				// A plain "gdpr" record predates localized letters: it was sent in English.
 				eb := *b
 				eb.Language = ""
@@ -280,7 +288,7 @@ func Build(
 			if req.PipelineStatus != "" {
 				latestPipeline, latestActor = req.PipelineStatus, req.PipelineActor
 			}
-			if req.Status == history.StatusSent && !req.SentAt.IsZero() && !history.IsFollowUp(req.Template) {
+			if req.Status == history.StatusSent && !req.SentAt.IsZero() && !history.IsFollowUp(req.Template) && !byForm {
 				sends = append(sends, req)
 			}
 			if req.Status == history.StatusSent && !history.IsFollowUp(req.Template) && !req.SentAt.IsZero() {

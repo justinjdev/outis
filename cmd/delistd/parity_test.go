@@ -47,6 +47,7 @@ var commandParity = map[string]parity{
 	"delistd draft":                 {web: []string{"GET /export/drafts.zip", "GET /brokers/{brokerID}/email"}},
 	"delistd export":                {web: []string{"GET /export", "History page: export form"}},
 	"delistd fill":                  {oneSided: "drives Chrome on this machine (CLI or MCP); the Tasks and Forms pages guide a person through the same forms by hand"},
+	"delistd playbook":              {oneSided: "drives Chrome on this machine; it is meant to run unattended, and the web UI does not show it yet"},
 	"delistd guides":                {oneSided: "generates the website's guide data from a source checkout; repository tooling"},
 	"delistd healthcheck":           {oneSided: "a container probe that starts nothing a person uses"},
 	"delistd history":               {web: []string{"Settings > Danger Zone"}},

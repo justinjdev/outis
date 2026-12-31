@@ -13,7 +13,7 @@ type BrowserConfig struct {
 	Headless       bool
 	Timeout        time.Duration
 	ScreenshotDir  string
-	UserAgent      string
+	UserAgent      string // empty leaves Chrome's own; RunPlaybook accepts only that
 	WindowWidth    int
 	WindowHeight   int
 	WaitForUser    bool         // pause at a CAPTCHA so a person can solve it

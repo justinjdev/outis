@@ -73,7 +73,9 @@ func newAllocator(cfg BrowserConfig) (context.Context, context.CancelFunc) {
 		chromedp.NoDefaultBrowserCheck,
 		chromedp.DisableGPU,
 		chromedp.WindowSize(cfg.WindowWidth, cfg.WindowHeight),
-		chromedp.UserAgent(cfg.UserAgent),
+	}
+	if cfg.UserAgent != "" {
+		opts = append(opts, chromedp.UserAgent(cfg.UserAgent))
 	}
 	if cfg.Headless {
 		opts = append(opts, chromedp.Headless)
@@ -92,12 +94,13 @@ func newAllocator(cfg BrowserConfig) (context.Context, context.CancelFunc) {
 func (b *Browser) start() error {
 	var setup []chromedp.Action[chromedp.Void]
 	if b.config.RemoteURL != "" {
-		setup = append(setup,
-			chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		if b.config.UserAgent != "" {
+			setup = append(setup, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 				_, err := cdp.Call(ctx, t, emulation.SetUserAgentOverride, emulation.SetUserAgentOverrideParams{UserAgent: b.config.UserAgent})
 				return err
-			}),
-			chromedp.EmulateViewport(int64(b.config.WindowWidth), int64(b.config.WindowHeight)))
+			}))
+		}
+		setup = append(setup, chromedp.EmulateViewport(int64(b.config.WindowWidth), int64(b.config.WindowHeight)))
 	}
 	err := b.attach(setup)
 	if errors.Is(err, errStartTimeout) {
