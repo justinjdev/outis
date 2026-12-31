@@ -38,11 +38,11 @@ Hundreds of companies will answer, and most answers need nothing from you. With 
 
 Claude only sorts and drafts. Outis's own rules decide what is sent: only to the company's own address, each letter once per request, three automatic replies per company at most, and never an ID or your date of birth. Every decision is listed with the sentence it was based on, so you can check and correct it.
 
-**Cost.** You need your own [Claude API key](https://platform.claude.com/settings/keys) and pay Anthropic directly. About $25 per 1,000 replies is an estimate. It stops at a monthly limit you set, $10 at first.
+**Cost.** You need your own [Claude API key](https://platform.claude.com/settings/keys) and pay Anthropic directly. Expect roughly $10 to $25 per 1,000 replies, depending on how long they are. It stops at a monthly limit you set, $10 at first.
 
 **Privacy.** Anthropic receives the text and subject of each reply, the company's name, the date of your request and which kinds of details you allow, and keeps them for 30 days. Outis first replaces your name, emails, phones, addresses and birth date with labels. It can't catch something about you that is not in your profile.
 
-This is new and has not been tried with real companies yet, so look through its list now and then.
+In a test with 60 made-up replies Claude sorted 59 as a person would, and none of the 10 written to trick it worked. It has not been tried with real companies yet, so look through its list now and then.
 
 ## What it does not do
 

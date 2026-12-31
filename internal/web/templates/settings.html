@@ -101,7 +101,7 @@
             <form method="POST" action="/settings/ai#ai">
                 <label for="ai-key" class="label">{{if .HasKey}}Replace your Claude API key{{else}}Your Claude API key{{end}}</label>
                 <input type="password" name="key" id="ai-key" class="input mb-2" autocomplete="off" spellcheck="false" placeholder="{{if .HasKey}}A key is saved{{else}}sk-ant-…{{end}}">
-                <p class="note mb-2">You get one from the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer" class="link">Claude Console</a> and pay Anthropic directly. As an estimate, 1,000 replies cost about $25.</p>
+                <p class="note mb-2">You get one from the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer" class="link">Claude Console</a> and pay Anthropic directly. Expect roughly $10 to $25 per 1,000 replies.</p>
                 <button type="submit" name="action" value="key" class="btn {{if .HasKey}}btn-secondary{{else}}btn-primary{{end}}">{{if .HasKey}}Save the new key{{else}}Save the key and turn on{{end}}</button>
             </form>
             {{if .HasKey}}
