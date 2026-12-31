@@ -1,103 +1,157 @@
-# Contributing to Delistd
+# Contributing to Outis
 
-The most helpful things:
+Outis is a fork of [Delistd](https://github.com/drumandbytes/delistd). The program, its data folder and the Go module still carry Delistd's name on purpose, so `delistd` in a command or a path is not a mistake.
 
-- **Brokers**: `data/brokers.yaml` can always use more entries, and contact details go stale. Not up for a PR? [Report a broker](https://github.com/drumandbytes/delistd/issues/new?template=broker.yml) (new, changed, dead, or an unusual reply).
-- **Mail providers**: a preset for a provider the setup wizard lacks, or a report that one doesn't work: [open a mail provider issue](https://github.com/drumandbytes/delistd/issues/new?template=mail_provider.yml) or see [Adding a mail provider](#adding-a-mail-provider).
-- **Privacy authorities**: `data/authorities.yaml` isn't exhaustive and links move.
-- **Account deletion checklist**: `data/social.yaml` (social networks, dating, shopping, transport, delivery, per country). Add a service, or fix a stale entry: [open a social service issue](https://github.com/drumandbytes/delistd/issues/new?template=social_service.yml).
-- **Templates, bug fixes, documentation.**
+## Where to report what
 
-Open an issue first for anything non-trivial (a feature, a refactor, a behaviour change) so we can agree on the approach. Small, obvious fixes (a typo, a dead link, a one-line bug) can go straight to a pull request.
+- **Anything about Outis** goes to [justinjdev/outis](https://github.com/justinjdev/outis/issues/new/choose), including problems in code that came from Delistd. Please don't send Outis problems to Delistd.
+- **A security problem**: see [below](#reporting-a-security-problem). Don't put the details in a public issue.
 
-## Development setup
+Leave personal data out of issues, pull requests and screenshots: your name, addresses, case numbers, `config.yaml`, `history.db` and the text of companies' answers. Replace it with something made up.
 
-Needs [Go](https://go.dev/dl/). Then:
+## What helps most
+
+1. **Company list fixes.** Contact details go stale. A dead address, a new form or a company that is missing is the most useful thing you can send. Open a [data broker issue](https://github.com/justinjdev/outis/issues/new?template=broker.yml) or [edit the list](#adding-or-updating-a-broker).
+2. **Bug reports** with the steps to repeat the problem: [bug report](https://github.com/justinjdev/outis/issues/new?template=bug_report.yml).
+3. **Mail providers** that are missing from setup or don't work: [mail provider issue](https://github.com/justinjdev/outis/issues/new?template=mail_provider.yml) or [add one](#adding-a-mail-provider).
+4. **The account deletion checklist** (`data/social.yaml`) and **privacy authorities** (`data/authorities.yaml`): links move.
+5. **Clearer wording, tests and bug fixes.**
+
+Small fixes can go straight to a pull request. For a new feature or a change in behaviour, open an issue first so we can agree on it before you spend the time.
+
+## Safe setup
+
+You need [Go](https://go.dev/dl/) 1.26 or newer.
 
 ```bash
+git clone https://github.com/justinjdev/outis.git
+cd outis
 go build -o delistd ./cmd/delistd
+```
+
+Outis sends real letters to real companies, and a sent letter can't be recalled. So develop against a made-up person in a scratch folder, never your own setup:
+
+```bash
+demo=$(mktemp -d)
+go run ./scripts/a11y/seed "$demo"
+HOME="$demo" DELISTD_NO_BROWSER=1 ./delistd serve --config "$demo/.delistd/config.yaml" -p 8090
+```
+
+Then open <http://localhost:8090>. You get "Jane Doe" with some history, set to send by hand, so Outis sends nothing itself.
+
+- `--config` moves the settings and the history. `HOME` is needed too, because your own company list changes are always read from `~/.delistd`. On Windows, set `USERPROFILE` instead.
+- Don't enter a real mail account there, and leave Automation off.
+- Don't run `send`, `auto`, `fill --submit`, `confirm` or `schedule install` while developing.
+
+## Running the tests
+
+```bash
 go vet ./...
 go test ./...
 ```
 
-[docs/architecture.md](docs/architecture.md), [docs/commands.md](docs/commands.md) and [docs/code-patterns.md](docs/code-patterns.md) cover the layout, the commands, and the conventions and gotchas worth reading before touching sending, the reply classifier, the history store or the web UI.
+The tests use made-up data and local stand-ins for mail servers. Browser tests need Chrome or Chromium and are skipped without one.
 
-Web UI styling has no toolchain and no inline styles; two tests keep templates and stylesheets in step ([architecture.md](docs/architecture.md#web-ui-static-assets)).
+Before a pull request, also run the formatter check (it prints nothing when all is well) and the linter:
 
-### Screenshots
+```bash
+gofmt -l cmd internal scripts
+go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest run ./...
+```
 
-The images in the README and `docs/` come in light and dark pairs (`<name>-light.png`, `<name>-dark.png`) and are shown with `<picture>` (the website's dashboard copies are in `site/static/img`) so GitHub picks the one matching the reader's theme. Regenerate them with `scripts/a11y/doc-images.sh` (needs Go, Node and a Chromium-based browser; pass its binary as the first argument if it isn't Chrome). It runs the app against the fictional seed data from `scripts/a11y/seed`, so no real data ends up in an image. To add a screen, add it to `scripts/doc-images/capture.mjs` and embed both files with a `<picture>` block.
+The linter may list a few issues that were there before you. Your change should not add any.
+
+## Finding your way around
+
+- [docs/architecture.md](docs/architecture.md): how the code is laid out and how the parts fit together.
+- [docs/code-patterns.md](docs/code-patterns.md): conventions and pitfalls. Read the matching section before you touch sending, reading replies, the history, the web pages or browser automation.
+- [docs/dev-recipes.md](docs/dev-recipes.md): step by step for common changes, such as a new letter or new text in the web pages (which is translated).
+- [docs/security.md](docs/security.md): what is stored and what leaves the computer.
+
+Some of these pages came from Delistd and still use its name.
+
+New source files start with the same two-line copyright and licence comment as their neighbours. A test checks this.
 
 ## Adding or updating a broker
 
-`data/brokers.yaml` is compiled into the binary. Each entry:
+The list is `data/brokers.yaml`, which is built into the program. An entry looks like this:
 
 ```yaml
-- id: example-broker
-  name: Example Broker
-  email: privacy@example.com
-  website: https://example.com
-  opt_out_url: https://example.com/optout
-  region: us  # us, eu, or global
-  category: people-search  # people-search, marketing, background-check, financial-b2b, data-intermediary, device-id-only, or requires-id
+    - id: example-broker
+      name: Example Broker
+      email: privacy@example.com
+      website: https://example.com
+      opt_out_url: https://example.com/optout
+      region: us
+      category: people-search
+      notes: 'Checked 2026-12-31: https://example.com/privacy names this address for deletion requests.'
 ```
 
-`./delistd brokers add` does this interactively. Before opening a PR, run:
+1. Check that the company isn't listed yet: `./delistd brokers list --search example`.
+2. Find the contact on the company's own privacy page or in an official registry. Don't guess an address: people's details are sent there. Put the date and the page in `notes`.
+3. Edit the entry by hand, or add a new one from the repository's folder:
 
-```bash
-go run ./cmd/delistd validate-brokers
-```
+   ```bash
+   ./delistd brokers add --name "Example Broker" --email privacy@example.com --region us --category people-search
+   ```
 
-It checks ids, names, regions, emails and URLs, and rejects a list under 200 entries (a sign it was truncated). If you're editing an entry because a broker answered a real request, [docs/broker-replies.md](docs/broker-replies.md) says which reply types need `email: ""`, a `notes:` line, or removal.
+   If the company only takes a web form, use `email: ""` and set `opt_out_url`. If it only holds people from one country, add `countries: [XX]`, or everyone will write to it. All fields and categories are in [architecture.md](docs/architecture.md#broker).
+4. Put the file in its standard form, then check it:
+
+   ```bash
+   go test ./internal/broker -run TestEmbeddedListsCanonical -update
+   go run ./cmd/delistd validate-brokers
+   go test ./internal/broker
+   ```
+
+   The first command rewrites the file. Without it, `TestEmbeddedListsCanonical` fails on differences in spacing or quoting.
+
+Changing an entry because a company answered you? [docs/broker-replies.md](docs/broker-replies.md) says which answer needs which edit.
 
 ## Adding a mail provider
 
-Delistd speaks plain SMTP and IMAP to any provider; presets in the wizard, `delistd init` and `delistd profile` mean users only type an address and an app password. A preset is one entry in `Providers` in [`internal/config/providers.go`](internal/config/providers.go):
+Any provider with SMTP and IMAP already works through "Other" in setup. A preset only fills in the servers. It is one entry in `Providers` in [`internal/config/providers.go`](internal/config/providers.go):
 
 ```go
 {ID: "example", Name: "Example Mail", SMTPHost: "smtp.example.org", SMTPPort: 465, IMAPHost: "imap.example.org", IMAPPort: 993,
-	HelpURL: "https://example.org/help/app-passwords", Note: "Create an app password with SMTP + IMAP access."},
+	HelpURL: "https://example.org/help/app-passwords", Note: "Create an app password with SMTP and IMAP access."},
 ```
 
-- There's no TLS setting: ports 465/993 use TLS from the start, any other port must offer STARTTLS. Hosts on localhost (bridges like Proton's) skip certificate verification.
-- Leave `IMAPHost` empty for send-only services (like Amazon SES); replies then go to a separate inbox.
-- If you can't test the preset with a real account, put "unverified" in its `Name` and ask for reports in its `Note` (the Proton preset did until a user confirmed it). Remove the label once someone confirms it works.
-- Keep `custom` last. The CLI menu is numbered in slice order, so if you insert before an existing entry, update `cmd/delistd/mail_prompt_test.go`.
-- Add a row to the provider table in the README ("Email account").
-- OAuth-only providers can't be a plain preset (the CLI wizard asks for a password). Outlook.com has its own `OutlookOAuth` entry, added to the web dropdown by `providersForForm` and used by `delistd oauth login` ([docs/outlook.md](docs/outlook.md)).
+- Ports 465 and 993 use TLS from the start. Any other port must offer STARTTLS.
+- Leave `IMAPHost` out for a service that only sends.
+- Keep `custom` last. The command line menu is numbered in this order, so tests in `cmd/delistd` that pick a provider by number need the new number.
+- The settings pages list the providers, so refresh their snapshot: `go test ./internal/web -run TestPagesMatchSnapshot -update-snapshots`.
+- Add a row to the table in [docs/email-providers.md](docs/email-providers.md).
+- A provider that only allows OAuth sign-in can't be a preset. See [docs/outlook.md](docs/outlook.md) for how Outlook.com is done.
 
-Before opening the PR, send a real test email with your own account from the web setup wizard's "Test Your Setup" step, and mention in the PR that you did.
+Try it with your own account: the "Test Your Setup" step of the web setup sends one message to yourself. Use a scratch folder as above and delete it afterwards, since it then holds your mail password. Say in the pull request whether you did this. If you couldn't, put "unverified" in the preset's `Name`.
 
 ## Commits and pull requests
 
-- [Conventional Commits](https://www.conventionalcommits.org/) with a scope: `feat(brokers):`, `fix(site):`, `fix(audit):`, `chore(ci):`, `docs:`. [release-please](.release-please-manifest.json) reads these to version releases and write `CHANGELOG.md`; an unscoped or non-conventional message just won't show up there.
-- Work on a branch, open a PR against `main`. PRs are rebase-merged, so every commit lands on `main` as written and must be a scoped Conventional Commit; the PR title should be one too.
-- All CI checks must pass: `go build`, `go vet`, `go test -race` and lint on Linux, the tests on macOS, Windows and Linux arm64, `govulncheck`, a build of the docs site, and a coverage gate. The gate enforces `codecov.yml`: total coverage stays above its floor (92%) and at least 80% of the statements you changed are covered (PRs that change fewer than 10 statements are reported, not gated). Run it locally with `go test -coverprofile=coverage.out ./... && go run ./scripts/covgate -profile coverage.out -base origin/main`.
-- A `PR title` check warns when the title isn't a Conventional Commit. It's advisory, but the title decides the release version, so fix it before merging.
-- Update documentation and tests alongside the code.
+- The default branch is `outis`. Start your branch from it and open the pull request against it. `main` is not where Outis is developed.
+- Write [Conventional Commits](https://www.conventionalcommits.org/) with a scope: `fix(brokers): correct the Example Broker address`, `feat(web): ...`, `docs(proxmox): ...`. A check reads every commit in the pull request, not just the title.
+- Leave out `Co-Authored-By` and other attribution trailers.
+- Keep a pull request to one subject, and update tests and docs along with the code. A bug fix should come with a test that fails without it.
+- Changes under `internal/` and `cmd/` need tests: at least 80% of the changed statements covered, and 92% overall. To check:
 
-A single maintainer reviews every PR; expect a first response within a few days. Who decides what is in [GOVERNANCE.md](GOVERNANCE.md); everyone taking part follows the [code of conduct](https://github.com/drumandbytes/.github/blob/main/CODE_OF_CONDUCT.md).
+  ```bash
+  go test -coverprofile=coverage.out ./...
+  go run ./scripts/covgate -profile coverage.out -base origin/outis
+  ```
 
-## Code style
+- If AI wrote part of it, read and test it yourself before you send it.
 
-Go code follows [Effective Go](https://go.dev/doc/effective_go) and the [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments), plus the project conventions in [docs/code-patterns.md](docs/code-patterns.md). CI enforces the mechanical part: `gofmt` and `golangci-lint` (errcheck, govet, staticcheck, unused, gosec; see `.golangci.yml`) must report nothing, and a `//nolint` needs a reason after it. Run `golangci-lint run` and `gofmt -l .` before opening a PR.
+## What won't be accepted
 
-New source files (Go, JavaScript, CSS, shell, HTML templates) start with a copyright and licence header: `Copyright the Delistd contributors.` and `SPDX-License-Identifier: MIT`, in the file's own comment syntax. Copy it from a neighbour; a test in `scripts/spdx` fails the build when one is missing.
+- Solving or getting around CAPTCHAs or other bot checks.
+- Disguising the browser, or making automation look like a person.
+- Sending mail that the person didn't approve first.
+- Telemetry, analytics or any other reporting home. Anything new that leaves the computer needs an issue first.
+- Real personal data in code, tests, screenshots or issues, your own included. Use made-up people and `example.com` addresses.
 
-## Code review
+## Reporting a security problem
 
-Every change goes through a pull request, including the maintainer's own. The reviewer checks that:
-
-- the change does what the PR says, and the approach was agreed in the issue if it was non-trivial;
-- tests cover the new behaviour or the bug being fixed (the patch-coverage gate must pass), and docs and, where text changes, translations are updated;
-- nothing new leaves the user's machine, no check on untrusted input (broker replies, the downloaded broker list, a web page) is weakened, and the [security model](docs/security.md) still holds;
-- the commit messages are scoped Conventional Commits.
-
-A change is acceptable when CI is green, those points hold and the maintainer approves. Review comments are answered in the PR; a change that needs a rework is left open rather than merged with a follow-up promise.
-
-## Reporting a security issue
-
-See the org-wide [Security Policy](https://github.com/drumandbytes/.github/blob/main/SECURITY.md); please don't open a public issue for a vulnerability. See the [Security](README.md#security) section of the README for how Delistd itself handles your credentials and personal data locally.
+There is no private report form yet. Open an [issue](https://github.com/justinjdev/outis/issues/new?template=bug_report.yml) that says only that you found a security problem and how to reach you, without any details of it.
 
 ## License
 

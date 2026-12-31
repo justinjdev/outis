@@ -116,6 +116,10 @@ Writing to 800 companies brings a few weeks of automatic replies, and every one 
 
 Step 4 also turns on **Automation**, which does step 6 for you if your mailbox is connected. You can turn it on by itself in Settings: without step 4 it only checks your mailbox and sends the web form reply if you approved it. The daily limit is in Settings too.
 
+## Contributing
+
+Corrections to the company list help most. [CONTRIBUTING.md](CONTRIBUTING.md) says how, and how to try changes without writing to anyone.
+
 ## Credits
 
 Outis is a fork of [Delistd](https://github.com/drumandbytes/delistd) by Drumandbytes and the Delistd contributors, which does most of the work underneath. Outis is not affiliated with or endorsed by them, so please report problems with Outis here, not there. The built-in Microsoft sign-in is still registered to Drumandbytes, and Microsoft shows their name when you use it.
