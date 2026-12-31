@@ -209,10 +209,30 @@ func (s *Server) handleAPISendAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Create email sender (validate config before starting job)
+	job, msg := s.startSendJob(cfg, activeProfile, toSend, r.FormValue("ignore_daily_limit") == "true")
+	if msg != "" {
+		body := map[string]any{"error": msg}
+		if job != nil {
+			body["job_id"] = job.ID
+		}
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(body)
+		return
+	}
+
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"job_id": job.ID,
+		"total":  len(toSend),
+	})
+}
+
+// startSendJob starts sending to toSend in the background. A message means it
+// did not start; the job is then the one already running, if any.
+func (s *Server) startSendJob(cfg *config.Config, p config.NamedProfile, toSend []BrokerWithStatus, ignoreLimit bool) (*Job, string) {
+	emailCfg := cfg.EmailForProfile(p)
 	sender := email.NewSMTPSender(emailCfg.SMTP, emailCfg.From)
 
-	// GetActive above is only a fast-fail; CreateIfNoActive re-checks under the lock
+	// The callers' GetActive is only a fast-fail; CreateIfNoActive re-checks under the lock
 	// An automatic cycle (in-app, CLI or OS job) sends to the same brokers;
 	// running both at once could email a broker twice. Checked under cycleMu
 	// so the in-app scheduler can't start one between this check and the
@@ -225,34 +245,22 @@ func (s *Server) handleAPISendAll(w http.ResponseWriter, r *http.Request) {
 		if locked {
 			release()
 		}
-		msg := "An automatic run is sending right now. Try again once it finishes."
 		if lockErr == nil && !locked && !cycleRunning {
 			// Cancel frees the job slot at once, but the cancelled job keeps the lock until its in-flight send ends.
-			msg = "The previous send is still finishing, try again in a few seconds."
+			return nil, "The previous send is still finishing, try again in a few seconds."
 		}
-		w.WriteHeader(http.StatusConflict)
-		_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
-		return
+		return nil, "An automatic run is sending right now. Try again once it finishes."
 	}
-	job, created := s.jobManager.CreateIfNoActive(len(toSend), activeProfile.ID)
+	job, created := s.jobManager.CreateIfNoActive(len(toSend), p.ID)
 	s.cycleMu.Unlock()
 	if !created {
 		release()
-		w.WriteHeader(http.StatusConflict)
-		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"error":  "A send job is already in progress",
-			"job_id": job.ID,
-		})
-		return
+		return job, "A send job is already in progress"
 	}
 
-	job.ignoreLimit = r.FormValue("ignore_daily_limit") == "true"
+	job.ignoreLimit = ignoreLimit
 	go s.processSendJob(job, toSend, sender, release)
-
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"job_id": job.ID,
-		"total":  len(toSend),
-	})
+	return job, ""
 }
 
 // bulkQuery reads the filters shared by Send to all, its preview and bulk Mark

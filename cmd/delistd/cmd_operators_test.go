@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/smtptest"
 )
 
@@ -19,7 +20,7 @@ func operatorsEnv(t *testing.T, state, template, extra string) (*cliEnv, *smtpte
 	cfg := strings.Replace(relayConfig(rl, extra), "country: Latvia", "country: US\n    state: "+state, 1)
 	e := newCLIEnv(t, strings.Replace(cfg, "template: gdpr", "template: "+template, 1))
 	list := testBrokersYAML
-	for _, id := range operatorIDs {
+	for _, id := range broker.OperatorIDs {
 		list += fmt.Sprintf("\n  - {id: %s, name: %s Inc, email: privacy@%s.example, website: https://%s.example, region: us, category: people-search}", id, id, id, id)
 	}
 	if err := os.WriteFile(e.brokersPath, []byte(list+"\n"), 0o600); err != nil {
@@ -36,10 +37,10 @@ func TestOperatorsSendsWhatWasShownOnceApproved(t *testing.T) {
 	}
 	mustContain(t, out, "Dear whitepages Inc privacy team,", "To: privacy@whitepages.example", "- Name: Jane Doe", "Complete: 11 sent")
 	got := rl.Recipients()
-	if len(got) != len(operatorIDs) {
+	if len(got) != len(broker.OperatorIDs) {
 		t.Fatalf("recipients = %v", got)
 	}
-	for _, id := range operatorIDs {
+	for _, id := range broker.OperatorIDs {
 		if !slices.Contains(got, "privacy@"+id+".example") {
 			t.Errorf("no letter to %s in %v", id, got)
 		}
@@ -50,7 +51,7 @@ func TestOperatorsSendsWhatWasShownOnceApproved(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustContain(t, out, "Nothing to send")
-	if n := len(rl.Recipients()); n != len(operatorIDs) {
+	if n := len(rl.Recipients()); n != len(broker.OperatorIDs) {
 		t.Errorf("a second run sent more: %d", n)
 	}
 }
@@ -80,8 +81,8 @@ func TestOperatorsDryRunShowsEveryLetterAndNeverAsks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(out, "Texas Business and Commerce Code"); n != len(operatorIDs) {
-		t.Errorf("%d letters shown, want %d", n, len(operatorIDs))
+	if n := strings.Count(out, "Texas Business and Commerce Code"); n != len(broker.OperatorIDs) {
+		t.Errorf("%d letters shown, want %d", n, len(broker.OperatorIDs))
 	}
 	if len(rl.Recipients()) != 0 || strings.Contains(out, "Type") {
 		t.Errorf("dry run sent %v or asked", rl.Recipients())
@@ -93,7 +94,7 @@ func TestOperatorsExclude(t *testing.T) {
 	if _, err := e.run(t, lines("send"), "operators", "--exclude", "infopay"); err != nil {
 		t.Fatal(err)
 	}
-	if got := rl.Recipients(); len(got) != len(operatorIDs)-1 || slices.Contains(got, "privacy@infopay.example") {
+	if got := rl.Recipients(); len(got) != len(broker.OperatorIDs)-1 || slices.Contains(got, "privacy@infopay.example") {
 		t.Errorf("recipients = %v", got)
 	}
 }
@@ -126,8 +127,8 @@ func TestOperatorsUsesTheBuiltInList(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustContain(t, out, "To: support@truepeoplesearch.com", "To: privacyrequest@whitepages.com", "To: support@fastpeoplesearch.com", "usphonebook.com")
-	if n := strings.Count(out, "\nTo: "); n != len(operatorIDs) {
-		t.Errorf("%d letters, want %d", n, len(operatorIDs))
+	if n := strings.Count(out, "\nTo: "); n != len(broker.OperatorIDs) {
+		t.Errorf("%d letters, want %d", n, len(broker.OperatorIDs))
 	}
 }
 

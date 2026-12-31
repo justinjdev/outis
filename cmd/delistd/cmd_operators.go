@@ -18,14 +18,6 @@ import (
 	"github.com/drumandbytes/delistd/internal/template"
 )
 
-// operatorIDs are the companies that run the large US people-search sites and
-// take requests by email. One letter to each names its other sites
-// (also_covers); docs/findings-forms.md says where the grouping comes from.
-var operatorIDs = []string{
-	"mississippi-tornado-alley-llc", "truepeoplesearch", "family-tree-now-llc", "intelius", "beenverified",
-	"infopay", "truthfinder", "instantcheckmate", "truth-now", "whitepages", "peoplefinders-llc",
-}
-
 // reviewOperators makes a send show every letter in full and wait for
 // approval, and take its addresses from the built-in list.
 var reviewOperators bool
@@ -49,7 +41,7 @@ Examples:
 			if err := checkTexasLetter(); err != nil {
 				return err
 			}
-			reviewOperators, brokerIDs = true, operatorIDs
+			reviewOperators, brokerIDs = true, broker.OperatorIDs
 			defer func() { reviewOperators, brokerIDs = false, nil }()
 			return runSend()
 		},
@@ -70,8 +62,7 @@ func checkTexasLetter() error {
 	if err != nil {
 		return err
 	}
-	state := strings.TrimSpace(p.State)
-	if t := cfg.RequestTemplate(p.Country); (strings.EqualFold(state, "TX") || strings.EqualFold(state, "Texas")) && t != "tdpsa" {
+	if t := cfg.RequestTemplate(p.Country); p.InTexas() && t != "tdpsa" {
 		return fmt.Errorf("your profile is in Texas but the letter is set to %q; run: delistd config set options.template tdpsa", t)
 	}
 	return nil

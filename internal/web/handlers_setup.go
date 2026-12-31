@@ -262,6 +262,9 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 		}
 		cfg = &updated
 	} else {
+		if session.Profile.InTexas() {
+			cfg.Options.Template = "tdpsa"
+		}
 		// the "New: account deletion checklist" question is for upgrades
 		cfg.Social.Enabled = new(true)
 		if dpa.InGDPRArea(session.Profile.Country) {
@@ -295,6 +298,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 		"Title":   "Setup Complete",
 		"Step":    "complete",
 		"Profile": session.Profile,
+		"Letters": inUS(config.NamedProfile{Profile: session.Profile}),
 	}
 	s.renderWithCSRF(w, r, "setup/complete.html", data)
 }

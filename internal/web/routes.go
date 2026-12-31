@@ -74,6 +74,9 @@ func (s *Server) pageRoutes() []route {
 		{mPost, "/brokers/new", s.handleBrokerNew},
 		{mGet, "/brokers/{brokerID}/email", s.handleBrokerEmail},
 
+		{mGet, "/letters", s.handleLetters},
+		{mPost, "/letters", s.handleLettersSend},
+
 		{mGet, "/history", s.handleHistory},
 		{mGet, "/accounts", s.handleAccounts},
 		{mPost, "/accounts/{platformID}/mark", s.handleAccountMark},

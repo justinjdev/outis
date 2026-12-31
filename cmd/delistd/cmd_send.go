@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drumandbytes/delistd/data"
 	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/config"
 	"github.com/drumandbytes/delistd/internal/deprecate"
@@ -124,7 +123,7 @@ func profileBrokers(cfg *config.Config, activeProfile config.NamedProfile) ([]br
 	}
 	brokerDB, err := broker.LoadList(brokerFile, cfg.Options.BrokerFile, cfg.Options.BrokerList)
 	if reviewOperators && brokerFile == "" {
-		brokerDB, err = broker.Parse(data.BrokersYAML) // a downloaded list lacks also_covers
+		brokerDB, err = broker.BuiltIn()
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to load brokers: %w", err)

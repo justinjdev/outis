@@ -1,0 +1,93 @@
+{{- /* Copyright the Delistd contributors. SPDX-License-Identifier: MIT */ -}}
+{{define "content"}}
+<div class="fade-in-up max-w-4xl mx-auto" translate="no" lang="en">
+    <h1 class="page-title">Letters</h1>
+    <p class="lede mb-6">A few companies run most of the big US people-search sites. Each gets one letter that names every site it runs. Nothing is sent until you press Send.</p>
+
+    {{if .Refusal}}<div class="alert alert-error mb-6" role="alert">{{.Refusal}}</div>{{end}}
+
+    {{with .Result}}
+    <div class="alert {{if or .Error .Failed .Unconfirmed .Cancelled}}alert-warning{{else}}alert-success{{end}} mb-6" role="status">
+        <strong>{{if .Cancelled}}Stopped. {{end}}{{.Sent}} letter{{if ne .Sent 1}}s{{end}} sent{{if .Failed}}, {{.Failed}} failed{{end}}.</strong>
+        {{if .Unconfirmed}}{{.Unconfirmed}} may have been sent: the mail server never confirmed.{{end}}
+        {{.Error}}
+        {{if .Failed}}<a href="/history?status=failed" class="underline">See why</a>{{end}}
+    </div>
+    {{end}}
+
+    {{if .Running}}
+    <div id="letters-running" class="card mb-6 p-5" data-job="{{.Running}}" role="status">
+        <div class="flex gap-4 items-center justify-between">
+            <p class="emph">Sending your letters. <span id="letters-count" class="note"></span></p>
+            <button type="button" id="letters-stop" class="btn btn-ghost">Stop</button>
+        </div>
+        <div class="bg-elevated h-2 mt-3 overflow-hidden rounded-full w-full"><div id="letters-bar" class="h-2 progress-fill rounded-full transition-all"></div></div>
+    </div>
+    {{else if .Ready}}
+
+    {{if eq .Block "law"}}
+    <div class="alert alert-warning mb-6">You live in Texas, but these letters cite another law. In <a href="/settings#opt-template" class="underline">Settings</a>, set Default Template to <code>tdpsa</code>, the Texas letter.</div>
+    {{else if eq .Block "manual"}}
+    <div class="alert alert-info mb-6">Delistd is set to let you send mail yourself. Open each letter to copy it into your mail app, or <a href="/setup/email" class="underline">connect an email account</a> to send them all from here.</div>
+    {{else if eq .Block "email"}}
+    <div class="alert alert-warning mb-6">Read the letters now. To send them, first <a href="/setup/email" class="underline">connect an email account</a>.</div>
+    {{else if eq .Block "dryrun"}}
+    <div class="alert alert-info mb-6">Sending is off, because <code>options.dry_run</code> is on.</div>
+    {{else if not .US}}
+    <div class="alert alert-info mb-6">These companies mostly hold records on people in the United States.</div>
+    {{end}}
+
+    <form method="POST" action="/letters" id="letters-form">
+        {{if not .Block}}<input type="hidden" name="shown" value="{{.Shown}}">{{end}}
+        <div class="flex gap-4 items-center justify-between mb-2">
+            <h2 class="emph">Ready to review</h2>
+            <button type="button" id="letters-open" class="btn btn-ghost btn-sm">Open all</button>
+        </div>
+        <ul class="letter-list">
+            {{range $i, $l := .Ready}}
+            <li class="letter">
+                {{if not $.Block}}<input type="checkbox" name="broker" value="{{.ID}}"{{if .Ticked}} checked{{end}} aria-label="Send to {{.Name}}">{{end}}
+                <details{{if eq $i 0}} open{{end}}>
+                    <summary>
+                        <span class="emph">{{.Name}}</span>
+                        {{if eq .Status "failed"}}<span class="badge badge-error">Last try failed</span>{{end}}
+                        <span class="note">{{if .AlsoCovers}}Also covers {{range $j, $site := .AlsoCovers}}{{if $j}}, {{end}}{{$site}}{{end}}{{else}}Its own site{{end}}</span>
+                    </summary>
+                    <div class="letter-paper">
+                        <dl>
+                            <dt>To</dt><dd>{{.Email}}</dd>
+                            {{if $.From}}<dt>From</dt><dd>{{$.From}}</dd>{{end}}
+                            <dt>Subject</dt><dd>{{.Subject}}</dd>
+                        </dl>
+                        <pre>{{.Body}}</pre>
+                    </div>
+                    {{if eq $.Block "manual"}}<a href="/brokers/{{.ID}}/email" class="btn btn-secondary mt-3">Send it from my mail app</a>{{end}}
+                </details>
+            </li>
+            {{end}}
+        </ul>
+        {{if not .Block}}
+        <div class="letter-send">
+            <p class="note">Each company receives the details in its letter. Sent mail cannot be recalled.</p>
+            <button type="submit" id="letters-send" class="btn btn-primary">Send the ticked letters</button>
+        </div>
+        {{end}}
+    </form>
+    {{else}}
+    <div class="alert alert-info mb-6">No letters to send right now.</div>
+    {{end}}
+
+    {{if .Others}}
+    <h2 class="emph mb-2 mt-6">Not up for sending</h2>
+    <ul class="ledger-rows">
+        {{range .Others}}
+        <li><span class="text-secondary">{{.Name}}</span>
+            <span class="note">{{if .Waiting}}{{if .LastSent}}Written to on {{.LastSent}}{{else}}Written to{{end}}{{else if .Excluded}}Excluded in Settings{{else}}No working email address{{end}}</span></li>
+        {{end}}
+    </ul>
+    {{end}}
+</div>
+<script src="/static/js/letters.js"></script>
+{{end}}
+
+{{template "layout" .}}

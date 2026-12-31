@@ -83,6 +83,7 @@ func TestGETRoutesRenderWithoutError(t *testing.T) {
 	routes := []string{
 		"/",
 		"/brokers",
+		"/letters",
 		"/brokers?search=spokeo&region=us&category=people-search&status=pending",
 		"/brokers?show_excluded=true&missing_email=true",
 		"/history",

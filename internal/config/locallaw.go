@@ -4,6 +4,8 @@
 package config
 
 import (
+	"strings"
+
 	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/country"
 )
@@ -98,6 +100,16 @@ func (c *Config) SkippedCategories(categories, ids []string) []string {
 		return c.DefaultGate(categories, ids)
 	}
 	return append(append([]string{}, c.Options.ExcludedCategories...), c.DefaultGate(categories, ids)...)
+}
+
+// InTexas reports whether the profile's address is in Texas, whose own privacy
+// law has its own letter (tdpsa).
+func (p Profile) InTexas() bool {
+	if code, ok := country.Code(p.Country); ok && code != "US" {
+		return false
+	}
+	state := strings.TrimSpace(p.State)
+	return strings.EqualFold(state, "TX") || strings.EqualFold(state, "Texas")
 }
 
 // RequestTemplate is the template to send for a profile in country: the

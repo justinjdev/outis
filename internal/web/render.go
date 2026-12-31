@@ -163,7 +163,7 @@ func (s *Server) renderPartial(w http.ResponseWriter, name string, data any) {
 func (s *Server) renderWithCSRF(w http.ResponseWriter, r *http.Request, name string, data map[string]interface{}) {
 	// the CSRF check is Sec-Fetch-Site based and uses no tokens; the keys stay
 	// so a template mentioning {{.CSRFField}} still renders
-	data["Nav"] = navItems
+	data["Nav"] = slices.DeleteFunc(slices.Clone(navItems), func(n struct{ Href, Label, Title string }) bool { return n.Href == "/letters" })
 	data["CSRFField"] = template.HTML("")
 
 	// always set, even before any config exists (the first /setup visit):
@@ -183,9 +183,10 @@ func (s *Server) renderWithCSRF(w http.ResponseWriter, r *http.Request, name str
 		data["Profiles"] = cfg.GetProfiles()
 		data["ActiveProfile"] = s.activeProfile(r)
 		data["LawNotice"] = lawNoticeFor(cfg, s.activeProfile(r))
-		if !cfg.Social.On() {
-			data["Nav"] = slices.DeleteFunc(slices.Clone(navItems), func(n struct{ Href, Label, Title string }) bool { return n.Href == "/accounts" })
-		}
+		lettersOn := inUS(s.activeProfile(r))
+		data["Nav"] = slices.DeleteFunc(slices.Clone(navItems), func(n struct{ Href, Label, Title string }) bool {
+			return (n.Href == "/accounts" && !cfg.Social.On()) || (n.Href == "/letters" && !lettersOn)
+		})
 		// one-time question after an upgrade; not on the pages that run before there is a config
 		data["SocialPrompt"] = !cfg.Social.Asked() && !strings.HasPrefix(r.URL.Path, "/setup") && r.URL.Path != "/unlock" && len(cfg.GetProfiles()) > 0
 	}
@@ -220,6 +221,7 @@ func returnPath(u *url.URL) string {
 // a link as the current one.
 var navItems = []struct{ Href, Label, Title string }{
 	{"/", "Dashboard", "Dashboard"},
+	{"/letters", "Letters", "Letters"},
 	{"/brokers", "Brokers", "Data Brokers"},
 	{"/pipeline", "Pipeline", "Pipeline"},
 	{"/history", "History", "History"},

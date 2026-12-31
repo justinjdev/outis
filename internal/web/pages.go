@@ -99,6 +99,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		// the person's own marks, shown only once they have made some
 		"ListedAgain":     again,
 		"NotFoundChecked": gone,
+		"LettersReady":    s.lettersReady(active),
 		"Percent":         percent,
 		"Offset":          ringCircumference - ringCircumference*percent/100,
 	})

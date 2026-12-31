@@ -43,7 +43,13 @@
             </div>
 
             <!-- CTA -->
-            <a href="/" class="btn btn-primary py-3 text-lg w-full">
+            {{if .Letters}}
+            <a href="/letters" class="btn btn-primary mb-3 py-3 text-lg w-full" translate="no">
+                Review your first letters
+                {{icon "arrow-right" "w-5 h-5"}}
+            </a>
+            {{end}}
+            <a href="/" class="btn {{if .Letters}}btn-secondary{{else}}btn-primary{{end}} py-3 text-lg w-full">
                 Go to Dashboard
                 {{icon "arrow-right" "w-5 h-5"}}
             </a>

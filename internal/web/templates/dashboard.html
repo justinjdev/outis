@@ -10,6 +10,13 @@
         <a href="/brokers" class="btn btn-primary">Send Removal Requests</a>
     </div>
 
+    {{if .LettersReady}}
+    <a href="/letters" class="callout mb-8" translate="no">
+        <span class="font-medium">{{.LettersReady}} letter{{if gt .LettersReady 1}}s are{{else}} is{{end}} ready for you to review. They go to the companies behind the big people-search sites.</span>
+        <span class="btn btn-primary">Review letters</span>
+    </a>
+    {{end}}
+
     <ul class="figures mb-8">
         {{range .Figures}}
         <li><a href="{{.Href}}" class="figure-link">
