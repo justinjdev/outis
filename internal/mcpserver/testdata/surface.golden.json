@@ -534,7 +534,7 @@
               "type": "array"
             },
             "may_have_gone": {
-              "description": "Companies left out because their letter was interrupted and may have gone. The user should check their Sent folder",
+              "description": "Companies left out because a letter may have been sent. The user should check their Sent folder",
               "items": {
                 "type": "string"
               },
