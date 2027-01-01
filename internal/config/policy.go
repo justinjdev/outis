@@ -153,7 +153,8 @@ func number[T int | float64](def, most T, get func(*Config) T, free func(before,
 		if a == b {
 			return RuleFree
 		}
-		if !(a >= 0 && a <= most && b >= 0 && b <= most) { // also refuses NaN
+		inRange := a >= 0 && a <= most && b >= 0 && b <= most // false for NaN too
+		if !inRange {
 			return RuleBox
 		}
 		return freeIf(free(cmp.Or(b, def), cmp.Or(a, def)))
