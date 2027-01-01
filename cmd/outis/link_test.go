@@ -142,6 +142,9 @@ func TestLinkSaysWhenItNoLongerAnswers(t *testing.T) {
 
 // An Outis that closes must not take away the socket of one that took over.
 func TestLinkLeavesAnothersFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not let the open lock file be removed, so no other Outis can take over")
+	}
 	config := filepath.Join(shortDir(t), "config.yaml")
 	one := listening(t, config)
 	for _, name := range []string{linkFile, linkLock} {

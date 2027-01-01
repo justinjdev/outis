@@ -33,6 +33,8 @@ Everything is under `~/.outis` (or the directory in `--config`):
 - `claude.sock`: where AI assistants reach the running Outis, mode 0600. Outis makes it when it starts and removes it when it closes. `claude.lock` beside it is empty and shows which Outis answers there.
 - `assistant-changes.log`, mode 0600: the newest 300 saves an assistant made, with the time, its name and each setting before and after. For your details and your own letter only the name of the field.
 
+Windows has no such modes. There the files get the permissions of the folder they are in; by default other ordinary accounts can't open your user folder. If you put the files elsewhere with `--config`, check who can read that folder.
+
 Settings, Danger Zone, "Clear selected data" deletes history and checklist data.
 
 ## Mail passwords

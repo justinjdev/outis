@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -128,7 +129,7 @@ func TestChoosingThePassword(t *testing.T) {
 	if err != nil || strings.Contains(string(stored), testPassword) {
 		t.Errorf("stored login: %v", err)
 	}
-	if fi, _ := os.Stat(filepath.Join(s.dataDir, loginFile)); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(filepath.Join(s.dataDir, loginFile)); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("mode %v", fi.Mode())
 	}
 }

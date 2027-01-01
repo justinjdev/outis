@@ -585,8 +585,11 @@ func TestCancelledJobIsStoppingUntilTheLetterIsRecorded(t *testing.T) {
 	job := sendAll(t, e, jobs)
 	eventually(t, "the first letter is on its way", func() bool { return held.Connections.Load() == 1 })
 	job.Cancel()
-	if !job.Stopping || job.GetStatus() != JobStatusRunning || jobs.GetActive("default") != job || job.Sent != 0 {
-		t.Errorf("in hand: %+v", job)
+	var stopping bool
+	var sent int
+	job.Locked(func() { stopping, sent = job.Stopping, job.Sent })
+	if !stopping || job.GetStatus() != JobStatusRunning || jobs.GetActive("default") != job || sent != 0 {
+		t.Errorf("in hand: stopping %v, %s, %d sent", stopping, job.GetStatus(), sent)
 	}
 	held.Release()
 	jobs.sends.Wait()

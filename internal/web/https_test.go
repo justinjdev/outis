@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -41,7 +42,7 @@ func TestCertificateIsKeptUntilItIsNearlyOver(t *testing.T) {
 	if days := x.NotAfter.Sub(x.NotBefore).Hours() / 24; days > 825 { // Apple refuses longer ones
 		t.Errorf("valid for %.0f days", days)
 	}
-	if fi, err := os.Stat(filepath.Join(dir, certFile)); err != nil || fi.Mode().Perm() != 0o600 {
+	if fi, err := os.Stat(filepath.Join(dir, certFile)); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("certificate file: %v, %v", fi, err)
 	}
 	// a new certificate means a new browser warning on every device
