@@ -1,16 +1,20 @@
 // Copyright the Delistd contributors.
 // SPDX-License-Identifier: MIT
 
-// Runs on the pages of the connected Outis. On a company's sheet it shows "Open
-// and fill" and hands the form over (form-sheet.html, format 1).
+// Runs on the pages of the connected Outis. On the Forms page it hides the note on
+// how to connect. On a company's sheet it shows "Open and fill" and hands the form
+// over (form-sheet.html, format 1).
 (async () => {
   if (!document.querySelector('meta[name="outis"]') || globalThis.outisPage) return;
   globalThis.outisPage = true;
   const sheet = document.getElementById('outis-form');
   const button = document.getElementById('outis-fill');
-  if (!sheet || !button) return;
+  const note = document.getElementById('plugin-note');
+  if (!note && !(sheet && button)) return;
   // Firefox allows every port of this host; only one of them is Outis.
   if (!(await browser.runtime.sendMessage({ type: 'hello' })).connected) return;
+  if (note) note.hidden = true;
+  if (!sheet || !button) return;
 
   const { broker, company, profile, person, url } = sheet.dataset;
   const format = Number(sheet.dataset.format);

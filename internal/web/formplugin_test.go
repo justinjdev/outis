@@ -125,6 +125,25 @@ func TestSheetCarriesTheHandover(t *testing.T) {
 		`data-value="Jane" data-field="first_name"`, `data-field="country" data-code="US"`, `id="outis-sent"`, `name="profile" value="default"`)
 }
 
+func TestFormsPageExplainsThePlugin(t *testing.T) {
+	s := pluginServer(t)
+	p := page(t, s, "/forms")
+	note, list := strings.Index(p, `id="plugin-note"`), strings.Index(p, `id="first"`)
+	if note < 0 || note > list {
+		t.Fatalf("the note is at %d, the list at %d", note, list)
+	}
+	text, _, _ := strings.Cut(p[note:], "</div>")
+	lacks(t, text, "Firefox plugin", "you still check and send each one yourself", "If you have it", "toolbar", "press Connect", "press Open and fill")
+	if strings.Contains(text, "<a ") {
+		t.Error("links to a plugin nobody can install yet")
+	}
+
+	s.brokers().Brokers = []broker.Broker{{ID: "mailed", Name: "Takes Email", Email: "p@mailed.example", Region: "us", Category: "marketing"}}
+	if strings.Contains(page(t, s, "/forms"), "plugin-note") {
+		t.Error("explains the plugin with no form to fill in")
+	}
+}
+
 func TestSheetKeepsAdvertisingIDsFromThePlugin(t *testing.T) {
 	s := pluginServer(t)
 	both := page(t, s, "/forms/both")

@@ -707,6 +707,26 @@ func TestPluginSheetNeedsARealClick(t *testing.T) {
 	}
 }
 
+func TestPluginHidesItsNoteOnceConnected(t *testing.T) {
+	p := newPlugin(t)
+	const formsPage = `<meta name="outis" content="1"><div id="plugin-note">An experimental Firefox plugin</div>`
+	for _, c := range []struct {
+		page            string
+		connected, want bool
+	}{
+		{formsPage, true, true},
+		{formsPage, false, false},
+		{strings.Replace(formsPage, `<meta name="outis" content="1">`, "", 1), true, false},
+	} {
+		var hidden bool
+		p.sheet(c.page, c.connected)
+		p.eval(`document.getElementById('plugin-note').hidden`, &hidden)
+		if hidden != c.want {
+			t.Errorf("connected %v, %s: hidden %v", c.connected, c.page, hidden)
+		}
+	}
+}
+
 // panel opens the named form from a sheet, for the plugin connected to an Outis
 // on this computer. change edits the handover.
 func (p *plugin) panel(form, change string) {
