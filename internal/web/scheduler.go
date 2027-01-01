@@ -8,8 +8,11 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/schedule"
 )
 
@@ -41,7 +44,7 @@ func (s *Server) runScheduler(ctx context.Context) {
 // inAppScheduling reports whether serve is the one scheduling cycles.
 func (s *Server) inAppScheduling() bool {
 	cfg := s.getConfig()
-	return cfg != nil && cfg.Schedule.Enabled && !s.osInstalled()
+	return !s.local && cfg != nil && cfg.Schedule.Enabled && !s.osInstalled()
 }
 
 func (s *Server) cycleDue() bool {
@@ -58,6 +61,9 @@ func (s *Server) cycleDue() bool {
 	hours := 0
 	if cfg := s.getConfig(); cfg != nil {
 		hours = cfg.Schedule.IntervalHours
+	}
+	if st != nil && strings.Contains(st.Error, config.ErrLocked.Error()) && config.PassphraseUnlocked() {
+		return true // the last one only lacked what the person has entered since
 	}
 	return st == nil || time.Since(st.LastRun) >= schedule.IntervalFor(hours)
 }
@@ -89,9 +95,32 @@ func (s *Server) startCycle() bool {
 			log.Printf("Automatic run: can't find the outis binary: %v", err)
 			return
 		}
-		cmd := exec.Command(exe, "auto", "--once", "--config", s.configPath) //nolint:gosec // runs our own binary with our own config path
+		args := []string{"auto", "--once", "--config", s.configPath}
+		pass := ""
+		if cfg := s.getConfig(); cfg != nil && cfg.PassphraseProtected {
+			pass = config.HeldPassphrase()
+		}
+		if pass != "" {
+			args = append(args, "--passphrase-stdin")
+		}
+		cmd := exec.Command(exe, args...) //nolint:gosec // runs our own binary with our own config path
+		if pass != "" {
+			cmd.Stdin = strings.NewReader(pass) // other programs can see arguments and the environment
+		}
 		cmd.Env = append(os.Environ(), "OUTIS_AUTO_MODE=serve")
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		if s.local {
+			// Claude may close, and this server with it, long before the run ends:
+			// it must need neither our output nor our terminal.
+			out, err := os.OpenFile(filepath.Join(s.dataDir, schedule.LogFile), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+			if err != nil {
+				log.Printf("Automatic run: %v", err)
+				return
+			}
+			defer func() { _ = out.Close() }()
+			cmd.Stdout, cmd.Stderr = out, out
+			schedule.Detach(cmd)
+		}
 		log.Printf("Automatic run starting")
 		if err := cmd.Run(); err != nil {
 			log.Printf("Automatic run finished with an error: %v", err)

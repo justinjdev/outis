@@ -6,6 +6,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,6 +29,7 @@ const autoInboxDays = 7
 const maxAutoLog = 5 << 20
 
 func autoCmd() *cobra.Command {
+	var passphraseStdin bool
 	cmd := &cobra.Command{
 		Use:   "auto",
 		Short: "Run one automatic cycle: send the letters that are due and read new replies",
@@ -47,15 +49,25 @@ exits quietly.`,
 			} else if env.Get("AUTO_MODE") == "serve" {
 				mode = "serve" // started by the web app
 			}
-			return runAutoCycle(mode)
+			pass := ""
+			if passphraseStdin {
+				data, err := io.ReadAll(io.LimitReader(os.Stdin, 4096))
+				if err != nil {
+					return err
+				}
+				pass = string(data)
+			}
+			return runAutoCycle(mode, pass)
 		},
 	}
 	// what schedulers installed so far pass; one cycle is all there is
 	cmd.Flags().Bool("once", true, "Run one cycle and exit (always the case)")
+	cmd.Flags().BoolVar(&passphraseStdin, "passphrase-stdin", false, "Read the passphrase from standard input")
+	_ = cmd.Flags().MarkHidden("passphrase-stdin") // for the web app, which was given it
 	return cmd
 }
 
-func runAutoCycle(mode string) error {
+func runAutoCycle(mode, pass string) error {
 	cfgPath := resolveConfigPath()
 	dir := filepath.Dir(cfgPath)
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -72,11 +84,14 @@ func runAutoCycle(mode string) error {
 	}
 	defer release()
 
-	rotateLog(filepath.Join(dir, "auto.log"))
+	rotateLog(filepath.Join(dir, schedule.LogFile))
 
 	start := time.Now()
 	fmt.Printf("━━ Outis cycle %s ━━\n", start.Format("2006-01-02 15:04:05"))
-	cycleErr := autoCycle(cfgPath)
+	cycleErr := autoCycle(cfgPath, pass)
+	if mode == "os" && errors.Is(cycleErr, config.ErrLocked) {
+		cycleErr = fmt.Errorf("%w. Your computer's scheduler can't enter it: in Settings, choose to run while the web app is open instead", cycleErr)
+	}
 
 	state := schedule.State{LastRun: start, Mode: mode, Sent: sentSince(cfgPath, start)}
 	if cycleErr != nil {
@@ -94,10 +109,24 @@ func autoShare(cfg *config.Config, p config.NamedProfile) int {
 	return max(1, cfg.AutoDailyLimit()/len(cfg.MailboxProfileIDs(p)))
 }
 
-func autoCycle(cfgPath string) error {
+func autoCycle(cfgPath, pass string) error {
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
 		return fmt.Errorf("failed to load config: %w", err)
+	}
+
+	// Before the first letter: without the passphrase each one would fail.
+	sends := cfg.Schedule.Sends() && !cfg.IsManualSend() && !cfg.Options.DryRun
+	if cfg.PassphraseProtected && (sends || len(cfg.ConfiguredInboxes()) > 0) {
+		if pass != "" {
+			if err := cfg.CheckPassphrase(pass); err != nil {
+				return fmt.Errorf("the passphrase entered in the web app does not open the stored passwords: %w", err)
+			}
+			config.SetPassphrase(pass)
+		}
+		if err := cfg.Unlock(); err != nil {
+			return err
+		}
 	}
 
 	var errs []error

@@ -49,6 +49,29 @@ func TestCycleDue(t *testing.T) {
 	}
 }
 
+// A cycle that only lacked the passphrase is made up for once it was entered,
+// not hours later.
+func TestCycleDueAfterUnlocking(t *testing.T) {
+	cfg := testConfig()
+	cfg.Schedule.Enabled = true
+	s := newTestServer(t, cfg)
+	t.Cleanup(func() { config.SetPassphrase("") })
+	if err := schedule.SaveState(s.dataDir, schedule.State{LastRun: time.Now(), Error: config.ErrLocked.Error()}); err != nil {
+		t.Fatal(err)
+	}
+	if s.cycleDue() {
+		t.Error("due while still locked")
+	}
+	config.SetPassphrase("made-up passphrase")
+	if !s.cycleDue() {
+		t.Error("not due once unlocked")
+	}
+	s.local = true
+	if s.cycleDue() {
+		t.Error("the page Claude started schedules cycles")
+	}
+}
+
 func postAutomation(t *testing.T, s *Server, action string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/settings/automation", strings.NewReader(url.Values{"action": {action}}.Encode()))

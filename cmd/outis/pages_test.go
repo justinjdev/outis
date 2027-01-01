@@ -235,12 +235,10 @@ func secureRelay(t *testing.T, relay *smtptest.Relay, password string) int {
 	return ln.Addr().(*net.TCPAddr).Port
 }
 
-// The person types the passphrase into the page Claude's own server started;
-// then that server can send, and no tool ever returned the secrets.
-func TestPassphraseOnTheStartedPageLetsSendEmailWork(t *testing.T) {
-	const passphrase, password = "made-up passphrase", "made-up-password"
-	relay := smtptest.Start(t)
-	e := newCLIEnv(t, relayConfig(relay, ""))
+// protect gives e's config an account at a mail server that wants a password,
+// and a passphrase for it, which this process does not know afterwards.
+func protect(t *testing.T, e *cliEnv, relay *smtptest.Relay, passphrase, password string) {
+	t.Helper()
 	t.Cleanup(func() { config.SetPassphrase("") })
 	cfg, err := config.Load(e.cfgPath)
 	if err != nil {
@@ -255,6 +253,15 @@ func TestPassphraseOnTheStartedPageLetsSendEmailWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	config.SetPassphrase("")
+}
+
+// The person types the passphrase into the page Claude's own server started;
+// then that server can send, and no tool ever returned the secrets.
+func TestPassphraseOnTheStartedPageLetsSendEmailWork(t *testing.T) {
+	const passphrase, password = "made-up passphrase", "made-up-password"
+	relay := smtptest.Start(t)
+	e := newCLIEnv(t, relayConfig(relay, ""))
+	protect(t, e, relay, passphrase, password)
 	running := serveOn(t, e) // unlocking this one would not help Claude's server
 
 	s, err := mcpserver.New(mcpserver.Options{ConfigPath: e.cfgPath, BrokerPath: e.brokersPath})

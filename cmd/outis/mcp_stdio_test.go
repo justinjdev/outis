@@ -27,15 +27,22 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// Real stdio, real process: stdout must carry JSON-RPC and nothing else (a
-// stray log line breaks every client), and tools/list must equal the golden file.
-func TestMCPStdioProcess(t *testing.T) {
+// mcpProcess is `outis mcp` as an assistant runs it: a process of its own.
+type mcpProcess struct {
+	cmd    *exec.Cmd
+	stdin  io.WriteCloser
+	lines  chan string
+	lastID int
+}
+
+func startMCP(t *testing.T, args ...string) *mcpProcess {
+	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	home := t.TempDir()
-	cmd := exec.Command(exe, "mcp", "--demo", "--headless") //nolint:gosec // our own test binary
+	cmd := exec.Command(exe, append([]string{"mcp", "--headless"}, args...)...) //nolint:gosec // our own test binary
 	cmd.Env = append(os.Environ(), reexecEnv+"=1", "HOME="+home, "USERPROFILE="+home, "OUTIS_NO_BROWSER=1")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -45,62 +52,95 @@ func TestMCPStdioProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	stderr, err := cmd.StderrPipe() // breaks when the assistant closes
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	go func() { _, _ = io.Copy(io.Discard, stderr) }()
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 
-	lines := make(chan string)
+	p := &mcpProcess{cmd: cmd, stdin: stdin, lines: make(chan string)}
 	go func() {
 		sc := bufio.NewScanner(stdout)
 		sc.Buffer(nil, 16<<20)
 		for sc.Scan() {
-			lines <- sc.Text()
+			p.lines <- sc.Text()
 		}
-		close(lines)
+		close(p.lines)
 	}()
-
-	rpc := func(id int, method string, params any) map[string]any {
-		t.Helper()
-		req, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
-		if _, err := stdin.Write(append(req, '\n')); err != nil {
-			t.Fatal(err)
-		}
-		for {
-			select {
-			case line, ok := <-lines:
-				if !ok {
-					t.Fatalf("server closed stdout before answering %s", method)
-				}
-				var msg map[string]any
-				if err := json.Unmarshal([]byte(line), &msg); err != nil || msg["jsonrpc"] != "2.0" {
-					t.Fatalf("stdout carries something that is not JSON-RPC: %q", line)
-				}
-				if got, _ := msg["id"].(float64); msg["method"] == nil && int(got) == id {
-					if msg["error"] != nil {
-						t.Fatalf("%s: %v", method, msg["error"])
-					}
-					return msg["result"].(map[string]any)
-				}
-			case <-time.After(30 * time.Second):
-				t.Fatalf("no answer to %s within 30s", method)
-			}
-		}
-	}
-
-	init := rpc(1, "initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "stdio-test", "version": "1"}})
+	init := p.rpc(t, "initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "stdio-test", "version": "1"}})
 	if name := init["serverInfo"].(map[string]any)["name"]; name != "outis" {
 		t.Errorf("serverInfo.name = %v", name)
 	}
 	if _, err := stdin.Write([]byte(`{"jsonrpc":"2.0","method":"notifications/initialized"}` + "\n")); err != nil {
 		t.Fatal(err)
 	}
+	return p
+}
 
-	if tools := rpc(2, "tools/list", map[string]any{})["tools"].([]any); len(tools) == 0 {
+func (p *mcpProcess) rpc(t *testing.T, method string, params any) map[string]any {
+	t.Helper()
+	p.lastID++
+	req, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": p.lastID, "method": method, "params": params})
+	if _, err := p.stdin.Write(append(req, '\n')); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		select {
+		case line, ok := <-p.lines:
+			if !ok {
+				t.Fatalf("server closed stdout before answering %s", method)
+			}
+			var msg map[string]any
+			if err := json.Unmarshal([]byte(line), &msg); err != nil || msg["jsonrpc"] != "2.0" {
+				t.Fatalf("stdout carries something that is not JSON-RPC: %q", line)
+			}
+			if got, _ := msg["id"].(float64); msg["method"] == nil && int(got) == p.lastID {
+				if msg["error"] != nil {
+					t.Fatalf("%s: %v", method, msg["error"])
+				}
+				return msg["result"].(map[string]any)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatalf("no answer to %s within 30s", method)
+		}
+	}
+}
+
+func (p *mcpProcess) call(t *testing.T, tool string, args map[string]any) map[string]any {
+	t.Helper()
+	if args == nil {
+		args = map[string]any{}
+	}
+	return p.rpc(t, "tools/call", map[string]any{"name": tool, "arguments": args})
+}
+
+// disconnect is what closing the assistant does: end of input, the clean
+// shutdown path on every OS.
+func (p *mcpProcess) disconnect(t *testing.T) {
+	t.Helper()
+	_ = p.stdin.Close()
+	done := make(chan struct{})
+	go func() { _ = p.cmd.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		t.Error("server did not exit after stdin closed")
+	}
+}
+
+// Real stdio, real process: stdout must carry JSON-RPC and nothing else (a
+// stray log line breaks every client), and tools/list must equal the golden file.
+func TestMCPStdioProcess(t *testing.T) {
+	p := startMCP(t, "--demo")
+	if tools := p.rpc(t, "tools/list", map[string]any{})["tools"].([]any); len(tools) == 0 {
 		t.Error("tools/list over stdio returned no tools")
 	}
 
-	call := rpc(3, "tools/call", map[string]any{"name": "get_status", "arguments": map[string]any{}})
+	call := p.call(t, "get_status", nil)
 	if call["isError"] == true {
 		t.Fatalf("get_status failed: %v", call)
 	}
@@ -109,7 +149,7 @@ func TestMCPStdioProcess(t *testing.T) {
 	}
 
 	// the page it starts shows the demo's people, and serving it prints nothing to stdout
-	call = rpc(4, "tools/call", map[string]any{"name": "open_page", "arguments": map[string]any{"page": "settings"}})
+	call = p.call(t, "open_page", map[string]any{"page": "settings"})
 	page, _ := call["structuredContent"].(map[string]any)
 	address, _ := page["url"].(string)
 	if call["isError"] == true || page["opened"] != false || !strings.HasPrefix(address, "http://127.0.0.1:") {
@@ -126,18 +166,9 @@ func TestMCPStdioProcess(t *testing.T) {
 			t.Errorf("the started page: %d, without the demo's person", resp.StatusCode)
 		}
 	}
-	rpc(5, "tools/call", map[string]any{"name": "get_overview", "arguments": map[string]any{}})
+	p.call(t, "get_overview", nil)
 
-	// end of input is the clean shutdown path on every OS
-	_ = stdin.Close()
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	select {
-	case err := <-done:
-		_ = err
-	case <-time.After(15 * time.Second):
-		t.Error("server did not exit after stdin closed")
-	}
+	p.disconnect(t)
 	if answers(strings.TrimSuffix(address, "/settings")) {
 		t.Error("the page outlived the server")
 	}

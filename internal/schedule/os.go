@@ -75,6 +75,9 @@ func NextOSRunEvery(now time.Time, hours int) time.Time {
 const (
 	launchdLabel = "com.justinjdev.outis.auto"
 	systemdUnit  = "outis-auto"
+
+	// LogFile, beside the config, is what runs without a terminal print to.
+	LogFile = "auto.log"
 )
 
 // Job is what the OS scheduler runs: `<Exe> auto --once --config <ConfigPath>`.
@@ -103,7 +106,7 @@ func NewJob(cfg *config.Config, configPath string) (Job, error) {
 		return Job{}, fmt.Errorf("fix your config before scheduling: %w", err)
 	}
 	if cfg.PassphraseProtected {
-		return Job{}, fmt.Errorf("a passphrase protects your mail password, and your OS can't enter it; let Outis run while it is open instead, or remove the passphrase in Settings")
+		return Job{}, fmt.Errorf("a passphrase protects your mail password, and your OS can't enter it; let Outis run while it is open and you have entered the passphrase there instead, or remove the passphrase in Settings")
 	}
 	if !cfg.Schedule.Sends() && len(cfg.ConfiguredInboxes()) == 0 {
 		return Job{}, fmt.Errorf("nothing to automate: automatic runs only check your mailbox, and none is connected")
@@ -119,7 +122,7 @@ func NewJob(cfg *config.Config, configPath string) (Job, error) {
 	if err != nil {
 		return Job{}, err
 	}
-	return Job{Exe: exe, ConfigPath: abs, LogPath: filepath.Join(filepath.Dir(abs), "auto.log"), Hours: cfg.Schedule.Hours()}, nil
+	return Job{Exe: exe, ConfigPath: abs, LogPath: filepath.Join(filepath.Dir(abs), LogFile), Hours: cfg.Schedule.Hours()}, nil
 }
 
 // StableExecutable is the path the OS job should run. It prefers the outis

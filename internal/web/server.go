@@ -61,6 +61,7 @@ type Server struct {
 	unlockLimit  *RateLimiter // wrong passphrases from all clients together: behind a proxy every client shares one address
 	jobManager   *JobManager
 	port         int
+	local        bool   // started by StartLocal: it ends with the program that started it
 	login        *login // nil when only this computer can reach the web UI
 
 	brokerUpdateURL string // broker.DefaultUpdateURL; tests point it at a local server

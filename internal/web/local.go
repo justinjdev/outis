@@ -200,7 +200,7 @@ func (s *Server) StartLocal() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s.port = ln.Addr().(*net.TCPAddr).Port
+	s.port, s.local = ln.Addr().(*net.TCPAddr).Port, true
 	srv := newHTTPServer(ln.Addr().String(), s.setupRouter())
 	s.lifeMu.Lock()
 	defer s.lifeMu.Unlock()
