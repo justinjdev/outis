@@ -611,3 +611,28 @@ func TestOverdueLetterToAnUnconfirmedSenderIsOffered(t *testing.T) {
 		t.Errorf("offered twice: %+v", rep)
 	}
 }
+
+// Once the deadline letter was offered, it is the person's: a later email that
+// is vouched for doesn't send it after all.
+func TestAnOfferedOverdueLetterIsNotSentLater(t *testing.T) {
+	for _, state := range []string{history.AIWaiting, history.AISent, history.AILeft} {
+		w := newWorld(t)
+		w.asked("acme", 60)
+		w.says("acme", "We got it.", 24*time.Hour, working, func(r *history.BrokerResponse) { r.Sender = history.SenderUnconfirmed })
+		w.mustRun()
+		req, err := w.store.LatestRequests("default")
+		if err != nil {
+			t.Fatal(err)
+		}
+		card := w.review(-req[0].ID)
+		card.State = state
+		if err := w.store.SaveAIReview(&card); err != nil {
+			t.Fatal(err)
+		}
+		w.says("acme", "Still working on it.", time.Hour, working)
+		w.mustRun()
+		if len(w.sender.got) != 0 || w.review(card.ResponseID).State != state {
+			t.Errorf("%s: %d sent, now %s", state, len(w.sender.got), w.review(card.ResponseID).State)
+		}
+	}
+}

@@ -529,16 +529,17 @@ func (s *state) overdue(rep *Report) ([]outgoing, error) {
 		letter := outgoing{&history.AIReview{ResponseID: -a.req.ID, ProfileID: s.p.ID, BrokerID: id, BrokerName: newest.BrokerName, RequestID: a.req.ID, Action: ActionOverdue,
 			Letter: LetterOverdue, Summary: "It answered, but the legal deadline passed without a final answer."}, a.req, *newest, b,
 			letterText(LetterOverdue, s.p.Profile, a.req.SentAt.Format("January 2, 2006"), nil)}
-		if !a.unsure[newest.ID] {
-			out = append(out, letter)
-			continue
-		}
 		card, err := s.Store.AIReview(letter.review.ResponseID, s.p.ID)
 		if err != nil {
 			return nil, err
 		}
-		if card != nil {
-			continue // offered before
+		unsure := a.unsure[newest.ID]
+		if card != nil && (unsure || card.State != history.AIDone) {
+			continue // offered before, so the person decides; done means something newer overtook it
+		}
+		if !unsure {
+			out = append(out, letter)
+			continue
 		}
 		card = letter.review
 		card.State, card.Letter, card.Draft, card.Reason = history.AIWaiting, "", letter.body, "Outis could not verify who sent its last email, so it did not send the deadline letter by itself."
