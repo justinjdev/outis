@@ -14,6 +14,7 @@ import (
 
 	"github.com/justinjdev/outis/internal/aireply"
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/formreply"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/imaptest"
 	"github.com/justinjdev/outis/internal/inbox"
@@ -215,10 +216,7 @@ func TestPlanReplyNamesALockedPassword(t *testing.T) {
 }
 
 func TestSortReplySaysWhoDidIt(t *testing.T) {
-	for by, want := range map[string]struct {
-		actor      string
-		unverified bool
-	}{"mcp:test": {"mcp:test", true}, "web": {"human", false}} {
+	for by, actor := range map[string]string{"mcp:test": "mcp:test", "web": "human"} {
 		e, p, _ := replyEnv(t)
 		e.By = by
 		id := e.got(t, "acme", "success", time.Hour, func(r *history.BrokerResponse) { r.NeedsReview, r.Unverified = true, true })
@@ -228,10 +226,10 @@ func TestSortReplySaysWhoDidIt(t *testing.T) {
 		if err := e.SortReply(p, id, "rejected"); err != nil {
 			t.Fatal(err)
 		}
-		if r := e.request(t, "acme"); r.PipelineStatus != history.PipelineRejected || r.PipelineActor != want.actor {
+		if r := e.request(t, "acme"); r.PipelineStatus != history.PipelineRejected || r.PipelineActor != actor {
 			t.Errorf("%s: request %s by %q", by, r.PipelineStatus, r.PipelineActor)
 		}
-		if r, _ := e.Store.GetBrokerResponseByID(id, "default"); r.ResponseType != "rejected" || r.NeedsReview || r.Unverified != want.unverified {
+		if r, _ := e.Store.GetBrokerResponseByID(id, "default"); r.ResponseType != "rejected" || r.NeedsReview || r.Sender != history.SenderUnconfirmed {
 			t.Errorf("%s: reply %+v", by, r)
 		}
 		r, _ := e.Store.AIReview(id, "default")
@@ -321,7 +319,7 @@ func TestFilingIsTheEmailThatWasPlanned(t *testing.T) {
 		t.Fatal("planning stored something")
 	}
 	// another email takes the same Message-ID
-	deliver(t, srv, "a@onetrust.com", "noreply@onetrust.com", "Your request", "Send your ID.")
+	deliver(t, srv, "a@onetrust.com", "noreply@onetrust.com", "Your request!", "Send your ID.")
 	var r Refusal
 	if _, err := e.PlanFiling(context.Background(), p, 30, "<a@onetrust.com>", "acme"); !errors.As(err, &r) {
 		t.Errorf("two emails with one ID: %v", err)
@@ -372,5 +370,212 @@ func TestFilingDigestTellsEmailsApart(t *testing.T) {
 			t.Errorf("emails %d and %d look the same", i, j)
 		}
 		seen[d] = i
+	}
+}
+
+func TestPlanSortSaysWhatFollows(t *testing.T) {
+	const finished, stays, form, deadline, dropped = "stops writing to this company until", "stays as it is", "send the reply you approved", "deadline letter you approved", "is dropped"
+	for name, c := range map[string]struct {
+		kind  string
+		from  history.PipelineStatus
+		setup func(*testing.T, *Env, *history.BrokerResponse)
+		after history.PipelineStatus
+		want  []string
+		not   []string
+	}{
+		"success":            {"success", history.PipelineEmailSent, nil, history.PipelineConfirmed, []string{finished + " " + time.Now().AddDate(0, 0, -5).Add(history.ConfirmedRecheck).Format(time.DateOnly)}, []string{form, deadline}},
+		"no data":            {"no_data_held", history.PipelineEmailSent, nil, history.PipelineNoData, []string{finished}, nil},
+		"reopens":            {"pending", history.PipelineConfirmed, nil, history.PipelineAwaitingResponse, []string{"counts as open again", deadline}, nil},
+		"reopens a refusal":  {"pending", history.PipelineRejected, nil, history.PipelineAwaitingResponse, []string{deadline}, nil},
+		"form":               {"form_required", history.PipelineEmailSent, nil, history.PipelineFormRequired, []string{form}, []string{deadline}},
+		"form, not approved": {"form_required", history.PipelineEmailSent, func(_ *testing.T, e *Env, _ *history.BrokerResponse) { e.Cfg.Options.FormReplyApproved = "" }, history.PipelineFormRequired, nil, []string{form}},
+		"letter off":         {"pending", history.PipelineConfirmed, func(_ *testing.T, e *Env, _ *history.BrokerResponse) { e.Cfg.AIReplies.On = false }, history.PipelineAwaitingResponse, []string{"open again"}, []string{deadline}},
+		"leave":              {Leave, history.PipelineAwaitingResponse, waits(history.AIWaiting), history.PipelineAwaitingResponse, []string{stays, deadline}, []string{dropped}},
+		"leave a form":       {Leave, history.PipelineFormRequired, func(_ *testing.T, _ *Env, r *history.BrokerResponse) { r.ResponseType = "form_required" }, history.PipelineFormRequired, []string{form}, nil},
+		"queued letter":      {"rejected", history.PipelineAwaitingResponse, waits(history.AIQueued), history.PipelineRejected, []string{dropped}, []string{deadline}},
+		"older than the letter": {"success", history.PipelineEmailSent, func(_ *testing.T, _ *Env, r *history.BrokerResponse) { r.ReceivedAt = time.Now().AddDate(0, 0, -9) },
+			history.PipelineEmailSent, []string{"stays open, because something newer"}, []string{finished}},
+	} {
+		e, p, _ := replyEnv(t)
+		p.State, p.Country = "TX", "US"
+		e.Cfg.Options.FormReplyApproved = formreply.Digest()
+		e.Cfg.AIReplies = config.AIReplies{On: true, APIKey: "k", Letters: []string{aireply.Digest(aireply.LetterOverdue)}}
+		if err := e.Store.Add(&history.Record{ProfileID: "default", BrokerID: "acme", Template: "tdpsa", Status: history.StatusSent, SentAt: time.Now().AddDate(0, 0, -5).Add(time.Second)}); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.Store.OverridePipelineStatus("default", "acme", c.from); err != nil {
+			t.Fatal(err)
+		}
+		id := e.got(t, "acme", "unknown", time.Hour, func(r *history.BrokerResponse) {
+			r.NeedsReview = true
+			if c.setup != nil {
+				c.setup(t, e, r)
+			}
+		})
+		s, err := e.PlanSort(p, id, c.kind)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		said := strings.Join(s.Follows, " ")
+		for _, w := range c.want {
+			if !strings.Contains(said, w) {
+				t.Errorf("%s: %q lacks %q", name, said, w)
+			}
+		}
+		for _, n := range c.not {
+			if strings.Contains(said, n) {
+				t.Errorf("%s: %q says %q", name, said, n)
+			}
+		}
+		if s.Before != c.from || s.After != c.after || e.request(t, "acme").PipelineStatus != c.from {
+			t.Errorf("%s: from %s to %s, now %s", name, s.Before, s.After, e.request(t, "acme").PipelineStatus)
+		}
+		if err := e.Sort(p, s); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := e.request(t, "acme").PipelineStatus; got != c.after {
+			t.Errorf("%s: became %s, not %s", name, got, c.after)
+		}
+	}
+}
+
+// waits puts the reply, the first one stored, on the list in this state.
+func waits(state string) func(*testing.T, *Env, *history.BrokerResponse) {
+	return func(t *testing.T, e *Env, _ *history.BrokerResponse) {
+		if err := e.Store.SaveAIReview(&history.AIReview{ResponseID: 1, ProfileID: "default", BrokerID: "acme", Letter: aireply.LetterAppeal, State: state}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestSortOnlyAsPlanned(t *testing.T) {
+	for name, change := range map[string]func(*Env, int64) error{
+		"the request": func(e *Env, _ int64) error {
+			return e.Store.OverridePipelineStatus("default", "acme", history.PipelineFormFilled)
+		},
+		"the decision": func(e *Env, id int64) error {
+			return e.Store.SaveAIReview(&history.AIReview{ResponseID: id, ProfileID: "default", BrokerID: "acme", State: history.AIQueued})
+		},
+		"the sender": func(e *Env, id int64) error {
+			return e.Store.SetBrokerResponseSender(id, "default", history.SenderUnconfirmed, false)
+		},
+		"the email": func(e *Env, id int64) error { return e.Store.UpdateBrokerResponseBody(id, "default", "Other") },
+	} {
+		for _, kind := range []string{"success", Leave} {
+			e, p, _ := replyEnv(t)
+			id := e.got(t, "acme", "unknown", time.Hour, func(r *history.BrokerResponse) { r.NeedsReview = true })
+			s, err := e.PlanSort(p, id, kind)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := change(e, id); err != nil {
+				t.Fatal(err)
+			}
+			var r Refusal
+			if err := e.Sort(p, s); !errors.As(err, &r) || r.Kind != Changed {
+				t.Errorf("%s changed, %s: %v", name, kind, err)
+			}
+			if got, _ := e.Store.GetBrokerResponseByID(id, "default"); got.Reviewed {
+				t.Errorf("%s changed, %s: acted", name, kind)
+			}
+		}
+	}
+}
+
+func TestPlanSortRefuses(t *testing.T) {
+	e, p, _ := replyEnv(t)
+	id := e.got(t, "acme", "pending", time.Hour)
+	if err := e.Store.SaveAIReview(&history.AIReview{ResponseID: -7, ProfileID: "default", BrokerID: "acme", State: history.AIWaiting}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.PlanSort(p, id, "nonsense"); !errors.Is(err, history.ErrBadReplyType) {
+		t.Errorf("unknown kind: %v", err)
+	}
+	if _, err := e.PlanSort(p, 999, "pending"); !errors.Is(err, ErrNoReply) {
+		t.Errorf("unknown reply: %v", err)
+	}
+	var r Refusal
+	if _, err := e.PlanSort(p, -7, "pending"); !errors.As(err, &r) {
+		t.Errorf("a deadline card was sorted: %v", err)
+	}
+	s, err := e.PlanSort(p, -7, Leave)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Sort(p, s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.PlanSort(p, -7, Leave); !errors.As(err, &r) {
+		t.Errorf("left twice: %v", err)
+	}
+}
+
+// A person picked the row, so the web files the first email with that ID, as
+// before, and never the whole list.
+func TestFileReplyTakesTheRowThatWasPicked(t *testing.T) {
+	e, p, srv := filingEnv(t)
+	deliver(t, srv, "a@onetrust.com", "noreply@onetrust.com", "Your request", "We have deleted your personal data from our systems.")
+	deliver(t, srv, "a@onetrust.com", "noreply@onetrust.com", "Your request (copy)", "With a footer.")
+	kind, err := e.FileReply(context.Background(), p, 30, "a@onetrust.com", "acme")
+	got, _ := e.Store.GetBrokerResponsesForExport("default")
+	if err != nil || kind != inbox.ResponseSuccess || len(got) != 1 || got[0].EmailSubject != "Your request" {
+		t.Errorf("%s, %v, stored %+v", kind, err, got)
+	}
+}
+
+func TestFileReplyOfAStoredEmail(t *testing.T) {
+	e, p, srv := filingEnv(t)
+	at := time.Now().Truncate(time.Second)
+	srv.DeliverWithHeaders(t, "INBOX", "noreply@onetrust.com", "Your request", "Hello", at, "Message-ID: <b@onetrust.com>")
+	e.got(t, "acme", "pending", 0, func(r *history.BrokerResponse) { r.EmailSubject, r.ReceivedAt = "Your request", at })
+	before := srv.Count(t, "INBOX")
+	var r Refusal
+	if _, err := e.FileReply(context.Background(), p, 30, "b@onetrust.com", "acme"); !errors.As(err, &r) || !strings.Contains(r.Text, "out of your inbox") {
+		t.Errorf("without archiving: %v", err)
+	}
+	e.Cfg.Inbox.AutoArchive = true
+	if _, err := e.FileReply(context.Background(), p, 30, "b@onetrust.com", "acme"); err != nil || srv.Count(t, "INBOX") != before-1 {
+		t.Errorf("not archived: %v", err)
+	}
+	if got, _ := e.Store.GetBrokerResponses("default", "", false, -1); len(got) != 1 {
+		t.Errorf("stored %d", len(got))
+	}
+}
+
+func TestFilingGoesToAProfileThatExists(t *testing.T) {
+	e, p, srv := filingEnv(t)
+	deliver(t, srv, "a@onetrust.com", "noreply@onetrust.com", "Your request", "Hello")
+	f, err := e.PlanFiling(context.Background(), p, 30, "a@onetrust.com", "beta")
+	if err != nil || f.ProfileID != "default" || f.Wrote {
+		t.Errorf("never written to: %+v, %v", f, err)
+	}
+	p.ID = "jane"
+	e.Cfg.Profiles = []config.NamedProfile{p}
+	if f, err = e.PlanFiling(context.Background(), p, 30, "a@onetrust.com", "beta"); err != nil || f.ProfileID != "jane" {
+		t.Errorf("no default profile: %q, %v", f.ProfileID, err)
+	}
+}
+
+func TestFilingSaysWhatFollows(t *testing.T) {
+	e, p, srv := filingEnv(t)
+	const done = "We have deleted your personal data from our systems."
+	deliver(t, srv, "a@onetrust.com", "noreply@onetrust.com", "Your request", done)
+	srv.DeliverWithHeaders(t, "INBOX", "noreply@onetrust.com", "Your request", done, time.Now().AddDate(0, 0, -9), "Message-ID: <old@onetrust.com>")
+	for id, want := range map[string]string{"a@onetrust.com": "stops writing", "old@onetrust.com": "stays open"} {
+		f, err := e.PlanFiling(context.Background(), p, 30, id, "acme")
+		if said := strings.Join(f.Follows, " "); err != nil || !strings.Contains(said, want) {
+			t.Errorf("%s: %q, %v", id, said, err)
+		}
+	}
+}
+
+func TestThreadOrdersEmailsOfOneSecond(t *testing.T) {
+	e, p, _ := replyEnv(t)
+	at := time.Now().Add(-time.Hour).Truncate(time.Second)
+	same := func(r *history.BrokerResponse) { r.ReceivedAt = at }
+	first, second := e.got(t, "acme", "pending", 0, same), e.got(t, "acme", "pending", 0, same)
+	th, err := e.Thread(p, first)
+	if err != nil || len(th.Items) != 3 || th.Items[1].Email.ID != first || th.Items[2].Email.ID != second {
+		t.Errorf("%+v, %v", th.Items, err)
 	}
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/justinjdev/outis/internal/aireply"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/formreply"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/inbox"
 )
@@ -194,7 +195,11 @@ func (e *Env) Thread(p config.NamedProfile, responseID int64) (Thread, error) {
 	}
 	rank := func(kind string) int { return slices.Index([]string{ThreadRequest, ThreadEmail, ThreadAnswer}, kind) }
 	slices.SortStableFunc(t.Items, func(a, b ThreadItem) int {
-		return cmp.Or(a.order.Compare(b.order), cmp.Compare(rank(a.Kind), rank(b.Kind)))
+		c := cmp.Or(a.order.Compare(b.order), cmp.Compare(rank(a.Kind), rank(b.Kind)))
+		if c == 0 && a.Email != nil && b.Email != nil {
+			c = cmp.Compare(a.Email.ID, b.Email.ID)
+		}
+		return c
 	})
 	return t, nil
 }
@@ -275,6 +280,17 @@ func (e *Env) attempt(profileID, subject string) (status, note string, err error
 	return AnswerUncertain, last.Note, nil
 }
 
+// Idle is a Busy refusal while a send is running: asking the person then would
+// waste their yes.
+func (e *Env) Idle(profileID string) error {
+	release, err := e.Hold(profileID)
+	if err != nil {
+		return err
+	}
+	release()
+	return nil
+}
+
 // PlanReply is the answer to an email as it would go out.
 func (e *Env) PlanReply(p config.NamedProfile, responseID int64, text string) (aireply.Reply, error) {
 	if _, err := config.Reveal(e.Cfg.EmailForProfile(p).SMTP.Password); err != nil {
@@ -306,9 +322,142 @@ func (e *Env) SendReply(ctx context.Context, p config.NamedProfile, responseID i
 	return nil
 }
 
+// Leave is the kind that takes a reply off the list and keeps its meaning.
+const Leave = "leave"
+
+// Sorting is what sorting or leaving a reply would do.
+type Sorting struct {
+	Reply         Reply
+	Kind          string                 // a reply type, or Leave
+	Before, After history.PipelineStatus // the company's request; "" without one
+	Follows       []string               // what Outis does differently from then on
+	request       history.Record
+}
+
+// Digest identifies everything the plan rests on.
+func (s Sorting) Digest() string {
+	r, v, q := s.Reply, s.Reply.Review, s.request
+	if v == nil {
+		v = &history.AIReview{}
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%q %d %t %t %t %d %d %q %d %d %q %d %q", []string{s.Kind, r.ProfileID, r.BrokerID, r.MessageID, r.EmailFrom, r.EmailSubject, r.EmailBody, r.ResponseType, r.Needs},
+		r.ID, r.NeedsReview, r.Reviewed, r.Unverified, r.Sender, r.ReceivedAt.UnixNano(), []string{v.State, v.Letter, v.Draft, v.Sent}, v.UpdatedAt.UnixNano(),
+		q.ID, []string{string(q.Status), string(s.Before), string(s.After)}, q.SentAt.UnixNano(), s.Follows)))
+}
+
+// PlanSort says what SortReply, or LeaveReply for the kind Leave, would do. It
+// changes nothing.
+func (e *Env) PlanSort(p config.NamedProfile, responseID int64, kind string) (Sorting, error) {
+	all, err := e.replies(p)
+	if err != nil {
+		return Sorting{}, err
+	}
+	at := slices.IndexFunc(all, func(r Reply) bool { return r.ID == responseID })
+	if at < 0 {
+		return Sorting{}, ErrNoReply
+	}
+	s := Sorting{Reply: all[at], Kind: kind}
+	if responseID > 0 {
+		full, err := e.Store.GetBrokerResponseByID(responseID, p.ID)
+		if err != nil {
+			return Sorting{}, err
+		}
+		if full == nil {
+			return Sorting{}, ErrNoReply
+		}
+		s.Reply.BrokerResponse = *full
+	}
+	r := s.Reply
+	meaning := kind
+	switch {
+	case kind == Leave:
+		if r.Needs == "" && (r.Reviewed || r.Review != nil) {
+			return Sorting{}, Refusal{Blocked, "This reply is not waiting for the user, so there is nothing to leave."}
+		}
+		meaning = ""
+		if !r.Unverified { // else the hold stays
+			meaning = r.ResponseType
+		}
+	case !history.CanSortAs(kind):
+		return Sorting{}, history.ErrBadReplyType
+	case responseID < 0:
+		return Sorting{}, Refusal{Invalid, "This says that a legal deadline passed. It is not an email, so it can only be left."}
+	}
+	if s.request, err = e.latestRequest(p.ID, r.BrokerID); err != nil {
+		return Sorting{}, err
+	}
+	s.Before, s.After = s.request.PipelineStatus, s.request.PipelineStatus
+	if kind != Leave {
+		if s.Before, s.After, err = e.Store.StageAfter(r.BrokerResponse, kind); err != nil {
+			return Sorting{}, err
+		}
+	}
+	s.Follows, err = e.follows(p, s.request, meaning, s.After, openReview(r.Review))
+	if r.Review != nil && r.Review.State == history.AIQueued {
+		s.Follows = append(s.Follows, "The letter Outis was about to send to this company is dropped.")
+	}
+	return s, err
+}
+
+// Sort does what PlanSort returned, if it would still return the same.
+func (e *Env) Sort(p config.NamedProfile, planned Sorting) error {
+	now, err := e.PlanSort(p, planned.Reply.ID, planned.Kind)
+	if err != nil {
+		return err
+	}
+	if now.Digest() != planned.Digest() {
+		return Refusal{Changed, "Something about this reply changed since it was approved, so nothing was changed. Ask again."}
+	}
+	if planned.Kind == Leave {
+		return e.LeaveReply(p, planned.Reply.ID)
+	}
+	return e.SortReply(p, planned.Reply.ID, planned.Kind)
+}
+
+func finished(s history.PipelineStatus) bool {
+	return s == history.PipelineConfirmed || s == history.PipelineNoData
+}
+
+// follows says in plain words what Outis does, or may do, once the company's
+// request req stands at after, because an email counts as meaning. released
+// means that the email no longer waits for the person.
+func (e *Env) follows(p config.NamedProfile, req history.Record, meaning string, after history.PipelineStatus, released bool) ([]string, error) {
+	if req.ID == 0 {
+		return []string{"You have sent this company no request, so nothing else changes."}, nil
+	}
+	st, err := e.Store.GetBrokerStatus(p.ID, req.BrokerID)
+	if err != nil {
+		return nil, err
+	}
+	until := st.RestsUntil(after, e.Cfg.Options.ResendRecheck())
+	day, past := until.Format(time.DateOnly), !until.After(time.Now())
+	before := req.PipelineStatus
+	var out []string
+	switch {
+	case after == before && !finished(before) && (meaning == "success" || meaning == "no_data_held"):
+		out = append(out, "Your request stays open, because something newer happened after this email.")
+	case after == before:
+		out = append(out, "Your request to this company stays as it is.")
+	case finished(after) && past:
+		out = append(out, "Your request counts as finished. Your last letter is so old that Outis may still send a new one.")
+	case finished(after):
+		out = append(out, "Your request counts as finished, and Outis stops writing to this company until "+day+".")
+	case finished(before) && past:
+		out = append(out, "Your request counts as open again, and Outis may send it again at any time.")
+	case finished(before):
+		out = append(out, "Your request counts as open again, and Outis may send it again from "+day+".")
+	}
+	if meaning == "form_required" && after == history.PipelineFormRequired && formreply.Approved(e.Cfg) {
+		out = append(out, "Outis may send the reply you approved, which asks the company to handle your request by email and not on its form.")
+	}
+	if (released || after != before) && (after == history.PipelineAwaitingResponse || after == history.PipelineEmailSent) && aireply.MayRemind(e.Cfg, p, req) {
+		out = append(out, "Outis may send the deadline letter you approved, once it is due.")
+	}
+	return out, nil
+}
+
 // SortReply records what a reply means, and moves the company's request with
-// it. A person who sorts on the page has read the email and vouches for it. An
-// assistant can't, so an unconfirmed sender stays unconfirmed.
+// it. That nobody confirmed the sender stays on record.
 func (e *Env) SortReply(p config.NamedProfile, responseID int64, kind string) error {
 	r, err := e.Store.GetBrokerResponseByID(responseID, p.ID)
 	if err != nil {
@@ -321,13 +470,7 @@ func (e *Env) SortReply(p config.NamedProfile, responseID int64, kind string) er
 	if err != nil {
 		return err
 	}
-	err = e.signed(p.ID, r.BrokerID, func() error {
-		err := e.Store.SetBrokerResponseType(responseID, p.ID, kind)
-		if r.Unverified && e.assistant() != "" && !errors.Is(err, history.ErrBadReplyType) {
-			err = errors.Join(err, e.Store.SetBrokerResponseUnverified(responseID, p.ID, true))
-		}
-		return err
-	})
+	err = e.signed(p.ID, r.BrokerID, func() error { return e.Store.SetBrokerResponseType(responseID, p.ID, kind) })
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return ErrNoReply
@@ -373,7 +516,12 @@ type Filing struct {
 	Email     inbox.Email
 	Broker    broker.Broker
 	ProfileID string // whose reply it is: who wrote to the company
+	Wrote     bool   // false when nobody did, and ProfileID is only where such mail goes
 	Type      inbox.ResponseType
+	Follows   []string // what Outis does differently from then on
+
+	stored    bool // the company has a reply that counts as the same
+	ambiguous bool // another email has the same Message-ID
 }
 
 // Digest identifies the whole email. It is taken over the bytes: encoded as
@@ -385,15 +533,28 @@ func emailDigest(m inbox.Email) string {
 		strconv.FormatInt(m.ReceivedAt.UnixNano(), 10)}, m.References...))))
 }
 
-// PlanFiling finds an unmatched email by its Message-ID. It changes nothing.
-// inbox.ErrNoSuchReply means it is not in the unmatched list.
+// errStored says what to do, because the email stays in the unmatched list.
+var errStored = Refusal{Blocked, "This company already has a reply with the same subject and time, so there is nothing to file. Move this email out of your inbox to take it off the list."}
+
+// PlanFiling finds an unmatched email by its Message-ID for someone who can't
+// see it in the list and pick it there, so it must be the only one with that
+// ID. It changes nothing. inbox.ErrNoSuchReply means it is not in the list.
 func (e *Env) PlanFiling(ctx context.Context, p config.NamedProfile, days int, messageID, brokerID string) (Filing, error) {
 	m, err := e.openInbox(ctx, p)
 	if err != nil {
 		return Filing{}, err
 	}
 	defer func() { _ = m.Disconnect() }()
-	return e.planFiling(ctx, m, p, days, messageID, brokerID)
+	f, err := e.planFiling(ctx, m, p, days, messageID, brokerID)
+	switch {
+	case err != nil:
+		return Filing{}, err
+	case f.ambiguous:
+		return Filing{}, Refusal{Blocked, "Different emails carry this same Message-ID, so Outis can't tell which one is meant. The user can file the right one in Outis."}
+	case f.stored:
+		return Filing{}, errStored
+	}
+	return f, nil
 }
 
 func (e *Env) planFiling(ctx context.Context, m *inbox.Monitor, p config.NamedProfile, days int, messageID, brokerID string) (Filing, error) {
@@ -401,36 +562,39 @@ func (e *Env) planFiling(ctx context.Context, m *inbox.Monitor, p config.NamedPr
 	if b == nil {
 		return Filing{}, Refusal{Invalid, fmt.Sprintf("unknown broker %q", brokerID)}
 	}
-	emails, err := m.Unmatched(ctx, e.Store, days)
+	found, others, err := m.UnmatchedByID(ctx, e.Store, days, messageID)
 	if err != nil {
 		return Filing{}, err
 	}
-	want := history.NormalizeMessageID(messageID)
-	emails = slices.DeleteFunc(emails, func(m inbox.Email) bool { return history.NormalizeMessageID(m.MessageID) != want })
-	if len(emails) == 0 {
-		return Filing{}, inbox.ErrNoSuchReply
-	}
-	// the sender picks the Message-ID, so it may not be unique
-	if slices.ContainsFunc(emails, func(m inbox.Email) bool { return emailDigest(m) != emailDigest(emails[0]) }) {
-		return Filing{}, Refusal{Blocked, "Different emails carry this same Message-ID, so Outis can't tell which one is meant. Delete the wrong one in your mailbox first."}
-	}
-	f := Filing{Email: emails[0], Broker: *b}
+	f := Filing{Email: found, Broker: *b}
+	header := found
+	header.Body, header.HTMLBody = "", ""
+	f.ambiguous = slices.ContainsFunc(others, func(m inbox.Email) bool { return emailDigest(m) != emailDigest(header) })
 	f.Email.BrokerID, f.Email.BrokerName, f.Email.ManualMatch = b.ID, b.Name, true
 	if f.ProfileID, err = e.Store.ResolveProfileForReply(b.ID, append([]string{f.Email.InReplyTo}, f.Email.References...)); err != nil {
 		return Filing{}, err
 	}
-	if _, err := e.Cfg.GetProfile(f.ProfileID); err != nil && f.ProfileID == history.DefaultProfileID {
-		f.ProfileID = p.ID // nobody wrote to the company yet, and there is no default profile
+	owner, err := e.Cfg.GetProfile(f.ProfileID)
+	if err != nil && f.ProfileID == history.DefaultProfileID {
+		f.ProfileID, owner = p.ID, p // nobody wrote to the company yet, and there is no default profile
 	}
+	req, err := e.latestRequest(f.ProfileID, b.ID)
+	if err != nil {
+		return Filing{}, err
+	}
+	f.Wrote = req.ID != 0
 	same, err := e.filed(f)
 	if err != nil {
 		return Filing{}, err
 	}
-	if same != nil {
-		return Filing{}, Refusal{Blocked, "This company already has a reply with the same subject and time, so Outis can't store this one."}
-	}
+	f.stored = same != nil
 	f.Type = inbox.ClassifyResponse(&f.Email).Type
-	return f, nil
+	_, after, err := e.Store.StageAfter(history.BrokerResponse{ProfileID: f.ProfileID, BrokerID: b.ID, ReceivedAt: f.Email.ReceivedAt}, string(f.Type))
+	if err != nil {
+		return Filing{}, err
+	}
+	f.Follows, err = e.follows(owner, req, string(f.Type), after, false)
+	return f, err
 }
 
 // filed is the stored reply that counts as the same as f's email.
@@ -467,7 +631,7 @@ func (e *Env) File(f Filing) error {
 
 // FileReply files an unmatched email under a company at once, and archives it
 // if the settings say so. It is for a person who has the email in front of
-// them; anyone else shows them PlanFiling's first.
+// them and picked it; anyone else shows them PlanFiling's first.
 func (e *Env) FileReply(ctx context.Context, p config.NamedProfile, days int, messageID, brokerID string) (inbox.ResponseType, error) {
 	m, err := e.openInbox(ctx, p)
 	if err != nil {
@@ -478,9 +642,12 @@ func (e *Env) FileReply(ctx context.Context, p config.NamedProfile, days int, me
 	if err != nil {
 		return "", err
 	}
-	if err := e.File(f); err != nil {
-		return "", err
+	if !f.stored {
+		if err := e.File(f); err != nil {
+			return "", err
+		}
 	}
+	archived := false
 	if cfg := e.Cfg.InboxForProfile(p); cfg.AutoArchive && f.Email.UID > 0 {
 		err := m.EnsureFolderExists(cfg.ArchiveFolder)
 		if err == nil {
@@ -489,6 +656,10 @@ func (e *Env) FileReply(ctx context.Context, p config.NamedProfile, days int, me
 		if err != nil {
 			log.Printf("Warning: could not archive the attached reply: %v", err)
 		}
+		archived = err == nil
+	}
+	if f.stored && !archived {
+		return "", errStored
 	}
 	return f.Type, nil
 }

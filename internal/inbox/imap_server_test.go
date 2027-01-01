@@ -488,3 +488,23 @@ func TestUnmatchedListAndAttach(t *testing.T) {
 		t.Errorf("attached reply's id not in the thread map: %v", threads)
 	}
 }
+
+func TestUnmatchedByIDDownloadsOnlyOne(t *testing.T) {
+	f := newIMAPFixture(t, false)
+	for _, body := range []string{"first", "second"} {
+		f.DeliverWithHeaders(t, "INBOX", "noreply@onetrust.com", "Your request", body, time.Now(), "Message-ID: <same@onetrust.com>")
+	}
+	f.Deliver(t, "INBOX", "noreply@onetrust.com", "Another request", "third")
+	store, err := history.NewStore(filepath.Join(t.TempDir(), "history.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	found, others, err := f.connect(t).UnmatchedByID(context.Background(), store, 7, "<SAME@onetrust.com>")
+	if err != nil || strings.TrimSpace(found.Body) != "first" || len(others) != 1 || others[0].Body != "" || others[0].Subject != "Your request" {
+		t.Errorf("%+v, %+v, %v", found, others, err)
+	}
+	if _, _, err := f.connect(t).UnmatchedByID(context.Background(), store, 7, "nope@x"); !errors.Is(err, ErrNoSuchReply) {
+		t.Errorf("unknown: %v", err)
+	}
+}

@@ -541,6 +541,12 @@ func Holding(cfg *config.Config, store *history.Store, p config.NamedProfile, no
 	return out, nil
 }
 
+// MayRemind reports whether the person lets Outis send the deadline letter
+// about req once it is due.
+func MayRemind(cfg *config.Config, p config.NamedProfile, req history.Record) bool {
+	return cfg.AIReplies.Active() && Approved(cfg, LetterOverdue) && texasLetters(p.Profile, &req)
+}
+
 // SendDraft sends what the person approved by clicking, once.
 func SendDraft(ctx context.Context, d Deps, p config.NamedProfile, review history.AIReview, text string, now time.Time) error {
 	if review.State != history.AIWaiting {

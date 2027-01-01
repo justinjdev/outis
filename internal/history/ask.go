@@ -28,6 +28,7 @@ var AskKinds = map[string]AskKind{
 	"profile":  {"Save", "Don't save", []string{"changes"}},
 	"settings": {"Save", "Don't save", []string{"changes"}},
 	"file":     {"File", "Don't file", []string{"from", "companies"}},
+	"sort":     {"Change", "Don't change", []string{"from", "companies", "changes"}},
 }
 
 // AskFacts is a question as its JSON names: each fact's values, and a count as

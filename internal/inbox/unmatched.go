@@ -58,6 +58,35 @@ func (m *Monitor) Unmatched(ctx context.Context, store *history.Store, days int)
 	return m.fetchMatching(ctx, m.config.Folder, days, keep)
 }
 
+// UnmatchedByID returns the first message of Unmatched with this Message-ID.
+// Only its body is downloaded. The sender picks the Message-ID, so others can
+// have the same one: they come back without a body.
+func (m *Monitor) UnmatchedByID(ctx context.Context, store *history.Store, days int, messageID string) (found Email, others []Email, err error) {
+	m.LoadThreads(store)
+	keep, err := m.unmatchedKeep(store, days)
+	if err != nil {
+		return Email{}, nil, err
+	}
+	want := history.NormalizeMessageID(messageID)
+	var same []Email
+	emails, err := m.fetchMatching(ctx, m.config.Folder, days, func(e Email) bool {
+		if history.NormalizeMessageID(e.MessageID) != want || !keep(e) {
+			return false
+		}
+		same = append(same, e)
+		return len(same) == 1
+	})
+	switch {
+	case err != nil:
+		return Email{}, nil, err
+	case len(same) == 0:
+		return Email{}, nil, ErrNoSuchReply
+	case len(emails) == 0:
+		return Email{}, nil, errors.New("could not download the message")
+	}
+	return emails[0], same[1:], nil
+}
+
 // ErrNoSuchReply is AttachReply finding no unmatched message with that id.
 var ErrNoSuchReply = errors.New("no unmatched message with that Message-ID")
 

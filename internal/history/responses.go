@@ -228,6 +228,9 @@ var manualReplyStatus = map[string]PipelineStatus{
 // cannot assign.
 var ErrBadReplyType = errors.New("unknown reply type")
 
+// CanSortAs reports whether a person can assign this reply type.
+func CanSortAs(responseType string) bool { _, ok := manualReplyStatus[responseType]; return ok }
+
 // SetBrokerResponseType is a person classifying a reply the classifier could
 // not (or got wrong): the type is stored with full confidence, the review
 // flags clear, a rescan leaves it alone, and the broker's request moves to the
