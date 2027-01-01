@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -179,6 +180,54 @@ func TestKeysRejectBadValues(t *testing.T) {
 	on, _ := LookupKey("inbox.enabled")
 	if err := on.Set(cfg, "true"); err == nil || cfg.Inbox.Enabled {
 		t.Errorf("enabling an empty inbox: err=%v enabled=%v", err, cfg.Inbox.Enabled)
+	}
+}
+
+func TestIntKeysHaveAnUpperBound(t *testing.T) {
+	for name, most := range map[string]int{
+		"options.rate_limit_ms":     3600000,
+		"options.daily_send_limit":  10000,
+		"options.resend_after_days": 3650,
+		"schedule.interval_hours":   24,
+		"schedule.daily_limit":      10000,
+		"email.smtp.port":           65535,
+		"inbox.port":                65535,
+	} {
+		k, _ := LookupKey(name)
+		cfg := &Config{}
+		if err := k.Set(cfg, strconv.Itoa(most)); err != nil {
+			t.Errorf("%s refused %d: %v", name, most, err)
+		}
+		if err := k.Set(cfg, strconv.Itoa(most+1)); err == nil || k.Get(cfg) != strconv.Itoa(most) {
+			t.Errorf("%s accepted %d", name, most+1)
+		}
+	}
+	for _, k := range Keys {
+		if k.Type == KeyInt && k.Set(&Config{}, "9300000000000") == nil {
+			t.Errorf("%s has no upper bound", k.Name)
+		}
+	}
+}
+
+// The bounds are for changes; a file that already has such a value still opens.
+func TestLoadKeepsOutOfRangeNumbers(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("options:\n  rate_limit_ms: 9300000000000\n  resend_after_days: 200000\n  daily_send_limit: 99999\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(path)
+	if err != nil || c.Options.RateLimitMs != 9300000000000 || c.Options.ResendAfterDays != 200000 || c.Options.DailySendLimit != 99999 {
+		t.Errorf("loaded %+v, %v", c, err)
+	}
+}
+
+func TestFingerprintsAreStoredLowerCase(t *testing.T) {
+	upper, cfg := strings.Repeat("0A", 32), &Config{}
+	for _, name := range []string{"options.form_reply_approved", "ai_replies.letters"} {
+		k, _ := LookupKey(name)
+		if err := k.Set(cfg, upper); err != nil || k.Get(cfg) != strings.ToLower(upper) {
+			t.Errorf("%s = %q, %v", name, k.Get(cfg), err)
+		}
 	}
 }
 

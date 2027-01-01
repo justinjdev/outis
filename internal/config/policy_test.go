@@ -4,6 +4,7 @@
 package config
 
 import (
+	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -77,7 +78,7 @@ func TestRuleForEveryDirection(t *testing.T) {
 		{"ai_replies.monthly_limit", month(5), month(0), RuleBox},
 		{"ai_replies.monthly_limit", month(20), month(0), RuleFree},
 
-		{"options.broker_list", none, list("verified"), RuleFree},
+		{"options.broker_list", none, list("verified"), RuleBox}, // it has addresses full lacks
 		{"options.broker_list", none, list("full"), RuleFree},
 		{"options.broker_list", list("Verified"), none, RuleBox},
 		{"options.regions", none, regions("eu"), RuleFree},
@@ -189,6 +190,82 @@ func TestRuleForEveryDirection(t *testing.T) {
 	for name := range rules {
 		if !covered[name] {
 			t.Errorf("%s has a rule but no row in this test", name)
+		}
+	}
+}
+
+// Outis multiplies these into a time.Duration, which wraps for huge values, so
+// "longer" can mean no wait at all.
+func TestRuleForOutOfRangeNumbersAsks(t *testing.T) {
+	resend := func(n int) *Config { return &Config{Options: Options{ResendAfterDays: n}} }
+	rate := func(n int) *Config { return &Config{Options: Options{RateLimitMs: n}} }
+	daily := func(n int) *Config { return &Config{Options: Options{DailySendLimit: n}} }
+	auto := func(n int) *Config { return &Config{Schedule: Schedule{DailyLimit: n}} }
+	month := func(n float64) *Config { return &Config{AIReplies: AIReplies{MonthlyLimit: n}} }
+	for _, r := range []struct {
+		name          string
+		before, after *Config
+		want          Rule
+	}{
+		{"options.resend_after_days", resend(0), resend(202163959358895), RuleBox},
+		{"options.resend_after_days", resend(365), resend(200000), RuleBox},
+		{"options.resend_after_days", resend(365), resend(3651), RuleBox},
+		{"options.resend_after_days", resend(365), resend(3650), RuleFree},
+		{"options.resend_after_days", resend(200000), resend(3650), RuleBox}, // what it was before can't be trusted either
+		{"options.resend_after_days", resend(200000), resend(200000), RuleFree},
+		{"options.rate_limit_ms", rate(0), rate(9300000000000), RuleBox},
+		{"options.rate_limit_ms", rate(0), rate(3600001), RuleBox},
+		{"options.rate_limit_ms", rate(0), rate(3600000), RuleFree},
+		{"options.rate_limit_ms", rate(1000), rate(-1), RuleBox},
+		{"options.daily_send_limit", daily(900), daily(-1), RuleBox},
+		{"options.daily_send_limit", daily(20000), daily(10001), RuleBox},
+		{"schedule.daily_limit", auto(900), auto(-1), RuleBox},
+		{"ai_replies.monthly_limit", month(20), month(-1), RuleBox},
+		{"ai_replies.monthly_limit", month(5000), month(1001), RuleBox},
+		{"ai_replies.monthly_limit", month(20), month(math.NaN()), RuleBox},
+	} {
+		if got := RuleFor(r.name, r.before, r.after); got != r.want {
+			t.Errorf("%s: %+v %+v -> %+v %+v = %v, want %v", r.name, r.before.Options, r.before.AIReplies, r.after.Options, r.after.AIReplies, got, r.want)
+		}
+	}
+	hours := func(n int) *Config { return &Config{Schedule: Schedule{IntervalHours: n}} }
+	if RuleFor("schedule.interval_hours", hours(24), hours(1<<62)) != RuleBox {
+		t.Error("an interval that isn't a choice means 6 hours, which is shorter than 24")
+	}
+}
+
+// Turning these off lets a cycle write again to companies that answered, or
+// stops it seeing that they did.
+func TestRuleForWhatHoldsLettersBack(t *testing.T) {
+	for _, r := range []struct {
+		name    string
+		on, off func(*Config)
+	}{
+		{"inbox.enabled", func(c *Config) { c.Inbox.Enabled = true }, func(c *Config) {}},
+		{"ai_replies.on", func(c *Config) { c.AIReplies.On = true }, func(c *Config) {}},
+		{"ai_replies.letters", func(c *Config) { c.AIReplies.Letters = []string{"a", "b"} }, func(c *Config) { c.AIReplies.Letters = []string{"a"} }},
+		{"ai_replies.monthly_limit", func(c *Config) { c.AIReplies.MonthlyLimit = 20 }, func(c *Config) { c.AIReplies.MonthlyLimit = 5 }},
+	} {
+		for _, s := range []struct {
+			what          string
+			before, after Schedule
+			want          Rule
+		}{
+			{"cycles send", Schedule{SendRequests: true}, Schedule{SendRequests: true}, RuleBox},
+			{"one profile approved it", Schedule{AllBrokers: []string{"a"}}, Schedule{AllBrokers: []string{"a"}}, RuleBox},
+			{"sending starts with it", Schedule{}, Schedule{SendRequests: true}, RuleBox},
+			{"sending stops with it", Schedule{SendRequests: true}, Schedule{}, RuleFree},
+			{"cycles only read", Schedule{Enabled: true}, Schedule{Enabled: true}, RuleFree},
+		} {
+			before, after := &Config{Schedule: s.before}, &Config{Schedule: s.after}
+			r.on(before)
+			r.off(after)
+			if got := RuleFor(r.name, before, after); got != s.want {
+				t.Errorf("%s off, %s = %v, want %v", r.name, s.what, got, s.want)
+			}
+			if got := RuleFor(r.name, after, after); got != RuleFree {
+				t.Errorf("%s unchanged, %s = %v, want RuleFree", r.name, s.what, got)
+			}
 		}
 	}
 }

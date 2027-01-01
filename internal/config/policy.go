@@ -59,17 +59,16 @@ var rules = map[string]change{
 	// Free one way: fewer emails, or later ones.
 	"options.dry_run":           freeOn(func(c *Config) bool { return c.Options.DryRun }),
 	"options.send_mode":         freeOn((*Config).IsManualSend),
-	"options.daily_send_limit":  freeDown(func(c *Config) int { return orDefault(c.Options.DailySendLimit, DefaultDailySendLimit) }),
-	"options.rate_limit_ms":     freeUp(func(c *Config) int { return orDefault(c.Options.RateLimitMs, DefaultRateLimitMs) }),
-	"options.resend_after_days": freeUp(func(c *Config) int { return orDefault(c.Options.ResendAfterDays, DefaultResendAfterDays) }),
+	"options.daily_send_limit":  freeDown(DefaultDailySendLimit, maxDailyLimit, func(c *Config) int { return c.Options.DailySendLimit }),
+	"options.rate_limit_ms":     freeUp(DefaultRateLimitMs, maxRateLimitMs, func(c *Config) int { return c.Options.RateLimitMs }),
+	"options.resend_after_days": freeUp(DefaultResendAfterDays, maxResendAfterDays, func(c *Config) int { return c.Options.ResendAfterDays }),
 	"schedule.enabled":          freeOff(func(c *Config) bool { return c.Schedule.Enabled }),
 	"schedule.send_requests":    freeOff(func(c *Config) bool { return c.Schedule.SendRequests }),
-	"schedule.interval_hours":   freeUp(func(c *Config) int { return c.Schedule.Hours() }),
+	"schedule.interval_hours":   freeUp(DefaultIntervalHours, slices.Max(IntervalChoices), func(c *Config) int { return c.Schedule.Hours() }),
 	// not AutoDailyLimit: options.daily_send_limit caps that, and would hide a raise
-	"schedule.daily_limit": freeDown(func(c *Config) int { return orDefault(c.Schedule.DailyLimit, DefaultAutoDailyLimit) }),
+	"schedule.daily_limit": freeDown(DefaultAutoDailyLimit, maxDailyLimit, func(c *Config) int { return c.Schedule.DailyLimit }),
 
 	// Free one way: fewer companies.
-	"options.broker_list":         freeOn(func(c *Config) bool { return strings.EqualFold(c.Options.BrokerList, "verified") }),
 	"options.regions":             freeFewer(regionsInEffect),
 	"options.excluded_brokers":    freeMore(func(c *Config) map[string]bool { return broker.Set(c.Options.ExcludedBrokers) }),
 	"options.excluded_categories": freeMore(func(c *Config) map[string]bool { return broker.Set(c.Options.ExcludedCategories) }),
@@ -79,20 +78,25 @@ var rules = map[string]change{
 	"options.minimal_details":     freeOn(func(c *Config) bool { return c.Options.MinimalDetails }),
 	"options.full_details":        freeOff(func(c *Config) bool { return c.Options.FullDetails }),
 	"options.form_reply_approved": freeTo("", func(c *Config) string { return c.Options.FormReplyApproved }),
-	"inbox.enabled":               freeOff(func(c *Config) bool { return c.Inbox.Enabled }),
 	"inbox.auto_archive":          freeOff(func(c *Config) bool { return c.Inbox.AutoArchive }),
 	"inbox.account_replies":       freeTo(AccountRepliesLeave, func(c *Config) string { return c.Inbox.AccountRepliesMode() }),
-	"ai_replies.on":               freeOff(func(c *Config) bool { return c.AIReplies.On }),
-	"ai_replies.letters":          freeFewer(func(c *Config) map[string]bool { return exactSet(c.AIReplies.Letters) }),
 	"ai_replies.allow":            freeFewer(func(c *Config) map[string]bool { return exactSet(c.AIReplies.Allow) }),
-	"ai_replies.monthly_limit":    freeDown(func(c *Config) float64 { return c.AIReplies.Limit() }),
 	"social.enabled":              socialEnabled,
 	"social.email":                freeOff(func(c *Config) bool { return c.Social.Email }),
+
+	// Free one way, unless cycles send: these hold a second letter back from a
+	// company that answered (aireply.Holding), or are how its answer is seen.
+	"inbox.enabled":            askWhileSending(freeOff(func(c *Config) bool { return c.Inbox.Enabled })),
+	"ai_replies.on":            askWhileSending(freeOff(func(c *Config) bool { return c.AIReplies.On })),
+	"ai_replies.letters":       askWhileSending(freeFewer(func(c *Config) map[string]bool { return exactSet(c.AIReplies.Letters) })),
+	"ai_replies.monthly_limit": askWhileSending(freeDown(DefaultAIMonthlyLimit, maxAIMonthlyLimit, func(c *Config) float64 { return c.AIReplies.MonthlyLimit })),
 
 	// Free: only what a page shows.
 	"social.categories": func(_, _ *Config) Rule { return RuleFree },
 
 	// Any change asks.
+	// verified is no subset of full: some companies have an address or reach more countries only there
+	"options.broker_list":       ask(func(c *Config) bool { return strings.EqualFold(c.Options.BrokerList, "verified") }),
 	"options.template":          ask(func(c *Config) string { return cmp.Or(c.Options.Template, "gdpr") }),
 	"options.custom_template":   ask(func(c *Config) string { return c.Options.CustomTemplate }),
 	"options.no_local_law":      ask(func(c *Config) bool { return c.Options.NoLocalLaw }),
@@ -133,12 +137,38 @@ func freeTo[T comparable](v T, get func(*Config) T) change {
 func freeOn(get func(*Config) bool) change  { return freeTo(true, get) }
 func freeOff(get func(*Config) bool) change { return freeTo(false, get) }
 
-func freeDown[T cmp.Ordered](get func(*Config) T) change {
-	return func(before, after *Config) Rule { return freeIf(get(after) <= get(before)) }
+func freeDown[T int | float64](def, most T, get func(*Config) T) change {
+	return number(def, most, get, func(before, after T) bool { return after <= before })
 }
 
-func freeUp[T cmp.Ordered](get func(*Config) T) change {
-	return func(before, after *Config) Rule { return freeIf(get(after) >= get(before)) }
+func freeUp[T int | float64](def, most T, get func(*Config) T) change {
+	return number(def, most, get, func(before, after T) bool { return after >= before })
+}
+
+// number compares two amounts, 0 meaning def. One outside 0 to most, which a
+// hand-edited file can hold, always asks: a huge wait wraps to none at all.
+func number[T int | float64](def, most T, get func(*Config) T, free func(before, after T) bool) change {
+	return func(before, after *Config) Rule {
+		b, a := get(before), get(after)
+		if a == b {
+			return RuleFree
+		}
+		if !(a >= 0 && a <= most && b >= 0 && b <= most) { // also refuses NaN
+			return RuleBox
+		}
+		return freeIf(free(cmp.Or(b, def), cmp.Or(a, def)))
+	}
+}
+
+// askWhileSending takes back rule's free direction while cycles write to
+// companies. A change that is free both ways is no change.
+func askWhileSending(rule change) change {
+	return func(before, after *Config) Rule {
+		if after.Schedule.Sends() && rule(after, before) != RuleFree {
+			return RuleBox
+		}
+		return rule(before, after)
+	}
 }
 
 // freeFewer is free when nothing was added, freeMore when nothing was taken out.
@@ -162,13 +192,6 @@ func within(part, whole map[string]bool) bool {
 // socialEnabled asks when it brings account deletion emails back with it.
 func socialEnabled(before, after *Config) Rule {
 	return freeIf(!after.Social.On() || before.Social.On() || !after.Social.Email)
-}
-
-func orDefault(n, def int) int {
-	if n <= 0 {
-		return def
-	}
-	return n
 }
 
 // exactSet keeps case, for values the app compares exactly.

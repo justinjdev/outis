@@ -70,9 +70,9 @@ var Keys = []Key{
 	enumKey("options.send_mode", "smtp (Outis sends) or manual (you send the rendered emails yourself); empty is smtp", func(c *Config) *string { return &c.Options.SendMode }, true,
 		[]string{"smtp", "manual"}, nil),
 	boolKey("options.dry_run", "Render the emails but send nothing", func(c *Config) *bool { return &c.Options.DryRun }),
-	intKey("options.rate_limit_ms", "Pause between emails in milliseconds; 0 means the default (2000)", func(c *Config) *int { return &c.Options.RateLimitMs }, 0),
-	intKey("options.daily_send_limit", "Most emails sent in a rolling 24 hours", func(c *Config) *int { return &c.Options.DailySendLimit }, 1),
-	intKey("options.resend_after_days", "Days before re-sending to a broker that confirmed deletion or holds no data; 0 means 180", func(c *Config) *int { return &c.Options.ResendAfterDays }, 0),
+	intKey("options.rate_limit_ms", "Pause between emails in milliseconds; 0 means the default (2000)", func(c *Config) *int { return &c.Options.RateLimitMs }, 0, maxRateLimitMs),
+	intKey("options.daily_send_limit", "Most emails sent in a rolling 24 hours", func(c *Config) *int { return &c.Options.DailySendLimit }, 1, maxDailyLimit),
+	intKey("options.resend_after_days", "Days before re-sending to a broker that confirmed deletion or holds no data; 0 means 180", func(c *Config) *int { return &c.Options.ResendAfterDays }, 0, maxResendAfterDays),
 	enumKey("options.broker_list", "full (all brokers) or verified (hand-checked subset); empty is full", func(c *Config) *string { return &c.Options.BrokerList }, true,
 		[]string{"full", "verified"}, nil),
 	stringKey("options.broker_file", "Path to your own broker list", func(c *Config) *string { return &c.Options.BrokerFile }, func(v string) error {
@@ -103,11 +103,11 @@ var Keys = []Key{
 	scheduleIntervalKey(),
 	boolKey("schedule.send_requests", "Automatic cycles also email every broker in scope that is due; off, they only check the mailbox", func(c *Config) *bool { return &c.Schedule.SendRequests }),
 
-	intKey("schedule.daily_limit", "Most emails automatic cycles send in a day; 0 means 50", func(c *Config) *int { return &c.Schedule.DailyLimit }, 0),
+	intKey("schedule.daily_limit", "Most emails automatic cycles send in a day; 0 means 50", func(c *Config) *int { return &c.Schedule.DailyLimit }, 0, maxDailyLimit),
 
 	stringKey("email.from", "Address removal requests are sent from", func(c *Config) *string { return &c.Email.From }, checkAddress),
 	stringKey("email.smtp.host", "SMTP server", func(c *Config) *string { return &c.Email.SMTP.Host }, nil),
-	intKey("email.smtp.port", "SMTP port (465 is implicit TLS, others STARTTLS)", func(c *Config) *int { return &c.Email.SMTP.Port }, 1),
+	intKey("email.smtp.port", "SMTP port (465 is implicit TLS, others STARTTLS)", func(c *Config) *int { return &c.Email.SMTP.Port }, 1, maxPort),
 	stringKey("email.smtp.username", "SMTP login", func(c *Config) *string { return &c.Email.SMTP.Username }, nil),
 	boolPtrKey("email.smtp.use_tls", "Encrypt the SMTP connection (false only for a local relay without a login)", func(c *Config) **bool { return &c.Email.SMTP.UseTLS }, func(c *Config) bool { return c.Email.SMTP.TLS() }),
 
@@ -119,7 +119,7 @@ var Keys = []Key{
 		return nil
 	}),
 	stringKey("inbox.server", "IMAP server", func(c *Config) *string { return &c.Inbox.Server }, nil),
-	intKey("inbox.port", "IMAP port (993 is implicit TLS, others STARTTLS)", func(c *Config) *int { return &c.Inbox.Port }, 1),
+	intKey("inbox.port", "IMAP port (993 is implicit TLS, others STARTTLS)", func(c *Config) *int { return &c.Inbox.Port }, 1, maxPort),
 	stringKey("inbox.email", "Mailbox login", func(c *Config) *string { return &c.Inbox.Email }, nil),
 	stringKey("inbox.folder", "Mailbox folder scanned for replies; empty means INBOX", func(c *Config) *string { return &c.Inbox.Folder }, checkFolder),
 	boolKey("inbox.auto_archive", "Move processed replies to the archive folder", func(c *Config) *bool { return &c.Inbox.AutoArchive }),
@@ -137,7 +137,7 @@ var Keys = []Key{
 		}),
 	boolKey("social.email", "Allow account deletion emails from the checklist (sent only when you click Send)", func(c *Config) *bool { return &c.Social.Email }),
 
-	stringKey("options.form_reply_approved", "Fingerprint of the approved reply to companies that send you to a web form; empty and it is never sent", func(c *Config) *string { return &c.Options.FormReplyApproved }, checkFingerprint),
+	fingerprintKey("options.form_reply_approved", "Fingerprint of the approved reply to companies that send you to a web form; empty and it is never sent", func(c *Config) *string { return &c.Options.FormReplyApproved }),
 	aiRepliesOnKey(),
 	listKey("ai_replies.letters", "Fingerprints of the approved letters that Outis may send by itself", func(c *Config) *[]string { return &c.AIReplies.Letters }, true, checkFingerprint),
 	listKey("ai_replies.allow", "Details a company that asks may be given ("+strings.Join(AIReplyDetails, ", ")+")", func(c *Config) *[]string { return &c.AIReplies.Allow }, true,
@@ -155,8 +155,14 @@ var Keys = []Key{
 // to aireply.Choices, which config can't import.
 var AIReplyDetails = []string{"other_emails", "phone", "street_address", "previous_addresses"}
 
-// maxAIMonthlyLimit is in US dollars, the most the Settings page takes too.
-const maxAIMonthlyLimit = 1000
+// The most a Key takes. A file that already holds more still loads.
+const (
+	maxRateLimitMs     = 60 * 60 * 1000 // an hour between emails; much more overflows time.Duration
+	maxDailyLimit      = 10000          // more than any usual mail provider allows in a day
+	maxResendAfterDays = 3650           // ten years; much more overflows time.Duration
+	maxPort            = 65535
+	maxAIMonthlyLimit  = 1000 // US dollars, as on the Settings page
+)
 
 var accountRepliesModes = []string{AccountRepliesFolder, AccountRepliesLabel, AccountRepliesRead, AccountRepliesLeave}
 
@@ -245,13 +251,13 @@ func enumKey(name, help string, p func(*Config) *string, blankOK bool, values []
 		}}
 }
 
-func intKey(name, help string, p func(*Config) *int, min int) Key {
+func intKey(name, help string, p func(*Config) *int, min, max int) Key {
 	return Key{Name: name, Type: KeyInt, Help: help,
 		Get: func(c *Config) string { return strconv.Itoa(*p(c)) },
 		Set: func(c *Config, v string) error {
 			n, err := strconv.Atoi(strings.TrimSpace(v))
-			if err != nil || n < min {
-				return fmt.Errorf("%q is not a whole number of at least %d", v, min)
+			if err != nil || n < min || n > max {
+				return fmt.Errorf("%q is not a whole number from %d to %d", v, min, max)
 			}
 			*p(c) = n
 			return nil
@@ -376,6 +382,14 @@ func aiMonthlyLimitKey() Key {
 			c.AIReplies.MonthlyLimit = n
 			return nil
 		}}
+}
+
+// fingerprintKey stores lower case, the way the app writes and compares them.
+func fingerprintKey(name, help string, p func(*Config) *string) Key {
+	k := stringKey(name, help, p, checkFingerprint)
+	set := k.Set
+	k.Set = func(c *Config, v string) error { return set(c, strings.ToLower(v)) }
+	return k
 }
 
 // checkFingerprint accepts the SHA-256 of a wording, which is how an approval
