@@ -4,7 +4,7 @@
 #
 # Runs proxmox.sh from start to end on a Linux machine with LXD, as root, with
 # stand-ins for Proxmox's own commands. The containers are real unprivileged
-# Debian ones. Needs a built dist/release. Used by .github/workflows/proxmox.yml.
+# Debian ones. Needs a built dist/release, avahi-daemon and avahi-utils. Used by .github/workflows/proxmox.yml.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export PCT_STATE
@@ -35,7 +35,7 @@ ok "refuses a damaged download"
 
 run || fail "install"
 cat "$log"
-url=$(grep -o 'https://[0-9.]*' "$log")
+url=$(grep -o 'https://[0-9][0-9.]*' "$log")
 code=$(sed -n 's/^One-time code.*: //p' "$log")
 [ -n "$url" ] || fail "no address"
 [ -n "$code" ] || fail "no code"
@@ -43,6 +43,23 @@ code=$(sed -n 's/^One-time code.*: //p' "$log")
 [ "$(page "$url/letters")" = 303 ] || fail "open without a login"
 [ "$(page -L "${url/https/http}/healthz")" = 200 ] || fail "redirect from plain HTTP"
 ok "installed, and it answers over HTTPS"
+
+# The stand-in names the container ct105. The machine asks its network for it.
+local_name=$(sed -n 's|.* https://\(.*\.local\) works too.*|\1|p' "$log")
+[ "$local_name" = ct105.local ] || fail "announced as '$local_name'"
+found() {
+	local tries=0
+	until [ "$(avahi-resolve-host-name -4 "$local_name" 2>/dev/null | awk '{print $2}')" = "${url#https://}" ]; do
+		tries=$((tries + 1)); [ "$tries" -lt 6 ] || return 1
+		sleep 1
+	done
+}
+by_name() { page --resolve "$local_name:443:${url#https://}" "https://$local_name/login"; }
+found || fail "$local_name is not found on the network"
+[ -z "$(avahi-resolve-host-name -6 "$local_name" 2>/dev/null)" ] || fail "gives out an IPv6 address, where Outis does not answer"
+[ "$(by_name)" = 200 ] || fail "does not answer as $local_name"
+openssl s_client -connect "${url#https://}:443" -servername "$local_name" </dev/null 2>/dev/null | openssl x509 -noout -checkhost "$local_name" | grep "does match" >/dev/null || fail "the certificate lacks $local_name"
+ok "found as $local_name"
 
 [ "$(in_ct ps -o user= -C outis | tr -d ' ' | sort -u)" = outis ] || fail "not running as outis"
 [ "$(in_ct stat -c '%U %a' /var/lib/outis)" = "outis 700" ] || fail "data folder"
@@ -60,6 +77,7 @@ until [ "$(page "$url/login" || true)" = 200 ]; do
 	tries=$((tries + 1)); [ "$tries" -lt 60 ] || fail "not back after a restart"
 	sleep 1
 done
+found || fail "$local_name is gone after a restart"
 ok "comes back after a restart"
 
 run || fail "update"
@@ -67,6 +85,15 @@ grep -q "One-time code" "$log" && fail "the update forgot the password"
 [ "$(ls "$PCT_STATE")" = 105 ] || fail "the update made another container"
 [ "$(page --data-urlencode "password=$pass" "$url/login")" = 303 ] || fail "the password stopped working"
 ok "updates in place and keeps the password"
+
+# A name that was turned off stays off, and a container without it gets it.
+in_ct systemctl -q disable --now avahi-daemon.socket avahi-daemon.service 2>/dev/null
+run || fail "update with the name off"
+if grep "works too" "$log" > /dev/null || in_ct systemctl -q is-active avahi-daemon.service; then fail "the update turned the name on again"; fi
+in_ct sh -c 'apt-get -qq purge -y avahi-daemon' > /dev/null 2>&1
+run || fail "update of a container without the name"
+grep "https://$local_name works too" "$log" > /dev/null || fail "the update did not add the name"
+ok "an update adds the name, unless it was turned off"
 
 # Put it back the way version 0.2.0 left it, from before the rename.
 in_ct sh -c 'set -e

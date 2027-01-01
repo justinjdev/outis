@@ -76,9 +76,10 @@ This is the way to leave it running by itself. In the Proxmox web page pick your
 bash -c "$(curl -fsSL https://github.com/justinjdev/outis/releases/latest/download/proxmox.sh)"
 ```
 
-It shows what it will make and asks first: a small unprivileged Debian container (1 core, 512 MB of memory, 4 GB of disk) that starts with the server. At the end it prints an address and a one-time code. Open the address on any device on your network, enter the code and choose a password. The rest happens in the browser.
+It shows what it will make and asks first: a small unprivileged Debian container (1 core, 512 MB of memory, 4 GB of disk) that starts with the server. At the end it prints an address and a one-time code. Open the address, or `https://outis.local`, on any device on your home network, enter the code and choose a password. The rest happens in the browser.
 
 - **Browser warning.** The connection is encrypted with a certificate Outis makes itself, so each browser warns you once.
+- **The name `outis.local`.** It follows the name of the container (`OUTIS_NAME`) and works only on the same home network, not through most VPNs or from a separate guest network. Some devices, mostly older Android phones, can't find it; the address always works. To turn it off: `pct exec NUMBER -- systemctl disable --now avahi-daemon.socket avahi-daemon.service`.
 - **Update.** Outis looks once a day whether a newer version is out and says so on its pages. To get it, paste the same line again. Your data stays. Looking asks GitHub for a version number and sends nothing about you; you can turn it off in Settings.
 - **Forgot the password.** In the same shell: `pct exec NUMBER -- /usr/local/bin/outis reset-login`, with the number of the container.
 - **Other settings.** Put them in front of the line: `OUTIS_STORAGE=local-zfs`, `OUTIS_BRIDGE=vmbr1`, `OUTIS_ID=120`, `OUTIS_NAME=outis`.

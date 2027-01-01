@@ -96,6 +96,7 @@ Outis gets a container of its own:
   System     Debian $debian, unprivileged
   Size       1 core, $MEMORY_MB MB memory, $DISK_GB GB disk on $storage
   Network    $bridge, address from your router
+  Address    also https://${name%%.*}.local on your home network
   Starts     with the server
 
 EOF
@@ -153,11 +154,11 @@ check_key() {
 	[ -n "$KEY_PRINT" ] || die "the key in OUTIS_CLAUDE_KEY is damaged. Copy the whole line from your .pub file."
 }
 
-# in_container runs one of the two functions below in the container.
+# in_container runs one of the functions below in the container.
 in_container() {
 	pct exec "$ID" -- bash -c "set -euo pipefail
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
-$(declare -f claude_on claude_off)
+$(declare -f claude_on claude_off announce)
 \"\$@\"" outis "$@"
 }
 
@@ -255,6 +256,41 @@ claude_off() {
 	usermod --shell /usr/sbin/nologin outis # last: no way in depends on it
 }
 
+# announce lets the network find the container as outis.local (mDNS, by Avahi)
+# and prints the name it got, which ends in -2 if another device has it already.
+# An Avahi that is there but turned off stays off.
+announce() {
+	local conf=/etc/avahi/avahi-daemon.conf tries=0 name
+	if [ ! -x /usr/sbin/avahi-daemon ]; then
+		export DEBIAN_FRONTEND=noninteractive
+		apt-get -qq update
+		apt-get -qq install -y --no-install-recommends avahi-daemon >/dev/null
+		# Outis answers only on IPv4, so no other address is given out.
+		sed -i 's/^#*use-ipv6=.*/use-ipv6=no/; s/^#*publish-aaaa-on-ipv4=.*/publish-aaaa-on-ipv4=no/' "$conf"
+		systemctl restart avahi-daemon.service
+	fi
+	systemctl -q is-active avahi-daemon.service || return 0
+	# 2: it has asked around and the name is settled
+	until [ "$(busctl call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetState 2>/dev/null)" = "i 2" ]; do
+		tries=$((tries + 1))
+		[ "$tries" -lt 20 ] || return 1
+		sleep 1
+	done
+	name=$(busctl call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetHostNameFqdn)
+	name=${name#*\"}
+	echo "${name%\"*}"
+}
+
+# show_name is a convenience, so Outis is installed even if it fails.
+show_name() {
+	local name
+	if ! name=$(in_container announce); then
+		echo "Outis: it could not be given a name on your network, so use the address above." >&2
+	elif [ -n "$name" ]; then
+		echo "On your home network https://$name works too. If a device can't find it, use the address above."
+	fi
+}
+
 connect_claude() {
 	local address host_print
 	say "Letting Claude connect"
@@ -327,6 +363,7 @@ EOF
 	fi
 	start
 	install_outis
+	show_name
 	[ -z "$claude" ] || connect_claude
 	cat <<EOF
 
