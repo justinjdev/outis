@@ -30,7 +30,7 @@ const (
 	StopCancelled                    // the context ended
 	StopDailyLimit                   // the budget was used up
 	StopAuth                         // MaxAuthFailures authentication failures in a row
-	StopNotNoted                     // a letter could not be noted before sending it, nor could a later one
+	StopNotNoted                     // no letter can go out now: one could not be noted first, or the mail password is locked
 )
 
 // Batch sends removal requests to a list of brokers one by one. The CLI's
@@ -54,7 +54,8 @@ type Batch struct {
 	Record func(*history.Record) error
 	// RateLimit is the pause between attempts that sent or failed at the server.
 	RateLimit time.Duration
-	// SendTimeout bounds one attempt; zero means no bound beyond the context.
+	// SendTimeout bounds one attempt, which then outlives a cancelled context;
+	// zero means no bound beyond the context.
 	SendTimeout time.Duration
 	// Budget is how many emails may still be sent; negative means no limit.
 	Budget int
@@ -120,6 +121,13 @@ func (b *Batch) Run(ctx context.Context, brokers []broker.Broker) BatchResult {
 		if b.Budget >= 0 && res.Sent+res.Unconfirmed >= b.Budget {
 			res.Stop, res.Left = StopDailyLimit, len(brokers)-i
 			return res
+		}
+		// Without the passphrase every letter would fail, each with a row.
+		if b.Sender != nil && !config.PassphraseUnlocked() {
+			if _, err := config.Reveal(b.Sender.config.Password); errors.Is(err, config.ErrLocked) {
+				res.Stop, res.Err, res.Left = StopNotNoted, err, len(brokers)-i
+				return res
+			}
 		}
 		if b.Before != nil {
 			b.Before(i, br, res.Sent, res.Failed)
@@ -247,8 +255,10 @@ func (b *Batch) Letter(br broker.Broker) Letter {
 
 func (b *Batch) attempt(ctx context.Context, br broker.Broker) (*history.Record, error) {
 	if b.SendTimeout > 0 {
+		// A cancelled batch finishes the letter in hand: cut off halfway, nobody
+		// could tell whether it went out.
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, b.SendTimeout)
+		ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), b.SendTimeout)
 		defer cancel()
 	}
 	if b.Attempt != nil {
