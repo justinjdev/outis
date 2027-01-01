@@ -4,6 +4,7 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -95,17 +96,21 @@ func TestUnwritableJournalStopsSendingAndSaysWhy(t *testing.T) {
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "could not note the letter before sending it") {
 		t.Errorf("one: %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := post(t, s, "/api/send-all", nil); rec.Code != http.StatusOK {
+	rec = post(t, s, "/api/send-all", nil)
+	if rec.Code != http.StatusOK {
 		t.Fatalf("all: %d %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		JobID string `json:"job_id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
 	}
 	deadline := time.Now().Add(10 * time.Second)
 	for s.jobManager.GetActive("default") != nil && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	var job *Job
-	for _, j := range s.jobManager.jobs {
-		job = j
-	}
+	job := s.jobManager.Get(body.JobID)
 	if job == nil || !strings.Contains(job.Error, "could not note the letter before sending it") || job.Failed != 1 {
 		t.Errorf("job = %+v; want it stopped at the first letter, with the reason", job)
 	}
