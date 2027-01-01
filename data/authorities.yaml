@@ -339,6 +339,150 @@ authorities:
       Enforced by the Colorado Attorney General and District Attorneys under
       C.R.S. § 6-1-1311. Consumers can file complaints online through the
       Colorado AG Consumer Protection portal: coag.gov/file-complaint/.
+  # One entry for each state whose law Outis cites (internal/config/statelaw.go).
+  # Addresses read or looked up on the states' own sites on 2027-01-01.
+  - country: United States (Alabama)
+    code: US-AL
+    region: North America
+    law: Alabama Personal Data Protection Act, Act No. 2026-552
+    authority: Alabama Attorney General
+    website: https://www.alabamaag.gov/consumer-complaint/
+  - country: United States (Connecticut)
+    code: US-CT
+    region: North America
+    law: Connecticut Data Privacy Act, Conn. Gen. Stat. § 42-515 et seq.
+    authority: Connecticut Attorney General
+    website: https://portal.ct.gov/ag/sections/privacy/the-connecticut-data-privacy-act
+    notes: >-
+      Complaints: portal.ct.gov/ag/common/complaint-form-landing-page.
+  - country: United States (Delaware)
+    code: US-DE
+    region: North America
+    law: Delaware Personal Data Privacy Act, 6 Del. C. chapter 12D
+    authority: Delaware Attorney General
+    website: https://attorneygeneral.delaware.gov/fraud/privacy-complaint-form/
+    notes: >-
+      This is its own form for privacy complaints. It asks you to give the company its 45 days to answer first.
+  - country: United States (Indiana)
+    code: US-IN
+    region: North America
+    law: Indiana Consumer Data Protection Act, Ind. Code article 24-15
+    authority: Indiana Attorney General
+    website: https://www.in.gov/attorneygeneral/consumers/dataprivacy-complaints/index
+    notes: >-
+      It takes complaints under this law separately from other consumer complaints. If the company refused, appeal to the company first.
+  - country: United States (Iowa)
+    code: US-IA
+    region: North America
+    law: Iowa Consumer Data Protection Act, Iowa Code chapter 715D
+    authority: Iowa Attorney General
+    website: https://www.iowaattorneygeneral.gov/for-consumers/file-a-consumer-complaint
+  - country: United States (Kentucky)
+    code: US-KY
+    region: North America
+    law: Kentucky Consumer Data Protection Act, KRS 367.3611 et seq.
+    authority: Kentucky Attorney General
+    website: https://www.ag.ky.gov/Resources/Consumer-Resources/Consumers/Pages/Consumer-Complaints.aspx
+  - country: United States (Louisiana)
+    code: US-LA
+    region: North America
+    law: Louisiana Data Privacy Act, La. R.S. 51:1780.1 et seq.
+    authority: Louisiana Attorney General
+    website: https://www.ag.state.la.us/ConsumerDisputes
+  - country: United States (Maryland)
+    code: US-MD
+    region: North America
+    law: Maryland Online Data Privacy Act, Md. Code, Com. Law § 14-4701 et seq.
+    authority: Maryland Attorney General, Consumer Protection Division
+    website: https://oag.maryland.gov/our-office/Pages/consumer-protection-division.aspx
+  - country: United States (Minnesota)
+    code: US-MN
+    region: North America
+    law: Minnesota Consumer Data Privacy Act, Minn. Stat. § 325M.10 et seq.
+    authority: Minnesota Attorney General
+    website: https://www.ag.state.mn.us/Data-Privacy/
+    notes: >-
+      Complaints: www.ag.state.mn.us/Office/Complaint.asp.
+  - country: United States (Montana)
+    code: US-MT
+    region: North America
+    law: Montana Consumer Data Privacy Act, Mont. Code Ann. § 30-14-2801 et seq.
+    authority: Montana Attorney General, Office of Consumer Protection
+    website: https://dojmt.gov/office-of-consumer-protection/montana-consumer-data-privacy/
+  - country: United States (Nebraska)
+    code: US-NE
+    region: North America
+    law: Nebraska Data Privacy Act, Neb. Rev. Stat. § 87-1101 et seq.
+    authority: Nebraska Attorney General
+    website: https://protectthegoodlife.nebraska.gov/file-consumer-complaint
+  - country: United States (Nevada)
+    code: US-NV
+    region: North America
+    law: Nevada privacy law, NRS 603A.300 to 603A.360
+    authority: Nevada Attorney General
+    website: https://ag.nv.gov/
+    notes: >-
+      Choose the consumer or fraud complaint on its home page. It reviews only complaints made on its form, not emails.
+  - country: United States (New Hampshire)
+    code: US-NH
+    region: North America
+    law: New Hampshire consumer data privacy law, RSA chapter 507-H
+    authority: New Hampshire Attorney General, Consumer Protection and Antitrust Bureau
+    website: https://www.doj.nh.gov/citizens/consumer-protection-antitrust-bureau/consumer-complaints
+    notes: >-
+      If the company refused, appeal to the company first.
+  - country: United States (New Jersey)
+    code: US-NJ
+    region: North America
+    law: New Jersey Data Privacy Act, N.J.S.A. 56:8-166.4 et seq.
+    authority: New Jersey Division of Consumer Affairs (Office of the Attorney General)
+    website: https://dca.njoag.gov/file-a-complaint/
+  - country: United States (Oklahoma)
+    code: US-OK
+    region: North America
+    law: Oklahoma consumer data privacy law, 75A O.S. § 300 et seq.
+    authority: Oklahoma Attorney General, Consumer Protection Unit
+    website: https://oklahoma.gov/oag/about/divisions/cpu.html
+  - country: United States (Oregon)
+    code: US-OR
+    region: North America
+    law: Oregon Consumer Privacy Act, ORS 646A.570 to 646A.589
+    authority: Oregon Attorney General
+    website: https://www.doj.state.or.us/consumer-protection/id-theft-data-breaches/privacy/
+  - country: United States (Rhode Island)
+    code: US-RI
+    region: North America
+    law: Rhode Island Data Transparency and Privacy Protection Act, R.I. Gen. Laws chapter 6-48.1
+    authority: Rhode Island Attorney General
+    website: https://riag.ri.gov/forms/consumer-complaint
+  - country: United States (Tennessee)
+    code: US-TN
+    region: North America
+    law: Tennessee Information Protection Act, Tenn. Code Ann. § 47-18-3301 et seq.
+    authority: Tennessee Attorney General
+    website: https://www.tn.gov/attorneygeneral/working-for-tennessee/consumer/file-a-complaint.html
+  - country: United States (Texas)
+    code: US-TX
+    region: North America
+    law: Texas Data Privacy and Security Act, Tex. Bus. & Com. Code chapter 541
+    authority: Texas Attorney General
+    website: https://www.texasattorneygeneral.gov/consumer-protection/file-consumer-complaint/consumer-privacy-rights
+    notes: >-
+      Choose "File a privacy complaint" there. If the company refused, appeal to the company first; it must then tell you how to complain to the Attorney General.
+  - country: United States (Utah)
+    code: US-UT
+    region: North America
+    law: Utah Consumer Privacy Act, Utah Code § 13-61-101 et seq.
+    authority: Utah Division of Consumer Protection
+    website: https://commerce.utah.gov/dcp/ucpa/
+    notes: >-
+      The Division takes and investigates the complaints; the Utah Attorney General enforces the law.
+  - country: United States (Virginia)
+    code: US-VA
+    region: North America
+    law: Virginia Consumer Data Protection Act, Va. Code § 59.1-575 et seq.
+    authority: Virginia Attorney General
+    website: https://www.oag.state.va.us/consumer-protection/index.php/file-a-complaint
   - country: United States (other states)
     code: US-OTHER
     region: North America

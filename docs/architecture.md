@@ -37,7 +37,7 @@ internal/
   bounces, country, dpa, datadir, fsutil, reclassify   small helpers
   imaptest, smtptest, testenv                          test-only servers and helpers
 data/              brokers.yaml (1,657 entries on 2027-01-01: 1,096 with an email, 561 without, 352 scoped
-                   by country; embedded via embed.go), brokers-verified.yaml (344), authorities.yaml (61),
+                   by country; embedded via embed.go), brokers-verified.yaml (344), authorities.yaml (82),
                    social.yaml (account deletion checklist, 1,589 services)
 scripts/           brokercheck (checks the broker lists), covgate (CI coverage gate), import-registries, build-release.sh,
                    mcpb.sh (the extension for the Claude desktop app),
@@ -177,7 +177,7 @@ like `.w-auto` has to win over a component class like `.input { width: 100% }`.
 
 
 ### Authorities
-`data/authorities.yaml` (61 entries, `internal/dpa`): 30 EU/EEA supervisory authorities, the UK Information Commission (ICO), five North America entries (FTC, California, Colorado, other states, Canada) and 25 elsewhere. `dpa.ForCountry` accepts an ISO code or a country name; `evidence.Build` and `complaint` use it.
+`data/authorities.yaml` (82 entries, `internal/dpa`): 30 EU/EEA supervisory authorities, the UK Information Commission (ICO), 26 North America entries (FTC, one for each of the 23 states in `config.StateLaws`, other states, Canada) and 25 elsewhere. `dpa.ForCountry` accepts an ISO code or a country name; `evidence.Build` and `complaint` use it.
 
 ### Account deletion checklist
 `data/social.yaml` is embedded and read by `internal/social` (1,589 services in 13 categories; 865 carry `countries:`; `popular` / `popular_in` choose the default view; 10 carry a verified `email:` route). `social.Partition(country)` puts a profile's services first and the rest after, never hiding any. The marks ("have", "deleted"), logins, sent emails and matched replies live in `history.db` per profile. `internal/accountmail` composes and sends the optional deletion email: off unless `social.email: true`, only for an account marked "have", recipient fixed from the checklist, 25-day cooldown per service, counted in the same rolling `daily_send_limit` as broker emails (so profiles sharing one SMTP account share it), never sent by an automatic cycle. Replies are matched by `In-Reply-To`/`References`, then address, then domain; a domain-only match is kept only if it reads like a reply. `inbox.account_replies` (`folder`, `read`, `label`, `leave`) decides what a scan does with them. See [account-checklist.md](account-checklist.md).
