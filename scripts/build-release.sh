@@ -3,11 +3,11 @@
 # SPDX-License-Identifier: MIT
 #
 # Builds the files of an Outis release into dist/release:
-#   ./scripts/release.sh 0.2.0
+#   ./scripts/build-release.sh 0.2.0
 # .github/workflows/release.yml runs it for a tag: docs/outis-release.md.
 set -eu
 cd "$(dirname "$0")/.."
-version=${1:?"usage: scripts/release.sh VERSION"}
+version=${1:?"usage: scripts/build-release.sh VERSION"}
 out=dist/release
 
 rm -rf "$out"

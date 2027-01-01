@@ -38,7 +38,7 @@ internal/
 data/              brokers.yaml (1,642 entries on 2026-12-29: 1,088 with an email, 554 without, 352 scoped
                    by country; embedded via embed.go), brokers-verified.yaml (344), authorities.yaml (61),
                    social.yaml (account deletion checklist, 1,589 services)
-scripts/           brokercheck (checks the broker lists), covgate (CI coverage gate), import-registries, release.sh,
+scripts/           brokercheck (checks the broker lists), covgate (CI coverage gate), import-registries, build-release.sh,
                    mcpb.sh (the extension for the Claude desktop app),
                    a11y/ (axe scan)
 docs/              reference docs
@@ -46,7 +46,7 @@ docs/              reference docs
 
 ## CI and releases
 
-`ci.yml` runs on every pull request: `gofmt`, `go build`, `go vet`, `golangci-lint` (`.golangci.yml`), the tests under the race detector and on macOS, Windows and Linux arm64, coverage (`scripts/covgate`), fuzzing, `govulncheck`, an MCP check and an accessibility scan. A change to only `data/` or `scripts/` skips the other platforms, the fuzzing and the MCP check. `broker-audit.yml` checks the broker list weekly, `vulncheck.yml` looks for new advisories, and `proxmox.yml` runs the installer in real containers. `release.yml` runs all of that for a tag `outis-v*`, builds with `scripts/release.sh` and makes a draft release: see [outis-release.md](outis-release.md). `main.version` is set by `-ldflags`; it is `dev` otherwise.
+`ci.yml` runs on every pull request: `gofmt`, `go build`, `go vet`, `golangci-lint` (`.golangci.yml`), the tests under the race detector and on macOS, Windows and Linux arm64, coverage (`scripts/covgate`), fuzzing, `govulncheck`, an MCP check and an accessibility scan. A change to only `data/` or `scripts/` skips the other platforms, the fuzzing and the MCP check. `broker-audit.yml` checks the broker list weekly, `vulncheck.yml` looks for new advisories, and `proxmox.yml` runs the installer in real containers. `release.yml` runs all of that for a tag `outis-v*`, builds with `scripts/build-release.sh` and makes a draft release: see [outis-release.md](outis-release.md). `main.version` is set by `-ldflags`; it is `dev` otherwise.
 
 ## Key concepts
 
