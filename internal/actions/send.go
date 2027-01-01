@@ -358,17 +358,19 @@ type FixedLetters struct {
 	profile config.NamedProfile
 	letters map[string]email.Letter
 	due     map[string]bool
+	before  map[string]history.BrokerStatus // where each company stood at the start
 }
 
 // FixLetters chooses the letter to each of rows. Their Waiting says who was not
 // due to begin with, and is written to all the same.
 func (e *Env) FixLetters(p config.NamedProfile, rows []BrokerWithStatus) (*FixedLetters, error) {
+	f := &FixedLetters{env: e, profile: p, letters: map[string]email.Letter{}, due: map[string]bool{}}
 	if e.Store != nil { // ChooseLetter would give the plain letter
-		if _, err := e.Store.GetAllBrokerStatuses(p.ID); err != nil {
+		var err error
+		if f.before, err = e.Store.GetAllBrokerStatuses(p.ID); err != nil {
 			return nil, unreadable(err)
 		}
 	}
-	f := &FixedLetters{env: e, profile: p, letters: map[string]email.Letter{}, due: map[string]bool{}}
 	for _, b := range rows {
 		f.letters[b.ID], f.due[b.ID] = e.LetterFor(p, b.Broker), !b.Waiting
 	}
@@ -399,6 +401,9 @@ func (f *FixedLetters) LeftOut(cfg *config.Config, b broker.Broker) (string, err
 	}
 	if st, known := statuses[b.ID]; known && f.due[b.ID] && !history.MatchesFilter("eligible", &st, now, cfg.Options.ResendRecheck()) {
 		return "It is not due a letter any more: it answered, or was written to meanwhile.", nil
+	}
+	if st, was := statuses[b.ID], f.before[b.ID]; st.Pipeline != was.Pipeline || !st.LastSent.Equal(was.LastSent) {
+		return "It answered, or was written to meanwhile.", nil
 	}
 	if is, was := f.env.LetterFor(f.profile, b), f.letters[b.ID]; is.Template != was.Template || !is.Original.Equal(was.Original) {
 		return "It answered, or its deadline passed meanwhile, so this letter no longer fits.", nil

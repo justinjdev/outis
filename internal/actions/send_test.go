@@ -421,7 +421,7 @@ func TestSendStopsOnRepeatedAuthFailures(t *testing.T) {
 	relay := smtptest.Start(t)
 	relay.FailAuth()
 	e := sendEnv(t, relay)
-	job := run(t, e, "default", false, "acme", "acme", "acme", "acme")
+	job := run(t, e, "default", false, append(slices.Clone(broker.OperatorIDs[:3]), "acme")...)
 	if job.GetStatus() != JobStatusCompleted || job.ErrorType != "auth" {
 		t.Errorf("job status %s, errorType %q; want stopped for auth", job.GetStatus(), job.ErrorType)
 	}
@@ -902,5 +902,42 @@ func TestEveryoneShowsEachDifferentLetter(t *testing.T) {
 	common, ai := v.Letters[0], v.Letters[1]
 	if len(common.Brokers) != 2 || v.Sample.ID != common.ID || len(ai.Brokers) != 1 || ai.Brokers[0].ID != "ai" || !strings.Contains(ai.Subject, "AI Services") || ai.Body == common.Body {
 		t.Errorf("letters = %+v", v.Letters)
+	}
+}
+
+// Someone may write again before the wait is over, with or without follow-ups.
+// An answer since the start still leaves the company out.
+func TestAnAnswerLeavesOutACompanyThatWasNotDue(t *testing.T) {
+	for _, stage := range []history.PipelineStatus{history.PipelineConfirmed, history.PipelineRejected} {
+		relay := smtptest.Start(t)
+		e := sendEnv(t, relay)
+		id := broker.OperatorIDs[0]
+		if err := e.Store.Add(&history.Record{ProfileID: "default", BrokerID: id, BrokerName: id, Email: "privacy@" + id + ".example", Template: "ccpa", Status: history.StatusSent, SentAt: time.Now().AddDate(0, 0, -3)}); err != nil {
+			t.Fatal(err)
+		}
+		b := broker.Broker{ID: id, Name: id, Email: "privacy@" + id + ".example"}
+		fixed, err := e.FixLetters(person(e), []BrokerWithStatus{{Broker: b, Waiting: true}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if why, err := fixed.LeftOut(e.Cfg, b); why != "" || err != nil {
+			t.Fatalf("left out with nothing new: %q, %v", why, err)
+		}
+		if err := e.Store.UpdatePipelineStatus("default", id, stage); err != nil {
+			t.Fatal(err)
+		}
+		if why, err := fixed.LeftOut(e.Cfg, b); why == "" || err != nil {
+			t.Errorf("%s: still written to (%v)", stage, err)
+		}
+	}
+}
+
+// An answer proves that the letter arrived.
+func TestAnAnsweredLetterIsNotInDoubt(t *testing.T) {
+	for stage, want := range map[string]bool{"": true, string(history.PipelineEmailSent): true, string(history.PipelineConfirmed): false, string(history.PipelineRejected): false} {
+		b := BrokerWithStatus{Waiting: true, Status: string(history.StatusUnconfirmed), Stage: history.PipelineStatus(stage)}
+		if got := mayHaveGone(b); got != want {
+			t.Errorf("stage %q: in doubt = %v", stage, got)
+		}
 	}
 }

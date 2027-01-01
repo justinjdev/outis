@@ -39,6 +39,7 @@ type BrokerWithStatus struct {
 	ManualMode bool // send_mode is manual: rows offer "Email" and "Mark sent" instead of "Send"
 	Waiting    bool // emailed within its resend wait: the row offers no Send
 	LastSentAt time.Time
+	Stage      history.PipelineStatus // where the company's reply to the last letter stands
 
 	// "Check if listed": only for people-search and background-check brokers
 	// the profile has contacted. CheckLink is built per render from the
@@ -152,7 +153,7 @@ func (e *Env) BrokersFor(profileID string, q BrokerQuery) ([]BrokerWithStatus, e
 		var st *history.BrokerStatus
 		if h, ok := statuses[b.ID]; ok {
 			st = &h
-			row.Status, row.TotalSent, row.LastSentAt = string(h.Status), h.TotalSent, h.LastSent
+			row.Status, row.TotalSent, row.LastSentAt, row.Stage = string(h.Status), h.TotalSent, h.LastSent, h.Pipeline
 			if !h.LastSent.IsZero() {
 				row.LastSent = h.LastSent.Format("Jan 2, 2006")
 			}
