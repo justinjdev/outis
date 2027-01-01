@@ -1509,7 +1509,7 @@
   },
   {
     "name": "get_status",
-    "description": "Read the selected profile's pipeline and setup status without credentials.",
+    "description": "Count the selected profile's requests by stage, and say whether the email account and mailbox are set up, without credentials. get_overview says more.",
     "annotations": {
       "destructiveHint": false,
       "idempotentHint": false,
@@ -2769,7 +2769,7 @@
   },
   {
     "name": "scan_inbox",
-    "description": "Scan broker replies using existing IMAP configuration. Does not click links, send mail, or archive messages.",
+    "description": "Fetch new replies from the user's mailbox and sort them by Outis's own rules. Does not click links, send mail, or archive messages. list_replies shows them.",
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": false,
@@ -2804,7 +2804,7 @@
   },
   {
     "name": "send_email",
-    "description": "Send one reviewed removal email using Outis's existing SMTP sender, limits, exclusions and cooldown.",
+    "description": "Send one removal email of the batch the user approved, as it was previewed, within Outis's limits, exclusions and waiting times. For the letters to many companies use send_letters or set_everyone.",
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": false,
