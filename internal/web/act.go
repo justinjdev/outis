@@ -4,6 +4,9 @@
 package web
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"log"
 
 	"github.com/justinjdev/outis/internal/actions"
@@ -22,25 +25,63 @@ func (s *Server) act() *actions.Env {
 			return s.sendingLocked(profileID)
 		},
 		OS: actions.OSSchedule{Installed: s.osInstalled, Install: s.installOS, Remove: s.removeOS},
+		StartRun: func() bool {
+			return !s.jobManager.AnyActive() && !s.cycleInProgress() && s.startCycle()
+		},
 	}
-	// Not under lockConfig: Update takes that lock itself.
 	e.Update = func(change func(*config.Config) error) error {
-		defer s.lockConfig()()
-		next := &config.Config{}
-		if cfg := s.getConfig(); cfg != nil {
-			next = cfg.Clone()
-		}
-		if err := change(next); err != nil {
+		if err := s.update(change); err != nil {
 			return err
 		}
-		if err := s.saveConfig(next); err != nil {
-			return err
-		}
-		s.useConfig(next)
-		e.Cfg = next
+		e.Cfg, e.Brokers = s.getConfig(), s.brokers()
 		return nil
 	}
 	return e
+}
+
+// update is Env.Update. Unlike lockConfig, which it must not run under, it
+// gives up when it can't get the lock or read the file, so it never writes over
+// something it has not seen.
+func (s *Server) update(change func(*config.Config) error) error {
+	if s.configPath == "" {
+		return errors.New("there is no config file to save to")
+	}
+	s.cfgMu.Lock()
+	defer s.cfgMu.Unlock()
+	release, err := config.Lock(s.configPath)
+	if err != nil {
+		return err
+	}
+	defer release()
+	// refreshConfig only logs a broken file, and only the first time
+	if _, err := config.Load(s.configPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	was := s.getConfig()
+	s.refreshConfig()
+	next, err := actions.Change(s.getConfig(), change)
+	if err != nil {
+		return actions.AsRefusal(err)
+	}
+	list, err := actions.Relist(s.BrokerOverride, was, next)
+	if err != nil {
+		return err
+	}
+	if err := s.saveConfig(next); err != nil {
+		return actions.AsRefusal(err)
+	}
+	saved, err := config.Load(s.configPath) // fills the defaults
+	if err == nil {
+		next = saved
+	}
+	s.useConfig(next)
+	if list != nil {
+		s.brokerDB.Store(list)
+	}
+	if err != nil {
+		return fmt.Errorf("saved, but it can't be read back: %w", err)
+	}
+	return nil
 }
 
 // sendingLocked reports a cycle of this server, or a send job of the profile.

@@ -5,7 +5,9 @@ package web
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/testenv"
 )
 
 // startJob starts a job for a profile that has none running.
@@ -125,5 +128,95 @@ func TestPagesListBrokersWithoutHistory(t *testing.T) {
 	}
 	if st := s.getStats("default"); st.TotalBrokers == 0 || st.Pending != st.TotalBrokers {
 		t.Errorf("stats = %+v", st)
+	}
+}
+
+func refusedAs(err error, kind actions.RefusalKind) bool {
+	var r actions.Refusal
+	return errors.As(err, &r) && r.Kind == kind
+}
+
+func TestActUpdateFillsDefaultsAndReloadsTheList(t *testing.T) {
+	testenv.SetHome(t, t.TempDir()) // no stray ~/.outis/brokers.local.yaml
+	s := newTestServer(t, nil)
+	s.configPath = filepath.Join(t.TempDir(), "config.yaml")
+	s.cfgStamp = "none"
+	if err := s.act().Update(func(c *config.Config) error { c.Profiles = testConfig().Profiles; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if o := s.getConfig().Options; o.Template == "" || o.RateLimitMs == 0 || o.DailySendLimit == 0 {
+		t.Errorf("after the first save: %+v", o)
+	}
+	mine := s.brokers()
+	e := s.act()
+	if err := e.Update(func(c *config.Config) error { c.Options.FollowUp = true; return nil }); err != nil || s.brokers() != mine {
+		t.Errorf("the list was read again for another setting: %v", err)
+	}
+	if err := e.Update(func(c *config.Config) error { c.Options.BrokerList = "verified"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.brokers().Brokers) == 0 || e.Brokers != s.brokers() {
+		t.Errorf("%d brokers in the server, %d in the env", len(s.brokers().Brokers), len(e.Brokers.Brokers))
+	}
+	s.refreshConfig()
+	if s.getConfig() != e.Cfg {
+		t.Error("the server takes its own save for an outside edit")
+	}
+}
+
+func TestActUpdateRefuses(t *testing.T) {
+	s := smokeServer(t)
+	s.refreshConfig()
+	cfg := s.getConfig()
+	set := func(change func(*config.Config)) error {
+		return s.act().Update(func(c *config.Config) error { change(c); return nil })
+	}
+	if err := set(func(c *config.Config) { c.Options.CustomTemplate = "{{.Nope" }); !refusedAs(err, actions.Invalid) || s.getConfig() != cfg {
+		t.Errorf("a broken letter: %v", err)
+	}
+
+	// a file the server could not read, and already knows about
+	broken := []byte("options: [")
+	if err := os.WriteFile(s.configPath, broken, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.refreshConfig()
+	err := set(func(c *config.Config) { c.Options.FollowUp = true })
+	if got, _ := os.ReadFile(s.configPath); err == nil || string(got) != string(broken) || s.getConfig() != cfg {
+		t.Errorf("a broken file was overwritten: %v", err)
+	}
+}
+
+func TestActUpdateNeedsTheConfigLock(t *testing.T) {
+	s := smokeServer(t)
+	// a folder in its place can't be locked, which saves waiting out the timeout
+	if err := os.Mkdir(strings.TrimSuffix(s.configPath, ".yaml")+".lock", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfg := s.getConfig()
+	called := false
+	if err := s.act().Update(func(*config.Config) error { called = true; return nil }); err == nil || called || s.getConfig() != cfg {
+		t.Errorf("saved without the lock: %v", err)
+	}
+}
+
+// An unread history must not let a send through.
+func TestUnreadableHistoryCountsAsGated(t *testing.T) {
+	s := smokeServer(t)
+	p := s.getConfig().GetProfiles()[0]
+	_ = s.historyStore.Close()
+	if !s.sendGated(s.getConfig(), p.ID) || !s.anySendGated(s.getConfig()) {
+		t.Error("not gated")
+	}
+	if s.sendGateFor(s.getConfig(), p) != nil {
+		t.Error("the card would let the person confirm past it")
+	}
+}
+
+func TestActRunNow(t *testing.T) {
+	s := newTestServer(t, testConfig())
+	startJob(s, 1, "default")
+	if err := s.act().RunNow(); !refusedAs(err, actions.Busy) {
+		t.Errorf("during a send: %v", err)
 	}
 }

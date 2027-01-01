@@ -32,14 +32,18 @@ type Env struct {
 	Brokers        *broker.BrokerDatabase
 	By             string // "web" or "mcp:<client>", for history
 
-	// Update locks the config, reads it again, lets the func change it and
-	// saves it; an error from the func saves nothing. The func gets an empty
-	// config before setup, and must replace slices, not change them in place.
-	// Afterwards Cfg is the saved one. It is not reentrant.
+	// Update locks the config, reads it again, lets the func change it, checks
+	// it and saves it; an error saves nothing. The func gets an empty config
+	// before setup, and must replace slices, not change them in place.
+	// Afterwards Cfg is the saved one, and Brokers the list it picks. It is not
+	// reentrant.
 	Update func(func(*config.Config) error) error
 	// Busy reports a send of the caller's own; nil means it has none.
 	Busy func(profileID string) bool
 	OS   OSSchedule
+	// StartRun starts an automatic run now, and reports false when something is
+	// already sending. nil where there is no way to; call RunNow.
+	StartRun func() bool
 }
 
 // OSSchedule is the computer's own scheduler, replaced in tests.
@@ -84,56 +88,31 @@ func Load(configPath, brokerOverride string, store *history.Store, by string) (*
 		return nil, err
 	}
 	e := &Env{
-		ConfigPath: configPath, DataDir: filepath.Dir(configPath), BrokerOverride: brokerOverride,
+		Cfg: cfg, ConfigPath: configPath, DataDir: filepath.Dir(configPath), BrokerOverride: brokerOverride,
 		Store: store, Engine: engine, By: by,
 		OS: OSSchedule{Installed: schedule.Installed, Install: schedule.Install, Remove: schedule.Remove},
 	}
 	e.Update = e.updateFile
-	return e, e.use(cfg)
-}
-
-// use makes cfg current, also for the letters and the broker list.
-func (e *Env) use(cfg *config.Config) error {
 	var opts config.Options
 	if cfg != nil {
 		opts = cfg.Options
 	}
-	db, err := broker.LoadList(e.BrokerOverride, opts.BrokerFile, opts.BrokerList)
-	if err != nil {
-		return fmt.Errorf("failed to load brokers: %w", err)
+	if e.Brokers, err = broker.LoadList(brokerOverride, opts.BrokerFile, opts.BrokerList); err != nil {
+		return nil, fmt.Errorf("failed to load brokers: %w", err)
 	}
-	if err := e.Engine.UseConfig(cfg); err != nil {
-		return fmt.Errorf("custom template: %w", err)
+	if err := engine.UseConfig(cfg); err != nil {
+		return nil, fmt.Errorf("custom template: %w", err)
 	}
-	e.Cfg, e.Brokers = cfg, db
-	return nil
+	return e, nil
 }
 
-// updateFile is config.Update that also works before setup.
-func (e *Env) updateFile(change func(*config.Config) error) error {
-	release, err := config.Lock(e.ConfigPath)
-	if err != nil {
-		return err
+// RunNow starts an automatic run.
+func (e *Env) RunNow() error {
+	if e.StartRun == nil {
+		return Refusal{Blocked, "A run can only be started from the Outis web app."}
 	}
-	defer release()
-	cfg, err := config.Load(e.ConfigPath)
-	if errors.Is(err, fs.ErrNotExist) {
-		cfg, err = &config.Config{}, nil
-	}
-	if err != nil {
-		return err
-	}
-	if err := change(cfg); err != nil {
-		return err
-	}
-	if err := config.Save(e.ConfigPath, cfg); err != nil {
-		return err
-	}
-	if cfg, err = config.Load(e.ConfigPath); err == nil { // fills the defaults
-		err = e.use(cfg)
-	}
-	if err != nil {
-		return fmt.Errorf("saved, but it can't be used: %w", err)
+	if !e.StartRun() {
+		return Refusal{Busy, "Something is already sending. Try again once it finishes."}
 	}
 	return nil
 }

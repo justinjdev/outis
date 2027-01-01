@@ -17,26 +17,40 @@ import (
 func SendGateID(profileID string) string { return "first-send-" + profileID }
 
 // SendGated reports whether this profile still has to confirm what sending does:
-// it has never sent anything and has not confirmed.
-func (e *Env) SendGated(profileID string) bool {
+// it has never sent anything and has not confirmed. It is true with an error
+// when the history can't tell.
+func (e *Env) SendGated(profileID string) (bool, error) {
 	if e.Cfg == nil || e.Cfg.IsManualSend() || e.Store == nil ||
 		slices.Contains(e.Cfg.Options.NoticesSeen, SendGateID(profileID)) {
-		return false
+		return false, nil
 	}
 	n, err := e.Store.CountSentSince(profileID, time.Time{})
-	return err == nil && n == 0
+	return err != nil || n == 0, err
 }
 
 // AnySendGated is for automation, which sends for every profile.
-func (e *Env) AnySendGated() bool {
-	return e.Cfg != nil && slices.ContainsFunc(e.Cfg.GetProfiles(), func(p config.NamedProfile) bool { return e.SendGated(p.ID) })
+func (e *Env) AnySendGated() (bool, error) {
+	return e.gatedAmong(func(string) bool { return true })
 }
 
 // CycleGated is AnySendGated for the profiles automatic cycles send for.
-func (e *Env) CycleGated() bool {
-	return e.Cfg != nil && slices.ContainsFunc(e.Cfg.GetProfiles(), func(p config.NamedProfile) bool {
-		return e.Cfg.Schedule.SendsFor(p.ID) && e.SendGated(p.ID)
-	})
+func (e *Env) CycleGated() (bool, error) {
+	return e.gatedAmong(func(id string) bool { return e.Cfg.Schedule.SendsFor(id) })
+}
+
+func (e *Env) gatedAmong(counts func(profileID string) bool) (bool, error) {
+	if e.Cfg == nil {
+		return false, nil
+	}
+	for _, p := range e.Cfg.GetProfiles() {
+		if !counts(p.ID) {
+			continue
+		}
+		if gated, err := e.SendGated(p.ID); gated || err != nil {
+			return gated, err
+		}
+	}
+	return false, nil
 }
 
 // InUS reports whether the operator letters, which go to companies running US

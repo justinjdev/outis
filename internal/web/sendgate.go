@@ -4,6 +4,7 @@
 package web
 
 import (
+	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -29,13 +30,21 @@ func (s *Server) gateFor(cfg *config.Config) *actions.Env {
 	return e
 }
 
-func (s *Server) sendGated(cfg *config.Config, profileID string) bool {
-	return s.gateFor(cfg).SendGated(profileID)
+// gated logs why the history can't tell, which counts as gated: nothing is sent.
+func gated(yes bool, err error) bool {
+	if err != nil {
+		log.Printf("Error: not sending, because the history can't be read: %v", err)
+	}
+	return yes || err != nil
 }
 
-func (s *Server) anySendGated(cfg *config.Config) bool { return s.gateFor(cfg).AnySendGated() }
+func (s *Server) sendGated(cfg *config.Config, profileID string) bool {
+	return gated(s.gateFor(cfg).SendGated(profileID))
+}
 
-func (s *Server) cycleGated(cfg *config.Config) bool { return s.gateFor(cfg).CycleGated() }
+func (s *Server) anySendGated(cfg *config.Config) bool { return gated(s.gateFor(cfg).AnySendGated()) }
+
+func (s *Server) cycleGated(cfg *config.Config) bool { return gated(s.gateFor(cfg).CycleGated()) }
 
 // sendGate is what the card on the Brokers page shows.
 type sendGate struct {
@@ -53,7 +62,8 @@ type sendGate struct {
 }
 
 func (s *Server) sendGateFor(cfg *config.Config, p config.NamedProfile) *sendGate {
-	if !s.sendGated(cfg, p.ID) {
+	// No card when the history can't be read: confirming it would let sends through.
+	if gated, err := s.gateFor(cfg).SendGated(p.ID); !gated || err != nil {
 		return nil
 	}
 	eu := broker.Set([]string{"eu"})

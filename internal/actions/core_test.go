@@ -15,6 +15,8 @@ import (
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/schedule"
+	"github.com/justinjdev/outis/internal/template"
+	"github.com/justinjdev/outis/internal/testenv"
 )
 
 const twoBrokers = `brokers:
@@ -26,8 +28,7 @@ const twoBrokers = `brokers:
 func testEnv(t *testing.T) *Env {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("HOME", dir)
-	t.Setenv("USERPROFILE", dir)
+	testenv.SetHome(t, dir)
 	path := filepath.Join(dir, "config.yaml")
 	cfg := &config.Config{Profiles: []config.NamedProfile{{ID: config.DefaultProfileID, Profile: config.Profile{FirstName: "Test", LastName: "Person", Email: "test@example.com"}}}}
 	if err := config.Save(path, cfg); err != nil {
@@ -56,8 +57,7 @@ func load(t *testing.T, path string) *Env {
 
 func TestLoadWithoutConfig(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("HOME", dir)
-	t.Setenv("USERPROFILE", dir)
+	testenv.SetHome(t, dir)
 	path := filepath.Join(dir, "config.yaml")
 	e := load(t, path)
 	if e.Cfg != nil || e.DataDir != dir || e.By != "mcp:test" || len(e.Brokers.Brokers) != 2 || e.Engine == nil {
@@ -197,16 +197,142 @@ func TestHold(t *testing.T) {
 
 func TestSendGatedUntilConfirmedOrSent(t *testing.T) {
 	e := testEnv(t)
-	if !e.SendGated("default") || !e.AnySendGated() || e.CycleGated() {
-		t.Error("a new profile must confirm first, and no cycle sends for it")
+	check := func(when string, one, anyone, cycle bool) {
+		t.Helper()
+		got1, err1 := e.SendGated("default")
+		got2, err2 := e.AnySendGated()
+		got3, err3 := e.CycleGated()
+		if got1 != one || got2 != anyone || got3 != cycle || errors.Join(err1, err2, err3) != nil {
+			t.Errorf("%s: %v %v, %v %v, %v %v", when, got1, err1, got2, err2, got3, err3)
+		}
 	}
+	check("a new profile, no cycle sending for it", true, true, false)
+	e.Cfg.Schedule.AllBrokers = []string{"default"}
+	check("a new profile with a cycle", true, true, true)
 	e.Cfg.Options.NoticesSeen = []string{SendGateID("default")}
-	if e.SendGated("default") {
-		t.Error("still gated after confirming")
+	check("confirmed", false, false, false)
+
+	e.Cfg.Options.NoticesSeen = nil
+	_ = e.Store.Close()
+	for name, gated := range map[string]func() (bool, error){
+		"SendGated": func() (bool, error) { return e.SendGated("default") }, "AnySendGated": e.AnySendGated, "CycleGated": e.CycleGated,
+	} {
+		if ok, err := gated(); err == nil || !ok {
+			t.Errorf("%s with an unreadable history = %v, %v", name, ok, err)
+		}
 	}
 	e.Cfg = nil
-	if e.SendGated("default") || e.AnySendGated() || e.CycleGated() {
-		t.Error("gated without a config")
+	check("no config", false, false, false)
+}
+
+func refusal(err error) RefusalKind {
+	var r Refusal
+	if errors.As(err, &r) && r.Text != "" {
+		return r.Kind
+	}
+	return ""
+}
+
+// What was saved must still load, or Outis does not start again.
+func TestUpdateChecksBeforeSaving(t *testing.T) {
+	e := testEnv(t)
+	before, err := os.ReadFile(e.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*config.Config){
+		"broken letter":       func(c *config.Config) { c.Options.CustomTemplate = "Hello {{.Nope" },
+		"unknown field":       func(c *config.Config) { c.Options.CustomTemplate = "Hello {{.Nope}}" },
+		"custom without text": func(c *config.Config) { c.Options.Template = template.CustomName },
+		"no name":             func(c *config.Config) { c.Profiles[0].FirstName = "" },
+		"same ID twice":       func(c *config.Config) { c.Profiles = append(c.Profiles, c.Profiles[0]) },
+		"missing list":        func(c *config.Config) { c.Options.BrokerFile = filepath.Join(e.DataDir, "missing.yaml") },
+	} {
+		e := *e
+		e.BrokerOverride = ""
+		e.Update = e.updateFile
+		if err := e.Update(func(c *config.Config) error { change(c); return nil }); refusal(err) != Invalid {
+			t.Errorf("%s: %v", name, err)
+		}
+		if after, _ := os.ReadFile(e.ConfigPath); string(after) != string(before) {
+			t.Fatalf("%s was saved", name)
+		}
+	}
+}
+
+// The test person has no mail account yet. That is no reason to refuse other
+// settings, but a config that could send must not stop being able to.
+func TestUpdateOnlyRefusesNewProblems(t *testing.T) {
+	e := testEnv(t)
+	set := func(change func(*config.Config)) error {
+		return e.Update(func(c *config.Config) error { change(c); return nil })
+	}
+	if err := set(func(c *config.Config) { c.Options.FollowUp = true }); err != nil {
+		t.Errorf("without a mail account: %v", err)
+	}
+	if err := set(func(c *config.Config) { c.Options.SendMode = "manual" }); err != nil {
+		t.Errorf("by hand: %v", err)
+	}
+	if err := set(func(c *config.Config) { c.Options.SendMode = "" }); refusal(err) != Invalid {
+		t.Errorf("sending without an account: %v", err)
+	}
+}
+
+func TestUpdateReloadsTheBrokerList(t *testing.T) {
+	e := testEnv(t)
+	e, err := Load(e.ConfigPath, "", e.Store, e.By)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := e.Brokers
+	if err := e.Update(func(c *config.Config) error { c.Options.FollowUp = true; return nil }); err != nil || e.Brokers != full {
+		t.Errorf("the list was read again for another setting: %v", err)
+	}
+	if err := e.Update(func(c *config.Config) error { c.Options.BrokerList = "verified"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(e.Brokers.Brokers); n == 0 || n >= len(full.Brokers) {
+		t.Errorf("%d brokers of %d", n, len(full.Brokers))
+	}
+}
+
+func TestUpdateWhileLocked(t *testing.T) {
+	e := testEnv(t)
+	t.Cleanup(func() { config.SetPassphrase("") })
+	if err := e.Update(func(c *config.Config) error {
+		c.Inbox.Password = "made-up"
+		return c.SetPassphraseProtection("a made-up passphrase")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	config.SetPassphrase("")
+	if err := e.Update(func(c *config.Config) error { c.Options.FollowUp = true; return nil }); err != nil {
+		t.Errorf("a setting that needs no password: %v", err)
+	}
+	if err := e.Update(func(c *config.Config) error { c.Inbox.Password = "another"; return nil }); refusal(err) != Locked {
+		t.Errorf("a new password: %v", err)
+	}
+	if _, err := config.Reveal(e.Cfg.Inbox.Password); refusal(AsRefusal(err)) != Locked {
+		t.Errorf("reading the password: %v", err)
+	}
+	plain := errors.New("x")
+	if AsRefusal(nil) != nil || AsRefusal(plain) != plain {
+		t.Error("another error must stay as it is")
+	}
+}
+
+func TestRunNow(t *testing.T) {
+	e := testEnv(t)
+	if err := e.RunNow(); refusal(err) != Blocked {
+		t.Errorf("without a way to run: %v", err)
+	}
+	started := false
+	e.StartRun = func() bool { started = !started; return started }
+	if err := e.RunNow(); err != nil {
+		t.Error(err)
+	}
+	if err := e.RunNow(); refusal(err) != Busy {
+		t.Errorf("while one is running: %v", err)
 	}
 }
 
