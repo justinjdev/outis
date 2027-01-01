@@ -614,6 +614,35 @@ func TestOverdueLetterToAnUnconfirmedSenderIsOffered(t *testing.T) {
 
 // Once the deadline letter was offered, it is the person's: a later email that
 // is vouched for doesn't send it after all.
+// The person answered the company by hand instead of sending the letter. It is
+// offered again, whoever the company's next email is from, and never sent alone.
+func TestADeadlineLetterAnsweredByHandIsOfferedAgain(t *testing.T) {
+	for _, unsure := range []bool{false, true} {
+		w := newWorld(t)
+		w.asked("acme", 60)
+		w.says("acme", "We got it.", 24*time.Hour, working, func(r *history.BrokerResponse) { r.Sender = history.SenderUnconfirmed })
+		w.mustRun()
+		req, err := w.store.LatestRequests("default")
+		if err != nil {
+			t.Fatal(err)
+		}
+		card := w.review(-req[0].ID)
+		card.State = history.AIDone
+		if err := w.store.SaveAIReview(&card); err != nil {
+			t.Fatal(err)
+		}
+		w.says("acme", "Still working on it.", time.Hour, working, func(r *history.BrokerResponse) {
+			if unsure {
+				r.Sender = history.SenderUnconfirmed
+			}
+		})
+		w.mustRun()
+		if got := w.review(card.ResponseID); len(w.sender.got) != 0 || got.State != history.AIWaiting || got.Draft == "" {
+			t.Errorf("unsure %v: %d sent, now %s with the draft %q", unsure, len(w.sender.got), got.State, got.Draft)
+		}
+	}
+}
+
 func TestAnOfferedOverdueLetterIsNotSentLater(t *testing.T) {
 	for _, state := range []string{history.AIWaiting, history.AISent, history.AILeft} {
 		w := newWorld(t)

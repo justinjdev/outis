@@ -501,7 +501,8 @@ func (s *state) answered() (map[string]answered, error) {
 }
 
 // overdue lists the deadline letters that are due. One that would answer an
-// email nobody confirmed the sender of is offered to the person instead.
+// email nobody confirmed the sender of is offered to the person instead, and one
+// offered once is never sent without them.
 func (s *state) overdue(rep *Report) ([]outgoing, error) {
 	if !Approved(s.Cfg, LetterOverdue) {
 		return nil, nil
@@ -534,15 +535,19 @@ func (s *state) overdue(rep *Report) ([]outgoing, error) {
 			return nil, err
 		}
 		unsure := a.unsure[newest.ID]
-		if card != nil && (unsure || card.State != history.AIDone) {
-			continue // offered before, so the person decides; done means something newer overtook it
+		if card != nil && card.State != history.AIDone {
+			continue // the person decides, or did
 		}
-		if !unsure {
+		if card == nil && !unsure {
 			out = append(out, letter)
 			continue
 		}
+		reason := "Outis could not verify who sent its last email, so it did not send the deadline letter by itself."
+		if !unsure { // done: something newer overtook the offer
+			reason = "Outis left this letter to you before, so it does not send it by itself."
+		}
 		card = letter.review
-		card.State, card.Letter, card.Draft, card.Reason = history.AIWaiting, "", letter.body, "Outis could not verify who sent its last email, so it did not send the deadline letter by itself."
+		card.State, card.Letter, card.Draft, card.Reason = history.AIWaiting, "", letter.body, reason
 		if err := s.Store.SaveAIReview(card); err != nil {
 			return nil, err
 		}
