@@ -11,4 +11,6 @@
 
 **Downloads.** GitHub now builds the files below from the public code, and you can check that yourself: [how](https://github.com/justinjdev/outis/blob/outis-v0.4.0/docs/security.md#verify-a-download).
 
+The file for the Claude desktop app (`.mcpb`) has still not been tried in the real app.
+
 To update on Proxmox, paste the install line again. Your data stays.
