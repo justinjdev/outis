@@ -34,4 +34,4 @@ Existing installs keep working:
 - Environment variables that start with `DELISTD_` still count when the `OUTIS_` one is not set.
 - Stored mail passwords stay readable.
 
-Gone since 0.2.0: Microsoft (Outlook.com) sign-in, and every command not listed in [commands.md](commands.md#commands). The web app does most of their work; filling in opt-out forms from the command line has no replacement except the AI assistant server.
+Gone in 0.3.0: Microsoft (Outlook.com) sign-in, and every command not listed in [commands.md](commands.md#commands). The web app does most of their work; filling in opt-out forms from the command line has no replacement except the AI assistant server.
