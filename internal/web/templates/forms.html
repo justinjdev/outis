@@ -21,7 +21,7 @@
     <section id="sent" class="mb-6" aria-labelledby="sent-title">
         <h2 id="sent-title" class="emph mb-2">Sent</h2>
         <ul class="ledger-rows">
-            {{range .Sent}}<li><span>{{.Name}}</span><span class="note">{{if .Confirmed}}It confirmed{{else}}You sent it on {{.SentOn}}{{end}}</span></li>{{end}}
+            {{range .Sent}}<li><span>{{.Name}}</span><span class="note">{{.Standing}}</span></li>{{end}}
         </ul>
     </section>
     {{end}}

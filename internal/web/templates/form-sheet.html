@@ -12,7 +12,7 @@
 
     {{if .Expected}}
     <!-- for the browser plugin in extension/, which also shows the button -->
-    <div id="outis-form" hidden data-format="1" data-broker="{{.Company.ID}}" data-company="{{.Company.Name}}" data-profile="{{.ProfileID}}" data-person="{{.FullName}}" data-url="{{.Company.URL}}" data-expected="{{.Expected}}" data-sent="{{if .Sent}}true{{else}}false{{end}}"></div>
+    <div id="outis-form" hidden data-format="1" data-broker="{{.Company.ID}}" data-company="{{.Company.Name}}" data-profile="{{.ProfileID}}" data-person="{{.FullName}}" data-url="{{.Company.URL}}" data-expected="{{.Expected}}" data-sent="{{if .Sent}}true{{else}}false{{end}}" data-standing="{{.Company.Standing}}"></div>
     {{end}}
     <div class="cluster mb-6">
         {{if .Expected}}<button type="button" id="outis-fill" class="btn btn-primary" hidden>Open and fill</button>{{end}}
@@ -31,8 +31,8 @@
         {{end}}
     </div>
 
-    {{if .Sent}}
-    <div class="alert alert-success">You sent this form on {{.Company.SentOn}}.</div>
+    {{if .Company.Standing}}
+    <div class="alert alert-success">{{.Company.Standing}}.</div>
     {{else}}
     <div class="cluster">
         <form id="outis-sent" method="POST" action="/forms/{{.Company.ID}}/sent"><input type="hidden" name="profile" value="{{.ProfileID}}"><button type="submit" class="btn btn-primary">I sent it</button></form>

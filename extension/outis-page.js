@@ -14,7 +14,9 @@
 
   const { broker, company, profile, person, url } = sheet.dataset;
   const format = Number(sheet.dataset.format);
-  browser.runtime.sendMessage({ type: 'sheet', broker, profile, sent: sheet.dataset.sent === 'true' });
+  // Outis comes back to the sheet with "already" when it had nothing to record.
+  const standing = sheet.dataset.standing ?? '';
+  browser.runtime.sendMessage({ type: 'sheet', broker, profile, sent: sheet.dataset.sent === 'true', already: new URLSearchParams(location.search).has('already'), standing });
 
   const say = (text) => {
     let note = document.getElementById('outis-says');
@@ -44,7 +46,7 @@
   browser.runtime.onMessage.addListener(async (msg) => {
     if (msg.type !== 'record' || msg.broker !== broker || msg.profile !== profile) return undefined;
     const form = document.getElementById('outis-sent');
-    if (!form) return { sent: sheet.dataset.sent === 'true' };
+    if (!form) return { settled: true, standing };
     setTimeout(() => form.requestSubmit());
     return { submitting: true };
   });

@@ -96,11 +96,11 @@
   const sheets = new Map(); // tab ID -> who waits for its sheet
   const watch = (form, tabId, loads) => new Promise((resolve) => {
     let timer = setTimeout(() => finish(null), 15000);
-    const finish = (sent) => {
+    const finish = (sheet) => {
       clearTimeout(timer);
       browser.tabs.onUpdated.removeListener(updated);
       sheets.delete(tabId);
-      resolve(sent);
+      resolve(sheet);
     };
     const updated = (id, { status }) => {
       if (id !== tabId || status !== 'complete') return;
@@ -113,30 +113,36 @@
     browser.tabs.onUpdated.addListener(updated);
     sheets.set(tabId, (msg) => { // null: no need to wait any more
       if (!msg) finish(null);
-      else if (msg.broker === form.broker && msg.profile === form.profile) finish(msg.sent === true);
+      else if (msg.broker === form.broker && msg.profile === form.profile) finish(msg);
     });
   });
   const record = async (formId) => {
     const form = await get(session, `form:${formId}`);
     if (!form) return { result: 'not-recorded' };
-    const recorded = async () => {
+    const done = async (result) => {
       await inTurn(() => forget(formId));
-      return { result: 'recorded' };
+      return result;
     };
+    const already = (standing = '') => done({ result: 'already', standing });
 
     // Two pages load: the one Outis answers with, then the sheet.
     const shown = watch(form, form.sheetTab, 2);
     const answer = await browser.tabs.sendMessage(form.sheetTab, { type: 'record', broker: form.broker, profile: form.profile }).catch(() => null);
-    if (answer?.submitting) return await shown ? recorded() : { result: 'not-recorded' };
+    if (answer?.submitting) {
+      const sheet = await shown;
+      if (sheet?.already || (sheet?.standing && !sheet.sent)) return already(sheet.standing);
+      return sheet?.sent ? done({ result: 'recorded' }) : { result: 'not-recorded' };
+    }
     sheets.get(form.sheetTab)?.(null); // or it would load the sheet into a tab used for something else
-    if (answer?.sent) return recorded();
+    if (answer?.settled) return already(answer.standing);
 
     // The sheet was closed or shows something else. A new one opens behind the
-    // form, because it may turn out to be recorded already.
+    // form, because there may be nothing left to record.
     const tab = await browser.tabs.create({ url: form.sheet, active: false });
-    if (await watch(form, tab.id, 1)) {
+    const sheet = await watch(form, tab.id, 1);
+    if (sheet?.sent || sheet?.standing) {
       await browser.tabs.remove(tab.id);
-      return recorded();
+      return already(sheet.standing);
     }
     await inTurn(async () => {
       const now = await get(session, `form:${formId}`);

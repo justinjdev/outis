@@ -619,7 +619,7 @@ func TestPluginKeepsDetailsOutOfLocalStorage(t *testing.T) {
 
 // sheetPage is a company's sheet as form-sheet.html writes it; the web tests
 // hold that page to the same attributes.
-const sheetPage = `<meta name="outis" content="1"><div id="outis-form" hidden data-format="1" data-broker="spokeo" data-company="Spokeo" data-profile="sam" data-person="Sam Example" data-url="https://spokeo.example/optout" data-expected='[{"origin":"https://spokeo.example"}]' data-sent="false"></div>
+const sheetPage = `<meta name="outis" content="1"><div id="outis-form" hidden data-format="1" data-broker="spokeo" data-company="Spokeo" data-profile="sam" data-person="Sam Example" data-url="https://spokeo.example/optout" data-expected='[{"origin":"https://spokeo.example"}]' data-sent="false" data-standing=""></div>
 <div><button type="button" id="outis-fill" hidden>Open and fill</button></div>
 <button type="button" class="copy-field" data-value="Sam" data-field="first_name"><span><span class="note">First name</span><span>Sam</span></span></button>
 <button type="button" class="copy-field" data-value="Norway" data-field="country" data-code="NO"><span><span class="note">Country</span><span>Norway</span></span></button>
@@ -631,6 +631,11 @@ const sheetPage = `<meta name="outis" content="1"><div id="outis-form" hidden da
 func (p *plugin) sheet(page string, connected bool) {
 	p.t.Helper()
 	p.open(p.url + "/forms/spokeo?html=" + url.QueryEscape(page))
+	p.sheetScript(connected)
+}
+
+func (p *plugin) sheetScript(connected bool) {
+	p.t.Helper()
 	p.eval(fmt.Sprintf(`window.sent = []; window.answer = {ok: true};
 		window.browser = {runtime: {onMessage: {addListener: (f) => { window.listener = f; }}, sendMessage: async (m) => { sent.push(m); return m.type === 'hello' ? {connected: %v} : answer; }}}; 0`, connected), nil)
 	p.script("outis-page.js")
@@ -847,7 +852,11 @@ func TestPanelRecordsOnlyWhatOutisShows(t *testing.T) {
 	p := newPlugin(t)
 	for _, c := range []struct{ name, answer, sheet, want string }{
 		{"recorded", "{submitting: true}", "{type: 'sheet', broker: 'spokeo', profile: 'sam', sent: true}", "Recorded in Outis."},
-		{"already recorded", "{sent: true}", "", "Recorded in Outis."},
+		{"sent before", "{settled: true, standing: 'You sent its form'}", "", "Nothing new was recorded.\n\nYou sent its form."},
+		{"link opened before", "{settled: true, standing: 'You confirmed your request'}", "", "Nothing new was recorded.\n\nYou confirmed your request."},
+		{"link opened meanwhile", "{submitting: true}", "{type: 'sheet', broker: 'spokeo', profile: 'sam', sent: false, already: true, standing: 'You confirmed your request'}", "Nothing new was recorded.\n\nYou confirmed your request."},
+		{"sent meanwhile", "{submitting: true}", "{type: 'sheet', broker: 'spokeo', profile: 'sam', sent: true, already: true, standing: 'You sent its form'}", "Nothing new was recorded."},
+		{"settled, without a word about it", "{submitting: true}", "{type: 'sheet', broker: 'spokeo', profile: 'sam', sent: false, standing: 'It confirmed'}", "Nothing new was recorded.\n\nIt confirmed."},
 		{"Outis says no", "{submitting: true}", "{type: 'sheet', broker: 'spokeo', profile: 'sam', sent: false}", "Not recorded."},
 		{"another person's sheet", "{submitting: true}", "{type: 'sheet', broker: 'spokeo', profile: 'pat', sent: true}", "Not recorded."},
 		{"login page", "{submitting: true}", "", "Not recorded."},
@@ -883,7 +892,7 @@ func TestPanelRecordsOnlyWhatOutisShows(t *testing.T) {
 		if len(got.Asked) != 1 || fmt.Sprint(got.Asked[0]) != "[7 map[broker:spokeo profile:sam type:record]]" {
 			t.Errorf("%s: asked the sheet %v", c.name, got.Asked)
 		}
-		if c.name != "already recorded" && got.Loaded != "http://localhost:8080/forms/spokeo?profile=sam" {
+		if c.answer == "{submitting: true}" && got.Loaded != "http://localhost:8080/forms/spokeo?profile=sam" {
 			t.Errorf("%s: loaded %q", c.name, got.Loaded)
 		}
 	}
@@ -898,7 +907,7 @@ func orNull(js string) string {
 
 func TestPanelReopensAClosedSheet(t *testing.T) {
 	p := newPlugin(t)
-	for sent, want := range map[string]string{"false": "Press I sent it on the Outis page that just opened.", "true": "Recorded in Outis."} {
+	for sent, want := range map[string]string{"false": "Press I sent it on the Outis page that just opened.", "true, standing: 'You sent its form'": "Nothing new was recorded.", "false, standing: 'It confirmed'": "It confirmed."} {
 		p.panel("required", "")
 		p.press()
 		p.eval(`browser.open = browser.open.filter((t) => t.id !== 7);
@@ -925,7 +934,7 @@ func TestPanelReopensAClosedSheet(t *testing.T) {
 			Active bool
 		}
 		p.eval(`browser.open.filter((t) => t.id !== 100)`, &tabs)
-		if sent == "true" && len(tabs) != 0 {
+		if sent != "false" && len(tabs) != 0 {
 			t.Errorf("it was recorded already, and left open %v", tabs)
 		}
 		if sent == "false" && (len(tabs) != 1 || tabs[0].URL != "http://localhost:8080/forms/spokeo?profile=sam" || !tabs[0].Active) {
@@ -964,12 +973,19 @@ func TestPluginSheetRecords(t *testing.T) {
 			t.Errorf("%s: %s, want %s", msg, got, want)
 		}
 	}
-	page, _, _ := strings.Cut(strings.Replace(sheetPage, `data-sent="false"`, `data-sent="true"`, 1), `<form`)
+	page, _, _ := strings.Cut(strings.Replace(sheetPage, `data-standing=""`, `data-standing="You confirmed your request"`, 1), `<form`)
 	p.sheet(page, true)
-	var got map[string]bool
+	var got map[string]any
 	p.eval(`listener({type: 'record', broker: 'spokeo', profile: 'sam'})`, &got)
-	if !got["sent"] {
+	if got["settled"] != true || got["standing"] != "You confirmed your request" {
 		t.Errorf("a sheet that is done: %v", got)
+	}
+	// Outis answers with the sheet itself when there was nothing to record.
+	p.open(p.url + "/forms/spokeo?already=1&html=" + url.QueryEscape(page))
+	p.sheetScript(true)
+	p.eval(`sent.find((m) => m.type === 'sheet')`, &got)
+	if got["already"] != true || got["sent"] != false || got["standing"] != "You confirmed your request" {
+		t.Errorf("reports %v", got)
 	}
 }
 

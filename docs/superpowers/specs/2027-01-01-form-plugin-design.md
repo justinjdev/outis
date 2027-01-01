@@ -108,7 +108,7 @@ Without the plugin the sheet looks and works as it does now.
 
 Only a real click on "Open and fill" hands anything over, not one made by a script. The plugin then opens the tab itself and remembers the details for that tab and for tabs opened from it, so several forms can be open at once.
 
-**Recording.** "I sent it" makes the open sheet post to `/forms/{id}/sent`, as its button does, so the login and the cross-site check apply unchanged. The plugin then reads the sheet again and says "recorded" only if Outis shows the form as sent. If not, it says so and keeps the details, so you can log in and try again. If the sheet was closed, the plugin opens it again and you press the button there.
+**Recording.** "I sent it" makes the open sheet post to `/forms/{id}/sent`, as its button does, so the login and the cross-site check apply unchanged. The plugin then reads the sheet again and says "recorded" only if Outis shows the form as sent. If not, it says so and keeps the details, so you can log in and try again. If Outis had nothing to record, because the form was sent before or you already confirmed the request by email, it says "Nothing new was recorded" and why. If the sheet was closed, the plugin opens it again and you press the button there.
 
 The sheet must post the profile it was opened for, and Outis must record it under that one. Today it uses whichever profile the browser chose last, so switching person in another tab would file it under the wrong one. An unknown profile is refused. The sheet's address can name the profile too (`/forms/{id}?profile=...`), so a reopened sheet is for the right person. That doesn't change who is chosen on the other pages. The sheet shows whose it is when Outis has more than one person.
 

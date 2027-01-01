@@ -5,14 +5,17 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
 	"html"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 func TestExpectedPlaces(t *testing.T) {
@@ -168,4 +171,67 @@ func TestSentFormIsRecordedForTheSheetsPerson(t *testing.T) {
 		}
 	}
 	lacks(t, page(t, s, "/forms/spokeo?profile=sam"), `data-sent="true"`)
+}
+
+// standAt gives the company's latest request the stage and the template.
+func standAt(t *testing.T, s *Server, id, template string, stage history.PipelineStatus) {
+	t.Helper()
+	err := s.historyStore.Add(&history.Record{ProfileID: "default", BrokerID: id, BrokerName: id, Template: template, Status: history.StatusSent, SentAt: time.Date(2026, 3, 2, 12, 0, 0, 0, time.Local)})
+	if err == nil {
+		err = s.historyStore.UpdatePipelineStatus("default", id, stage)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A company can be settled without its form, and then a date or "sent" is wrong.
+func TestSettledFormSaysWhatHappened(t *testing.T) {
+	for name, c := range map[string]struct {
+		template string
+		stage    history.PipelineStatus
+		says     string
+		sent     bool
+	}{
+		"its form":             {history.MethodForm, history.PipelineFormFilled, "You sent its form on Mar 2, 2026", true},
+		"form after a letter":  {"ccpa", history.PipelineFormFilled, "You sent its form", true},
+		"link after a letter":  {"ccpa", history.PipelineLinkOpened, "You confirmed your request, now it has to answer", false},
+		"link after its form":  {history.MethodForm, history.PipelineLinkOpened, "You confirmed your request, now it has to answer", false},
+		"deleted, by a letter": {"ccpa", history.PipelineConfirmed, "It confirmed", false},
+		"deleted, by its form": {history.MethodForm, history.PipelineConfirmed, "It confirmed", false},
+		"holds nothing":        {"ccpa", history.PipelineNoData, "It says it has nothing on you", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := pluginServer(t)
+			standAt(t, s, "spokeo", c.template, c.stage)
+			sheet := page(t, s, "/forms/spokeo")
+			lacks(t, sheet, ">"+c.says+".<", `data-standing="`+c.says+`"`, fmt.Sprintf(`data-sent="%v"`, c.sent))
+			list := sectionOf(page(t, s, "/forms"), "sent")
+			lacks(t, list, ">"+c.says+"<")
+			if strings.Contains(sheet+list, "Mar 2") != strings.Contains(c.says, "Mar 2") {
+				t.Error("gives the day of the letter for the form")
+			}
+
+			// "I sent it" from a sheet opened earlier adds nothing, and says so.
+			rec := do(t, s, http.MethodPost, "/forms/spokeo/sent", false, url.Values{"profile": {"default"}})
+			if to := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || to != "/forms/spokeo?already=1&profile=default" {
+				t.Errorf("nothing to record: %d to %q", rec.Code, to)
+			}
+			if recs, err := s.historyStore.GetAllRequests("default"); err != nil || len(recs) != 1 {
+				t.Errorf("%d records, want the one there was (%v)", len(recs), err)
+			}
+		})
+	}
+}
+
+func TestNewlySentFormIsRecordedOnce(t *testing.T) {
+	s := pluginServer(t)
+	standAt(t, s, "spokeo", "ccpa", history.PipelineFormRequired)
+	lacks(t, page(t, s, "/forms/spokeo"), `data-sent="false"`, `data-standing=""`, `id="outis-sent"`)
+	for _, want := range []string{"/forms", "/forms/spokeo?already=1&profile=default"} {
+		if to := do(t, s, http.MethodPost, "/forms/spokeo/sent", false, url.Values{"profile": {"default"}}).Header().Get("Location"); to != want {
+			t.Errorf("sent to %q, want %q", to, want)
+		}
+	}
+	lacks(t, page(t, s, "/forms/spokeo"), "You sent its form on "+time.Now().Format("Jan 2, 2006"), `data-sent="true"`)
 }

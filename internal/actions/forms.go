@@ -78,6 +78,25 @@ func Answered(req *history.Record) bool {
 	return req.PipelineStatus == history.PipelineConfirmed || req.PipelineStatus == history.PipelineNoData
 }
 
+// FormStanding says what settled a company's form (FormSettled), and whether it
+// was sending the form. It is empty for a form still to do. Only a record of
+// the form itself has the day it was sent; any other has the day of the letter.
+func FormStanding(req *history.Record) (note string, sent bool) {
+	switch {
+	case !FormSettled(req):
+		return "", false
+	case req.PipelineStatus == history.PipelineNoData:
+		return "It says it has nothing on you", false
+	case req.PipelineStatus == history.PipelineConfirmed:
+		return "It confirmed", false
+	case req.PipelineStatus == history.PipelineLinkOpened:
+		return noteLinkOpened, false
+	case req.Template == history.MethodForm:
+		return noteFormSent + " on " + req.SentAt.Format("Jan 2, 2006"), true
+	}
+	return noteFormSent, true
+}
+
 // LatestRequests is the profile's newest request per company.
 func (e *Env) LatestRequests(profileID string) (map[string]*history.Record, error) {
 	requests := map[string]*history.Record{}

@@ -98,8 +98,9 @@
 
   const sent = async () => {
     show(...title(), el('p', 'Recording...'));
-    const { result } = await send({ type: 'sent', formId: form.id });
+    const { result, standing } = await send({ type: 'sent', formId: form.id });
     if (result === 'recorded') show(...title(), el('p', 'Recorded in Outis.'));
+    else if (result === 'already') show(...title(), el('p', 'Nothing new was recorded.'), ...(standing ? [el('p', `${standing}.`)] : []));
     else if (result === 'sheet-reopened') show(...title(), el('p', 'Press I sent it on the Outis page that just opened.'));
     else show(...title(), el('p', 'Not recorded. Check that you are logged in to Outis, then try again.'), row(button('I sent it', sent, { strong: true })));
   };

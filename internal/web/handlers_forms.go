@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -54,11 +55,11 @@ var firstForms = []firstForm{
 }
 
 type formCompany struct {
-	ID, Name, Why, Expect, SentOn string
-	URL, Search                   string
-	Letter                        string // the company whose letter already names this site
-	Confirmed                     bool
-	AdIDOnly                      bool // it knows devices, not names
+	ID, Name, Why, Expect string
+	URL, Search           string
+	Letter                string // the company whose letter already names this site
+	Standing              string // what settled it
+	AdIDOnly              bool   // it knows devices, not names
 }
 
 type formKind struct {
@@ -97,7 +98,7 @@ func (s *Server) namedInLetters() map[string]string {
 }
 
 func (s *Server) formCompany(p config.NamedProfile, b BrokerWithStatus, letters map[string]string) formCompany {
-	c := formCompany{ID: b.ID, Name: b.Name, URL: b.OptOutURL, Letter: letters[b.Domain()], SentOn: b.LastSent, AdIDOnly: b.Category == broker.DeviceIDCategory}
+	c := formCompany{ID: b.ID, Name: b.Name, URL: b.OptOutURL, Letter: letters[b.Domain()], AdIDOnly: b.Category == broker.DeviceIDCategory}
 	if i := slices.IndexFunc(firstForms, func(f firstForm) bool { return f.ID == b.ID }); i >= 0 {
 		c.Why, c.Expect = firstForms[i].Why, firstForms[i].Expect
 	}
@@ -138,8 +139,7 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 	rows, out := s.formRows(p)
 	for _, b := range rows {
 		c := s.formCompany(p, b, letters)
-		if req := requests[b.ID]; formSettled(req) {
-			c.Confirmed = actions.Answered(req)
+		if c.Standing, _ = actions.FormStanding(requests[b.ID]); c.Standing != "" {
 			sent = append(sent, c)
 			continue
 		}
@@ -160,8 +160,7 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 	adRows, adOut := s.adIDFormRows(p)
 	for _, b := range adRows {
 		c := s.formCompany(p, b, letters)
-		if req := requests[b.ID]; formSettled(req) {
-			c.Confirmed = actions.Answered(req)
+		if c.Standing, _ = actions.FormStanding(requests[b.ID]); c.Standing != "" {
 			sent = append(sent, c)
 			continue
 		}
@@ -252,14 +251,18 @@ func (s *Server) handleFormSheet(w http.ResponseWriter, r *http.Request) {
 		data, _ := json.Marshal(places) // strings only
 		expected = string(data)
 	}
+	company := s.formCompany(p, b, s.namedInLetters())
+	var sent bool
+	company.Standing, sent = actions.FormStanding(requests[b.ID])
 	s.renderWithCSRF(w, r, "form-sheet.html", map[string]any{
 		"Person": person, "FullName": p.FullName(), "Expected": expected,
-		"Title": "Form", "Company": s.formCompany(p, b, s.namedInLetters()), "Details": sheetDetails(p.Profile, b.Broker), "Sent": formSettled(requests[b.ID]),
+		"Title": "Form", "Company": company, "Details": sheetDetails(p.Profile, b.Broker), "Sent": sent,
 		"NeedsAdID": b.Category == broker.DeviceIDCategory && len(p.AdvertisingIDs) == 0, "ProfileID": p.ID,
 	})
 }
 
-// handleFormSent records that the person sent the company's own form.
+// handleFormSent records that the person sent the company's own form. When the
+// company is settled already it records nothing, and the sheet says why.
 func (s *Server) handleFormSent(w http.ResponseWriter, r *http.Request) {
 	p, b, ok := s.formTarget(w, r)
 	if !ok {
@@ -270,7 +273,11 @@ func (s *Server) handleFormSent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	requests, err := s.latestRequests(p.ID)
-	if err == nil && !formSettled(requests[b.ID]) {
+	if err == nil && formSettled(requests[b.ID]) {
+		http.Redirect(w, r, "/forms/"+url.PathEscape(b.ID)+"?"+url.Values{"profile": {p.ID}, "already": {"1"}}.Encode(), http.StatusSeeOther)
+		return
+	}
+	if err == nil {
 		err = store.Add(&history.Record{
 			ProfileID: p.ID, BrokerID: b.ID, BrokerName: b.Name, Template: history.MethodForm, SentMethod: history.MethodForm,
 			Status: history.StatusSent, SentAt: time.Now(),
