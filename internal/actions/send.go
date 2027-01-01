@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/justinjdev/outis/internal/aireply"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/email"
@@ -95,7 +96,10 @@ func (e *Env) StartSend(p config.NamedProfile, ids []string, shown string, jobs 
 	if err != nil {
 		return nil, err
 	}
-	return run.StartJob(p, func() ([]BrokerWithStatus, error) { return run.Due(p, ids, shown) }, false, jobs)
+	due := func() ([]BrokerWithStatus, error) { return run.Due(p, ids, shown) }
+	// asked once more when the letters are fixed: an answer stored just before
+	// could have given another one than shown
+	return run.startJob(p, due, func() error { _, err := due(); return err }, false, jobs)
 }
 
 // fixed is e with a template engine of its own, set up from e.Cfg. The web
@@ -119,6 +123,11 @@ func (e *Env) fixed() (*Env, error) {
 // keeps the lock until its last letter is recorded. All its letters are written
 // under e.Cfg, whatever is saved meanwhile.
 func (e *Env) StartJob(p config.NamedProfile, pick func() ([]BrokerWithStatus, error), ignoreLimit bool, jobs *JobManager) (*Job, error) {
+	return e.startJob(p, pick, func() error { return nil }, ignoreLimit, jobs)
+}
+
+// startJob is StartJob with a last check once every letter is fixed.
+func (e *Env) startJob(p config.NamedProfile, pick func() ([]BrokerWithStatus, error), check func() error, ignoreLimit bool, jobs *JobManager) (*Job, error) {
 	run, err := e.fixed()
 	if err != nil {
 		return nil, err
@@ -141,6 +150,13 @@ func (e *Env) StartJob(p config.NamedProfile, pick func() ([]BrokerWithStatus, e
 	if err != nil {
 		return nil, err
 	}
+	letters, err := run.FixLetters(p, toSend)
+	if err != nil {
+		return nil, err
+	}
+	if err := check(); err != nil {
+		return nil, err
+	}
 	job, created := jobs.CreateIfNoActive(len(toSend), p.ID)
 	if !created {
 		return nil, Refusal{Busy, "A send job is already in progress"}
@@ -151,7 +167,7 @@ func (e *Env) StartJob(p config.NamedProfile, pick func() ([]BrokerWithStatus, e
 	jobs.sends.Go(func() {
 		defer release()
 		defer job.ended()
-		run.runSend(job, toSend)
+		run.runSend(job, toSend, letters)
 	})
 	return job, nil
 }
@@ -184,7 +200,7 @@ func (jm *JobManager) Stop(wait time.Duration) bool {
 // runSend does the sending of job. The caller holds the mail lock until it
 // returns, even after Cancel marks the job cancelled, so nothing else can
 // overlap a letter still in flight.
-func (e *Env) runSend(job *Job, toSend []BrokerWithStatus) {
+func (e *Env) runSend(job *Job, toSend []BrokerWithStatus, letters *FixedLetters) {
 	cfg := e.Cfg
 
 	// The profile is the one the job was created for, whatever is active now.
@@ -227,10 +243,9 @@ func (e *Env) runSend(job *Job, toSend []BrokerWithStatus) {
 	settled, why := make([]bool, len(toSend)), make([]string, len(toSend))
 	at := 0          // the company in hand
 	var halted *halt // why the job can't go on
-	account := cfg.EmailForProfile(p)
 	batch := &email.Batch{
-		Sender: email.NewSMTPSender(account.SMTP, account.From), Engine: e.Engine, Template: cfg.RequestTemplate(p.Profile), FollowUp: cfg.Options.FollowUp, Profile: p, Store: e.Store,
-		From:      account.From,
+		Engine: e.Engine, Profile: p, Store: e.Store, // Attempt has the sender and the letters
+		From:      cfg.EmailForProfile(p).From,
 		RateLimit: pause,
 		Budget:    budget,
 		// Batch retries and journals a lost record itself
@@ -265,16 +280,17 @@ func (e *Env) runSend(job *Job, toSend []BrokerWithStatus) {
 	// A cancelled job finishes the letter in hand: cut off halfway, nobody could
 	// tell whether it went out.
 	batch.Attempt = func(ctx context.Context, b broker.Broker) (*history.Record, error) {
-		if why[at], halted = e.recheck(p, b, job.IgnoreLimit); halted != nil {
+		var account config.EmailConfig // with the password as it is now
+		if account, why[at], halted = e.recheck(p, b, letters, job.IgnoreLimit); halted != nil {
 			stop()
-			return nil, leftOut{halted.text}
+			return nil, email.LeftOut{Why: halted.text}
 		}
 		if why[at] != "" {
-			return nil, leftOut{why[at]}
+			return nil, email.LeftOut{Why: why[at]}
 		}
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendTimeout)
 		defer cancel()
-		return email.SendRemoval(ctx, batch.Sender, batch.Engine, batch.Letter(b), batch.Profile, batch.From, b)
+		return email.SendRemoval(ctx, email.NewSMTPSender(account.SMTP, account.From), batch.Engine, letters.For(b), batch.Profile, batch.From, b)
 	}
 	res := batch.Run(ctx, brokers)
 
@@ -334,17 +350,67 @@ type halt struct {
 	limit      int
 }
 
-// leftOut makes email.Batch pass over a company without counting a failure.
-type leftOut struct{ why string }
+// FixedLetters are the letters of one send, chosen when it starts. A scan does
+// not wait for a send, and choosing again after it stored an answer would turn
+// a follow-up into a whole new request.
+type FixedLetters struct {
+	env     *Env
+	profile config.NamedProfile
+	letters map[string]email.Letter
+	due     map[string]bool
+}
 
-func (l leftOut) Error() string        { return l.why }
-func (l leftOut) Is(target error) bool { return target == history.ErrMayHaveGone }
+// FixLetters chooses the letter to each of rows. Their Waiting says who was not
+// due to begin with, and is written to all the same.
+func (e *Env) FixLetters(p config.NamedProfile, rows []BrokerWithStatus) (*FixedLetters, error) {
+	if e.Store != nil { // ChooseLetter would give the plain letter
+		if _, err := e.Store.GetAllBrokerStatuses(p.ID); err != nil {
+			return nil, unreadable(err)
+		}
+	}
+	f := &FixedLetters{env: e, profile: p, letters: map[string]email.Letter{}, due: map[string]bool{}}
+	for _, b := range rows {
+		f.letters[b.ID], f.due[b.ID] = e.LetterFor(p, b.Broker), !b.Waiting
+	}
+	return f, nil
+}
 
-// recheck reads the settings again before the letter to b, since a send can
-// take hours: why b gets none, or why nobody does any more. What the letters
-// say does not change: the job has its profile, settings and template engine
-// from the start, see fixed.
-func (e *Env) recheck(p config.NamedProfile, b broker.Broker, ignoreLimit bool) (string, *halt) {
+// For is the letter to b.
+func (f *FixedLetters) For(b broker.Broker) email.Letter { return f.letters[b.ID] }
+
+// LeftOut is asked right before the letter to b goes out: why b gets none after
+// all, or "". cfg has the settings of now.
+func (f *FixedLetters) LeftOut(cfg *config.Config, b broker.Broker) (string, error) {
+	store := f.env.Store
+	if store == nil {
+		return "", nil
+	}
+	now := time.Now()
+	held, err := aireply.Holding(cfg, store, f.profile, now)
+	if err != nil {
+		return "", err
+	}
+	if slices.Contains(held, b.ID) {
+		return "It answered, and its reply is being handled.", nil
+	}
+	statuses, err := store.GetAllBrokerStatuses(f.profile.ID)
+	if err != nil {
+		return "", err
+	}
+	if st, known := statuses[b.ID]; known && f.due[b.ID] && !history.MatchesFilter("eligible", &st, now, cfg.Options.ResendRecheck()) {
+		return "It is not due a letter any more: it answered, or was written to meanwhile.", nil
+	}
+	if is, was := f.env.LetterFor(f.profile, b), f.letters[b.ID]; is.Template != was.Template || !is.Original.Equal(was.Original) {
+		return "It answered, or its deadline passed meanwhile, so this letter no longer fits.", nil
+	}
+	return "", nil
+}
+
+// recheck reads the settings and the history again before the letter to b,
+// since a send can take hours: the account to send from, and why b gets none or
+// why nobody does any more. What the letters say does not change: the job has
+// its profile, settings and template engine from the start, see fixed.
+func (e *Env) recheck(p config.NamedProfile, b broker.Broker, letters *FixedLetters, ignoreLimit bool) (account config.EmailConfig, why string, stop *halt) {
 	now := *e
 	var err error
 	if e.Reload != nil {
@@ -353,37 +419,41 @@ func (e *Env) recheck(p config.NamedProfile, b broker.Broker, ignoreLimit bool) 
 		now.Cfg, err = config.Load(e.ConfigPath)
 	}
 	if err != nil || now.Cfg == nil {
-		return "", &halt{kind: "settings", text: "Outis can’t read its settings any more"}
+		return account, "", &halt{kind: "settings", text: "Outis can’t read its settings any more"}
 	}
 	current, err := now.Cfg.GetProfile(p.ID)
 	if err != nil {
-		return "", &halt{kind: "profile", text: fmt.Sprintf("profile %q no longer exists", p.ID)}
+		return account, "", &halt{kind: "profile", text: fmt.Sprintf("profile %q no longer exists", p.ID)}
 	}
-	switch was, is := e.Cfg.EmailForProfile(p), now.Cfg.EmailForProfile(current); {
-	case !is.Configured():
-		return "", &halt{kind: "settings", text: "the email account was removed"}
-	case !sameAccount(was, is):
-		return "", &halt{kind: "settings", text: "the email account was changed"}
+	account = now.Cfg.EmailForProfile(current)
+	switch {
+	case !account.Configured():
+		return account, "", &halt{kind: "settings", text: "the email account was removed"}
+	case !sameAccount(e.Cfg.EmailForProfile(p), account):
+		return account, "", &halt{kind: "settings", text: "the email account was changed"}
 	case now.Cfg.IsManualSend():
-		return "", &halt{kind: "settings", text: "Outis is now set to let you send mail yourself"}
+		return account, "", &halt{kind: "settings", text: "Outis is now set to let you send mail yourself"}
 	case now.Cfg.Options.DryRun:
-		return "", &halt{kind: "settings", text: "options.dry_run is now on"}
+		return account, "", &halt{kind: "settings", text: "options.dry_run is now on"}
 	}
 	if !ignoreLimit {
 		limit := EffectiveDailyLimit(now.Cfg)
 		sent, err := now.SentToday(current)
 		if err != nil {
-			return "", &halt{kind: "history", text: "Outis can’t read its history"}
+			return account, "", &halt{kind: "history", text: "Outis can’t read its history"}
 		}
 		if sent >= limit {
-			return "", &halt{text: "daily limit", limit: limit}
+			return account, "", &halt{text: "daily limit", limit: limit}
 		}
 	}
 	// left out already at the start means the person named it
 	if excludedBy(now.Cfg, b) && !excludedBy(e.Cfg, b) {
-		return "It was excluded in Settings meanwhile.", nil
+		return account, "It was excluded in Settings meanwhile.", nil
 	}
-	return "", nil
+	if why, err = letters.LeftOut(now.Cfg, b); err != nil {
+		return account, "", &halt{kind: "history", text: "Outis can’t read its history"}
+	}
+	return account, why, nil
 }
 
 // sameAccount leaves the password out: a new one is no other account.

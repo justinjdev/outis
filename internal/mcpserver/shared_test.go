@@ -80,7 +80,7 @@ func TestStopReachesOnlyItsOwnProfile(t *testing.T) {
 	if err := os.WriteFile(outis.opts.ConfigPath, []byte("profiles: [oops"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := outis.stopLetters(); err == nil || bob.GetStatus() != actions.JobStatusCancelled {
+	if _, err := outis.stopLetters(); err == nil || bob.GetStatus() != actions.JobStatusRunning {
 		t.Errorf("with a broken config: %v, bob %s", err, bob.GetStatus())
 	}
 }

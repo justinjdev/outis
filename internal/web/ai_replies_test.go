@@ -350,3 +350,50 @@ func TestManualSendingShowsTextToCopy(t *testing.T) {
 		t.Error("offers to send without a mail account")
 	}
 }
+
+func TestAnsweringTheSameEmailTwiceWarnsFirst(t *testing.T) {
+	s, relay, _ := aiServer(t)
+	id := waiting(t, s, "infopay", "It wants an answer.", "")
+	req, err := s.historyStore.LatestRequests("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := history.AIReview{ResponseID: -req[0].ID, ProfileID: "default", BrokerID: "infopay", BrokerName: "infopay Inc", RequestID: req[0].ID, Action: aireply.ActionOverdue, State: history.AIWaiting}
+	if err := s.historyStore.SaveAIReview(&card); err != nil {
+		t.Fatal(err)
+	}
+	send := func(id int64, form url.Values) { post(t, s, fmt.Sprintf("/replies/%d/send", id), form) }
+	send(card.ResponseID, url.Values{"text": {"Please finish it."}})
+	send(id, url.Values{"text": {"Hello"}})
+	if n := len(relay.Recipients()); n != 1 {
+		t.Fatalf("%d emails went out without a warning", n)
+	}
+	body := page(t, s, "/replies")
+	m := regexp.MustCompile(`name="seen" value="(An answer already went out[^"]+)"`).FindStringSubmatch(body)
+	if m == nil || !strings.Contains(body, "<li>"+m[1]+"</li>") {
+		t.Fatal("the card doesn't show the warning")
+	}
+	send(id, url.Values{"text": {"Hello"}, "seen": {m[1]}})
+	if n := len(relay.Recipients()); n != 2 {
+		t.Errorf("%d emails after reading it", n)
+	}
+}
+
+func TestTheReplyPageKeepsSayingWhoIsUnconfirmed(t *testing.T) {
+	s, _, _ := aiServer(t)
+	id := answers(t, s, "acme", "We deleted it.")
+	path, note := fmt.Sprintf("/pipeline/responses/%d", id), "couldn’t confirm that the company sent this email"
+	if strings.Contains(page(t, s, path), note) {
+		t.Error("said of an email from before this was kept")
+	}
+	if err := s.historyStore.SetBrokerResponseSender(id, "default", history.SenderUnconfirmed, true); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(page(t, s, path), note) {
+		t.Error("not said before sorting")
+	}
+	post(t, s, fmt.Sprintf("/api/pipeline/responses/%d/type", id), url.Values{"type": {"rejected"}})
+	if r, _ := s.historyStore.GetBrokerResponseByID(id, "default"); r.ResponseType != "rejected" || r.Unverified || !strings.Contains(page(t, s, path), note) {
+		t.Errorf("sorting hid it: %+v", r)
+	}
+}

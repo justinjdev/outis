@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -170,6 +171,13 @@ func approveAndRun[I any](ctx context.Context, s *Service, tool string, in I, co
 	}
 	a, act, err := plan(ctx, in)
 	if err != nil {
+		// the yes is for what the box showed, so like one on the page it waits
+		// until the send that is in the way is over
+		if r, ok := errors.AsType[actions.Refusal](err); ok && r.Kind == actions.Busy && answer == boxYes {
+			if e := s.store.ApproveBatch(box.planID, "box:"+s.client); e != nil && !errors.Is(e, history.ErrNoPendingApproval) {
+				return nil, nil, e
+			}
+		}
 		return nil, nil, err
 	}
 	if err := a.check(); err != nil {

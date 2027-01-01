@@ -28,6 +28,7 @@
                 <div>
                     <dt class="note-xs">From</dt>
                     <dd class="text-primary text-sm">{{.Response.EmailFrom}}</dd>
+                    {{if .SenderUnconfirmed}}<dd class="note" translate="no" lang="en">Outis couldn’t confirm that the company sent this email. Anyone can write this sender’s name into an email.</dd>{{end}}
                 </div>
                 <div>
                     <dt class="note-xs">Subject</dt>

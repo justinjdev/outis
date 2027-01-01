@@ -40,7 +40,7 @@ func TestReplyIsSentAsPlanned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.To != "help@acme.example" || plan.From != "jane@example.com" || plan.Subject != "Re: Your request" || plan.Text != text || !plan.Verified {
+	if plan.To != "help@acme.example" || plan.From != "jane@example.com" || plan.Subject != "Re: Your request" || plan.Text != text || plan.Answers.ID != id {
 		t.Errorf("plan %+v", plan)
 	}
 	if r, _ := w.store.AIReview(id, "default"); r != nil || len(w.sender.got) != 0 {
@@ -93,7 +93,7 @@ func TestReplyGoesOnlyToTheCompany(t *testing.T) {
 
 func TestReplySaysWhenTheSenderIsUnconfirmed(t *testing.T) {
 	w, id := byHand(t, func(r *history.BrokerResponse) { r.Unverified = true })
-	if plan, err := w.plan(id, "Hello"); err != nil || plan.Verified {
+	if plan, err := w.plan(id, "Hello"); err != nil || plan.Answers.Sender != history.SenderUnconfirmed {
 		t.Errorf("plan %+v, %v", plan, err)
 	}
 }
@@ -475,7 +475,7 @@ func TestAnEarlierLetterThatMayHaveGoneIsMentioned(t *testing.T) {
 	w.says("acme", "We can not act on this.", 2*time.Hour, refusal)
 	w.mustRun()
 	next := w.says("acme", "Who are you?", time.Hour, Answer{})
-	if plan, err := w.plan(next, "Hello"); err != nil || len(plan.Warnings) != 0 {
+	if plan, err := w.plan(next, "Hello"); err != nil || strings.Contains(strings.Join(plan.Warnings, " "), "may already have gone out") {
 		t.Errorf("warned about a letter that did go out: %v, %v", plan.Warnings, err)
 	}
 }
@@ -613,5 +613,58 @@ func TestALateAnswerHoldsTheRepeatToo(t *testing.T) {
 				t.Errorf("asked %d days ago, answered %d days ago: holding %v", days+after, after, got)
 			}
 		}
+	}
+}
+
+// The deadline card and the newest email have a slot each, but both answers go
+// to that email.
+func TestASecondAnswerToOneEmailIsNamed(t *testing.T) {
+	w, id := byHand(t)
+	req, err := w.store.LatestRequests("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := -req[0].ID
+	if err := w.store.SaveAIReview(&history.AIReview{ResponseID: card, ProfileID: "default", BrokerID: "acme", BrokerName: "acme", RequestID: req[0].ID, Action: ActionOverdue, State: history.AIWaiting}); err != nil {
+		t.Fatal(err)
+	}
+	warned := func(id int64) string {
+		t.Helper()
+		plan, err := w.plan(id, "Hello")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(plan.Warnings, " ")
+	}
+	if got := warned(id); got != "" {
+		t.Errorf("before any answer: %q", got)
+	}
+	ahead := w.says("acme", "Dated the day after tomorrow.", -48*time.Hour, Answer{})
+	if err := w.reply(card, "Please finish it."); err != nil {
+		t.Fatal(err)
+	}
+	if got := warned(ahead); !strings.Contains(got, "already went out") {
+		t.Errorf("an email with a date ahead: %q", got)
+	}
+	if got := warned(id); !strings.Contains(got, "already went out to this company on "+w.review(card).UpdatedAt.Format("January 2, 2006")) {
+		t.Errorf("after the card's answer: %q", got)
+	}
+	later := w.says("acme", "One more question.", -time.Hour, Answer{})
+	if got := warned(later); got != "" {
+		t.Errorf("an email that came in afterwards: %q", got)
+	}
+}
+
+func TestAnUncertainCardAnswerIsMentioned(t *testing.T) {
+	w, id := byHand(t)
+	req, err := w.store.LatestRequests("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.store.ClaimAIReply("default", "acme", draftSlot(-req[0].ID)); err != nil {
+		t.Fatal(err)
+	}
+	if plan, err := w.plan(id, "Hello"); err != nil || !strings.Contains(strings.Join(plan.Warnings, " "), "may already have gone out") {
+		t.Errorf("plan %+v, %v", plan, err)
 	}
 }

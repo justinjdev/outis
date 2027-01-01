@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -662,4 +663,26 @@ func TestApprovalPreviewsGolden(t *testing.T) {
 	if strings.Contains(string(got), "SECRET-STATE") {
 		t.Error("State is in the preview")
 	}
+}
+
+func TestBoxYesWaitsForARunningSend(t *testing.T) {
+	bothProtocols(t, func(t *testing.T, protocol string) {
+		h := newAskTool(t, protocol, mcp.ClientOptions{})
+		h.answer = func() (*mcp.ElicitResult, error) {
+			h.planErr = actions.Refusal{Kind: actions.Busy, Text: "A send is running"} // it starts while the box is open
+			return choose("Send")()
+		}
+		if r, err := h.cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "test_ask", Arguments: askIn{}}); err == nil && !r.IsError {
+			t.Fatalf("acted during a send: %+v", r)
+		}
+		h.want(t, "busy", 0, 0)
+		h.planErr = nil
+		if out := h.call(t, &mcp.CallToolParams{}); out["did"] != "it" || h.boxes != 1 {
+			t.Errorf("the yes was lost: %v after %d boxes", out, h.boxes)
+		}
+		h.answer = respond("cancel")
+		if out := h.call(t, &mcp.CallToolParams{}); out["waiting"] != true {
+			t.Errorf("one yes counted twice: %v", out)
+		}
+	})
 }

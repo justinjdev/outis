@@ -20,7 +20,8 @@ import (
 // a person, and the bookkeeping for the agent server.
 type Store struct {
 	db          *sql.DB
-	journalPath string // sends that went out but could not be stored, see unrecorded.go
+	journalPath string  // sends that went out but could not be stored, see unrecorded.go
+	tx          *sql.Tx // set in foretell: everything goes through it
 }
 
 // NewStore opens (and migrates) the database at dbPath, creating it with
@@ -130,15 +131,36 @@ func utcArgs(args []any) []any {
 }
 
 func (s *Store) exec(query string, args ...any) (sql.Result, error) {
+	if s.tx != nil {
+		return s.tx.Exec(query, utcArgs(args)...)
+	}
 	return s.db.Exec(query, utcArgs(args)...)
 }
 
 func (s *Store) query(query string, args ...any) (*sql.Rows, error) {
+	if s.tx != nil {
+		return s.tx.Query(query, utcArgs(args)...)
+	}
 	return s.db.Query(query, utcArgs(args)...)
 }
 
 func (s *Store) queryRow(query string, args ...any) *sql.Row {
+	if s.tx != nil {
+		return s.tx.QueryRow(query, utcArgs(args)...)
+	}
 	return s.db.QueryRow(query, utcArgs(args)...)
+}
+
+// foretell runs act on a store whose changes are all taken back afterwards, so
+// what it finds is what the same code will do. act must use only that store:
+// other writers wait meanwhile.
+func (s *Store) foretell(act func(*Store) error) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	return act(&Store{db: s.db, journalPath: s.journalPath, tx: tx})
 }
 
 func boolInt(b bool) int {

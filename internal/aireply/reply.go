@@ -25,8 +25,8 @@ import (
 // Reply is an answer to a company's email as it would go out.
 type Reply struct {
 	To, From, Subject, Text string
-	Details, Warnings       []string // what Text gives out, and what else to notice
-	Verified                bool     // false when Outis couldn't confirm that the company sent the email
+	Details, Warnings       []string               // what Text gives out, and what else to notice
+	Answers                 history.BrokerResponse // the email it answers; without its text for the deadline letter
 }
 
 // planned is an answer that nothing known so far speaks against.
@@ -104,14 +104,45 @@ func planReply(d Deps, p config.NamedProfile, responseID int64, text string, now
 		review.RequestID = req.ID
 	}
 	a := &planned{message: m, review: *review, reply: *reply}
+	earlier, err := EarlierAnswer(d.Store, *reply, responseID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if earlier != "" {
+		a.warnings = append(a.warnings, earlier)
+	}
 	open, err := s.unsettled(reply.BrokerID, req)
 	if err != nil {
 		return nil, nil, err
 	}
 	if open {
-		a.warnings = []string{"An earlier letter to this company may already have gone out. Check your Sent mail first."}
+		a.warnings = append(a.warnings, "An earlier letter to this company may already have gone out. Check your Sent mail first.")
 	}
 	return s, a, nil
+}
+
+// EarlierAnswer says when the company last got an answer since r came in, or
+// "". A deadline card and the company's newest email are answered separately,
+// but both answers go to that email. except is the one being written.
+func EarlierAnswer(store *history.Store, r history.BrokerResponse, except int64) (string, error) {
+	reviews, err := store.AIReviews(r.ProfileID, history.AISent, -1)
+	if err != nil {
+		return "", err
+	}
+	in := r.ReceivedAt // its sender wrote that date, so it may lie ahead
+	if !r.CreatedAt.IsZero() && r.CreatedAt.Before(in) {
+		in = r.CreatedAt
+	}
+	var last time.Time
+	for _, a := range reviews {
+		if a.BrokerID == r.BrokerID && a.ResponseID != except && !a.UpdatedAt.Before(in) && a.UpdatedAt.After(last) {
+			last = a.UpdatedAt
+		}
+	}
+	if last.IsZero() {
+		return "", nil
+	}
+	return "An answer already went out to this company on " + last.Format("January 2, 2006") + ", after this email came in.", nil
 }
 
 // unsettled reports whether something was sent to the company about req
@@ -124,7 +155,7 @@ func (s *state) unsettled(brokerID string, req *history.Record) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	open := map[string]bool{}
+	open := map[string]bool{draftSlot(-req.ID): true} // the deadline card's answer
 	for _, l := range Letters {
 		open[slot(l.ID, req)] = true
 	}
@@ -153,7 +184,7 @@ func PlanReply(d Deps, p config.NamedProfile, responseID int64, text string, now
 		return Reply{}, err
 	}
 	text = a.message.Body
-	r := Reply{To: a.message.To, From: a.message.From, Subject: a.message.Subject, Text: a.message.Body, Details: givenOut(p.Profile, text), Verified: !a.reply.Unverified}
+	r := Reply{To: a.message.To, From: a.message.From, Subject: a.message.Subject, Text: a.message.Body, Details: givenOut(p.Profile, text), Answers: a.reply}
 	if d.Cfg.AIReplies.Active() {
 		r.Warnings = warnings(d.Cfg, p.Profile, text, a.reply.EmailBody)
 	} else { // nobody was asked which details to allow, and Details names them

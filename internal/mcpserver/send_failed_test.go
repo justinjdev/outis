@@ -8,7 +8,9 @@ import (
 	"database/sql"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/smtptest"
 )
@@ -60,5 +62,29 @@ func TestSendEmailSaysWhatCouldNotBeRecorded(t *testing.T) {
 				t.Errorf("claim: %+v, %v", tries, err)
 			}
 		})
+	}
+}
+
+// The chat closes, or Outis does, while send_email hands over its letter.
+func TestSendEmailFinishesItsLetterWhenTheClientCloses(t *testing.T) {
+	relay := smtptest.Start(t)
+	s := smtpService(t, relay)
+	held := relay.Hold(t)
+	changeConfig(t, s, func(c *config.Config) { c.Email.SMTP.Port = held.Port })
+	id := beginTestBatch(t, s, prepareInput{BrokerIDs: []string{"one"}})
+	ctx, leave := context.WithCancel(context.Background())
+	go func() {
+		for held.Connections.Load() == 0 {
+			time.Sleep(time.Millisecond)
+		}
+		leave()
+		time.Sleep(50 * time.Millisecond)
+		held.Release()
+	}()
+	if out, err := s.send(ctx, sendInput{id, "one"}); err != nil || out["sent"] != true {
+		t.Errorf("%+v, %v", out, err)
+	}
+	if rows, err := s.store.GetAllRequests("alice"); err != nil || len(rows) != 1 || rows[0].Status != history.StatusSent || len(relay.Data()) != 1 {
+		t.Errorf("%+v, %v, %d letters", rows, err, len(relay.Data()))
 	}
 }

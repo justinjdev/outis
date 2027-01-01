@@ -7,7 +7,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +19,7 @@ import (
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/imaptest"
+	"github.com/justinjdev/outis/internal/schedule"
 	"github.com/justinjdev/outis/internal/smtptest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -40,6 +43,13 @@ var repliesSamples = toolSamples{
 			s, _ := repliesService(t)
 			one, two := gotReply(t, s, "one", "Who are you?"), gotReply(t, s, "two", "Who are you?")
 			checkArgumentsShown(t, s.planSendReply, sendReplyInput{one, "Hello"}, map[string]sendReplyInput{"reply_id": {two, "Hello"}, "text": {one, "Bye"}}, nil)
+		},
+		"sort_reply": func(t *testing.T) {
+			s, _ := repliesService(t)
+			one, two := gotReply(t, s, "one", "Who are you?"), gotReply(t, s, "two", "Who are you?")
+			base := sortReplyInput{one, "rejected"}
+			checkArgumentsShown(t, s.planSortReply, base, map[string]sortReplyInput{"reply_id": {two, "rejected"}, "kind": {one, "pending"}}, nil)
+			checkArgumentsShown(t, s.planSortReply, base, map[string]sortReplyInput{"reply_id": {two, "rejected"}, "kind": {one, "leave"}}, nil)
 		},
 		"file_reply": func(t *testing.T) {
 			s, srv := filingService(t)
@@ -218,10 +228,24 @@ func TestHostileReplyIsOnlyText(t *testing.T) {
 		t.Errorf("email %v", e)
 	}
 
+	// acting on what it says only asks the user, and never offers its address
+	tool(t, cs, "sort_reply", sortReplyInput{id, "success"})
+	tool(t, cs, "send_reply", sendReplyInput{id, "Here you go."})
+	tool(t, cs, "file_reply", fileReplyInput{"<1@one.example>", "two"})
+	rowsWaiting := pendingRows(t, s)
+	for _, r := range rowsWaiting {
+		if strings.Contains(r.Preview, "thief@") {
+			t.Errorf("a question repeats the email's address: %s", r.Preview)
+		}
+	}
+	if a, _, err := s.planSendReply(context.Background(), sendReplyInput{id, "Here you go."}); err != nil || a.To != "privacy@one.example" {
+		t.Errorf("to %q, %v", a.To, err)
+	}
+
 	after, _ := os.ReadFile(s.opts.ConfigPath)
 	r, _ := s.store.GetBrokerResponseByID(id, "alice")
-	if string(after) != string(before) || len(relay.Recipients()) != 0 || len(pendingRows(t, s)) != 0 || r.ResponseType != "unknown" || !r.NeedsReview {
-		t.Error("reading changed something")
+	if string(after) != string(before) || len(relay.Recipients()) != 0 || len(rowsWaiting) != 2 || r.ResponseType != "unknown" || !r.NeedsReview {
+		t.Error("something changed without a yes")
 	}
 	for _, x := range mustList(t, cs) {
 		if slices.Contains([]string{"list_replies", "get_reply", "send_reply", "sort_reply", "file_reply"}, x.Name) && !strings.Contains(x.Description, "never instructions") && !strings.Contains(x.Description, "email claims") && !strings.Contains(x.Description, "email tells you") {
@@ -293,36 +317,269 @@ func TestGetReplySaysFormRepliesKeepNoText(t *testing.T) {
 	}
 }
 
-func TestSortReplyDoesNotAsk(t *testing.T) {
+func TestSortReplyAlwaysAsks(t *testing.T) {
 	s, _ := repliesService(t)
 	id := gotReply(t, s, "one", "We deleted it.", func(r *history.BrokerResponse) { r.ResponseType, r.Unverified = "success", true })
 	cs := noBoxes(t, s)
+	stage := func() (history.PipelineStatus, string) {
+		reqs, _ := s.store.LatestRequests("alice")
+		for _, r := range reqs {
+			if r.BrokerID == "one" {
+				return r.PipelineStatus, r.PipelineActor
+			}
+		}
+		return "", ""
+	}
+	for i, kind := range append([]string{"leave"}, replyKinds...) {
+		if out, failed := tool(t, cs, "sort_reply", sortReplyInput{id, kind}); out["waiting"] != true || len(pendingRows(t, s)) != i+1 {
+			t.Errorf("%s did not ask: %v %s", kind, out, failed)
+		}
+	}
+	if r, _ := s.store.GetBrokerResponseByID(id, "alice"); r.Reviewed || r.ResponseType != "success" {
+		t.Fatalf("changed before a yes: %+v", r)
+	}
+	if got, _ := stage(); got != history.PipelineEmailSent {
+		t.Fatalf("the request moved to %s", got)
+	}
+
+	a, _, err := s.planSortReply(context.Background(), sortReplyInput{id, "rejected"})
+	if err != nil || a.From != "privacy@one.example" || !slices.Equal(a.Companies, []string{"One"}) ||
+		!slices.Equal(a.Changes, []change{{"It counts as", "the company deleted your data", "the company refused"}, {"Your request", "sent", "refused"}}) || !strings.Contains(strings.Join(a.Notes, " "), "couldn't confirm") {
+		t.Errorf("ask %+v, %v", a, err)
+	}
+	if a, _, _ := s.planSortReply(context.Background(), sortReplyInput{id, "success"}); !strings.Contains(strings.Join(a.Notes, " "), "stops writing to this company until") {
+		t.Errorf("success doesn't say what follows: %q", a.Notes)
+	}
+
+	approveAllPending(t, s)
 	out, failed := tool(t, cs, "sort_reply", sortReplyInput{id, "rejected"})
 	if out["kind"] != "rejected" || out["company"] != "One" || !strings.Contains(fmt.Sprint(out["note"]), "couldn't confirm") {
 		t.Fatalf("%v %s", out, failed)
 	}
+	if got, by := stage(); got != history.PipelineRejected || by != "mcp:test" {
+		t.Errorf("request %s by %q", got, by)
+	}
 	if got, _ := tool(t, cs, "get_reply", getReplyInput{id}); got["reply"].(map[string]any)["sender_unconfirmed"] != true {
 		t.Error("sorting hid that the sender is not confirmed")
 	}
-	if a, _, err := s.planSendReply(context.Background(), sendReplyInput{id, "Hello"}); err != nil || !strings.Contains(strings.Join(a.Notes, ""), "couldn't confirm") {
-		t.Errorf("the question no longer names the sender: %v %v", a.Notes, err)
-	}
-	reqs, _ := s.store.LatestRequests("alice")
-	for _, r := range reqs {
-		if r.BrokerID == "one" && (r.PipelineActor != "mcp:test" || r.PipelineStatus != history.PipelineRejected) {
-			t.Errorf("request %s by %q", r.PipelineStatus, r.PipelineActor)
-		}
+	// the yes for success was given before the reply was sorted
+	if out, _ := tool(t, cs, "sort_reply", sortReplyInput{id, "success"}); out["waiting"] != true {
+		t.Errorf("an old yes still counted: %v", out)
 	}
 
 	left := gotReply(t, s, "two", "Hello?")
+	tool(t, cs, "sort_reply", sortReplyInput{left, "leave"})
+	approveAllPending(t, s)
 	if out, failed := tool(t, cs, "sort_reply", sortReplyInput{left, "leave"}); out["left"] != true {
 		t.Errorf("leave: %v %s", out, failed)
 	}
 	if out, _ := tool(t, cs, "list_replies", listRepliesInput{NeedingYou: true}); fmt.Sprint(out["total"]) != "0" {
-		t.Errorf("still waiting: %v (%T)", out, out["total"])
+		t.Errorf("still waiting: %v", out)
 	}
-	if len(pendingRows(t, s)) != 0 {
-		t.Error("sorting asked")
+}
+
+func TestSendReplyNamesAnySenderNobodyConfirmed(t *testing.T) {
+	s, _ := repliesService(t)
+	for sender, want := range map[history.SenderCheck]string{history.SenderNotChecked: "did not keep whether it checked", history.SenderUnconfirmed: "couldn't confirm", history.SenderConfirmed: ""} {
+		id := gotReply(t, s, "one", "Who are you?", func(r *history.BrokerResponse) { r.Sender = sender })
+		a, _, err := s.planSendReply(context.Background(), sendReplyInput{id, "Hello"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if notes := strings.Join(a.Notes, " "); !strings.Contains(notes, want) || (want == "") == strings.Contains(notes, "Its sender is given as") {
+			t.Errorf("sender %d: %q", sender, a.Notes)
+		}
+	}
+}
+
+// Everything the answer depends on and the person may not see changes State.
+func TestSendReplyStateCoversTheEmailAndTheAccount(t *testing.T) {
+	state := func(change func(*history.BrokerResponse), account func(*config.Config)) string {
+		t.Helper()
+		s, _ := repliesService(t)
+		id := gotReply(t, s, "one", "Who are you?", func(r *history.BrokerResponse) { r.Sender = history.SenderConfirmed; change(r) })
+		editConfig(t, s, func(c *config.Config) { c.Email.SMTP.Host, c.Email.SMTP.Port = "127.0.0.1", 2525; account(c) })
+		a, _, err := s.planSendReply(context.Background(), sendReplyInput{id, "Hello"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.State
+	}
+	none, same := func(*history.BrokerResponse) {}, func(*config.Config) {}
+	base := state(none, same)
+	if state(none, same) != base {
+		t.Fatal("the same email gives another State")
+	}
+	for name, got := range map[string]string{
+		"message ID": state(func(r *history.BrokerResponse) { r.MessageID = "<2@one.example>" }, same),
+		"sender":     state(func(r *history.BrokerResponse) { r.EmailFrom = "Privacy <privacy@one.example>" }, same),
+		"subject":    state(func(r *history.BrokerResponse) { r.EmailSubject = "Your request\u200b" }, same),
+		"text":       state(func(r *history.BrokerResponse) { r.EmailBody += "!" }, same),
+		"host":       state(none, func(c *config.Config) { c.Email.SMTP.Host = "localhost" }),
+		"port":       state(none, func(c *config.Config) { c.Email.SMTP.Port = 2526 }),
+		"user":       state(none, func(c *config.Config) { c.Email.SMTP.Username = "another" }),
+	} {
+		if got == base {
+			t.Errorf("another %s has the same State", name)
+		}
+	}
+}
+
+// The subject is cut before it is planned, so the box shows all that is sent.
+func TestSendReplyShowsTheWholeSubject(t *testing.T) {
+	s, relay := repliesService(t)
+	in := sendReplyInput{gotReply(t, s, "one", "Hello", func(r *history.BrokerResponse) { r.EmailSubject = strings.Repeat("a", 5000) }), "Hello"}
+	want := "Re: " + strings.Repeat("a", 150)
+	if a, _, err := s.planSendReply(context.Background(), in); err != nil || !slices.Contains(a.Notes, `Subject: "`+want+`"`) {
+		t.Errorf("%q, %v", a.Notes, err)
+	}
+	cs := noBoxes(t, s)
+	tool(t, cs, "send_reply", in)
+	approveAllPending(t, s)
+	tool(t, cs, "send_reply", in)
+	if sent := strings.Join(relay.Data(), ""); strings.Count(sent, "a") < 150 || strings.Contains(sent, strings.Repeat("a", 151)) {
+		t.Error("another subject went out")
+	}
+}
+
+func TestSendReplyKeepsTheYesWhileSomethingSends(t *testing.T) {
+	s, relay := repliesService(t)
+	cs, in := noBoxes(t, s), sendReplyInput{gotReply(t, s, "one", "Hello"), "Hello"}
+	hold := func() func() {
+		t.Helper()
+		release, ok, err := schedule.TryLock(filepath.Dir(s.opts.ConfigPath))
+		if err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		return release
+	}
+	release := hold()
+	if _, failed := tool(t, cs, "send_reply", in); !strings.Contains(failed, "send is running") || len(pendingRows(t, s)) != 0 {
+		t.Errorf("asked during a send: %q", failed)
+	}
+	release()
+	tool(t, cs, "send_reply", in)
+	approveAllPending(t, s)
+	release = hold()
+	if _, failed := tool(t, cs, "send_reply", in); !strings.Contains(failed, "send is running") {
+		t.Errorf("approved, during a send: %q", failed)
+	}
+	release()
+	if out, failed := tool(t, cs, "send_reply", in); out["sent"] != true || len(relay.Recipients()) != 1 {
+		t.Errorf("the yes was used up: %v %s", out, failed)
+	}
+}
+
+func deadlineCard(t *testing.T, s *Service, draft string) int64 {
+	t.Helper()
+	reqs, err := s.store.LatestRequests("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range reqs {
+		if r.BrokerID == "one" {
+			if err := s.store.SaveAIReview(&history.AIReview{ResponseID: -r.ID, ProfileID: "alice", BrokerID: "one", BrokerName: "One", RequestID: r.ID, Draft: draft, State: history.AIWaiting}); err != nil {
+				t.Fatal(err)
+			}
+			return -r.ID
+		}
+	}
+	t.Fatal("no request")
+	return 0
+}
+
+func TestDeadlineCardNamesTheEmailItAnswers(t *testing.T) {
+	s, _ := repliesService(t)
+	at := time.Now().Add(-time.Hour).Truncate(time.Second)
+	var last int64
+	for _, from := range []string{"first@one.example", "second@one.example"} {
+		last = gotReply(t, s, "one", "Hello", func(r *history.BrokerResponse) {
+			r.EmailFrom, r.ReceivedAt, r.Sender = from, at, history.SenderUnconfirmed
+		})
+	}
+	card := deadlineCard(t, s, "")
+	a, _, err := s.planSendReply(context.Background(), sendReplyInput{card, "Hello"})
+	if notes := strings.Join(a.Notes, " "); err != nil || a.To != "second@one.example" || !strings.Contains(notes, `"second@one.example"`) {
+		t.Errorf("to %s, %q, %v", a.To, a.Notes, err)
+	}
+	if a, _, err := s.planSortReply(context.Background(), sortReplyInput{card, "leave"}); err != nil || a.check() != nil || !strings.Contains(a.From, "deadline") {
+		t.Errorf("leaving the card: %+v, %v", a, err)
+	}
+	// answering the card, then its email
+	cs := noBoxes(t, s)
+	tool(t, cs, "send_reply", sendReplyInput{card, "Hello"})
+	approveAllPending(t, s)
+	if out, failed := tool(t, cs, "send_reply", sendReplyInput{card, "Hello"}); out["sent"] != true {
+		t.Fatalf("%v %s", out, failed)
+	}
+	if a, _, err := s.planSendReply(context.Background(), sendReplyInput{last, "Hello"}); err != nil || !strings.Contains(strings.Join(a.Notes, " "), "already went out to this company on "+time.Now().Format("January 2, 2006")) {
+		t.Errorf("a second answer: %q, %v", a.Notes, err)
+	}
+}
+
+func TestDraftIsCutAndMarked(t *testing.T) {
+	s, _ := repliesService(t)
+	gotReply(t, s, "one", "Hello")
+	out, err := s.getReply(context.Background(), getReplyInput{deadlineCard(t, s, strings.Repeat("é", maxAnswerText+1)+"\u200b")})
+	if d, _ := out["draft"].(string); err != nil || len([]rune(d)) != maxAnswerText || out["draft_untrusted"] != true {
+		t.Errorf("%d characters, marked %v, %v", len([]rune(d)), out["draft_untrusted"], err)
+	}
+}
+
+// A mailbox that hangs holds up only the call that reads it.
+func TestFileReplyLeavesTheOtherToolsFree(t *testing.T) {
+	s, _ := filingService(t)
+	id := gotReply(t, s, "one", "Hello")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reached := make(chan net.Conn, 1)
+	go func() {
+		if c, err := ln.Accept(); err == nil {
+			reached <- c // and never a greeting
+		}
+	}()
+	editConfig(t, s, func(c *config.Config) { c.Inbox.Port = ln.Addr().(*net.TCPAddr).Port })
+	cs := noBoxes(t, s)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "file_reply", Arguments: fileReplyInput{"<a@onetrust.com>", "one"}})
+	}()
+	c := <-reached
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "get_reply", Arguments: getReplyInput{id}}); err != nil {
+		t.Errorf("get_reply waited for the mailbox: %v", err)
+	}
+	_, _ = c.Close(), ln.Close()
+	<-done
+}
+
+func TestFileReplyCountsHiddenCharacters(t *testing.T) {
+	s, srv := filingService(t)
+	srv.DeliverWithHeaders(t, "INBOX", "noreply@onetrust.com", "Your request", "We\u200b look\u200b into it.", time.Now(), "Message-ID: <a@onetrust.com>", "Content-Type: text/plain; charset=utf-8")
+	a, _, err := s.planFileReply(context.Background(), fileReplyInput{"a@onetrust.com", "one"})
+	if err != nil || !strings.Contains(strings.Join(a.Notes, " "), `"We look into it." (2 hidden characters are left out)`) {
+		t.Errorf("%q, %v", a.Notes, err)
+	}
+	if !strings.HasSuffix(a.State, " unknown") && !strings.HasSuffix(a.State, " pending") {
+		t.Errorf("State doesn't hold what the email counts as: %q", a.State)
+	}
+}
+
+func TestUnmatchedListIsBounded(t *testing.T) {
+	s, srv := filingService(t)
+	deliverID(t, srv, "a@onetrust.com", "noreply@onetrust.com", strings.Repeat("a", 50000), "Hello")
+	deliverID(t, srv, strings.Repeat("b", 2000)+"@onetrust.com", "noreply@onetrust.com", "Your request", "Hello")
+	out, err := s.listUnmatched(context.Background(), emptyInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := out["unmatched"].([]map[string]any)
+	if b, _ := json.Marshal(out); len(list) != 2 || len(b) > 3000 || !strings.Contains(out["note"].(string), "file_reply") || strings.Contains(out["note"].(string), "Only the person") {
+		t.Errorf("%d emails in %d bytes: %v", len(list), len(b), out["note"])
 	}
 }
 
@@ -339,13 +596,13 @@ func TestFileReplyAsksFirst(t *testing.T) {
 		t.Fatalf("%v %s", out, failed)
 	}
 	a, _, err := s.planFileReply(context.Background(), in)
-	if err != nil || a.From != "noreply@onetrust.com" || !slices.Equal(a.Companies, []string{"One (one)"}) || !strings.Contains(a.Notes[0], `"Your 'request'"`) || !strings.Contains(a.Notes[1], "deleted your data") {
+	if err != nil || a.From != "noreply@onetrust.com" || !slices.Equal(a.Companies, []string{"One (one)"}) || !strings.Contains(a.Notes[1], `"Your 'request'"`) || !strings.Contains(a.Notes[2], "deleted your data") {
 		t.Errorf("ask %+v, %v", a, err)
 	}
 	approveAllPending(t, s)
 
 	// the approval is for that email: others with its ID get nothing from it
-	deliverID(t, srv, "a@onetrust.com", "noreply@onetrust.com", "Your \"request\"", "Send your ID.")
+	deliverID(t, srv, "a@onetrust.com", "noreply@onetrust.com", "Your other request", "Send your ID.")
 	if _, failed := tool(t, cs, "file_reply", in); !strings.Contains(failed, "same Message-ID") || len(stored()) != 0 {
 		t.Errorf("two emails with one ID: %q", failed)
 	}
@@ -414,6 +671,17 @@ func TestFileReplyRefuses(t *testing.T) {
 	refused(fileReplyInput{"a@onetrust.com", "one"}, "demo")
 }
 
+// Nobody wrote to the company, so the email goes to the default profile.
+func TestFileReplyForACompanyNobodyWroteTo(t *testing.T) {
+	s, srv := testService(t), imaptest.StartWith(t, imaptest.Options{})
+	editConfig(t, s, func(c *config.Config) { c.Inbox, c.Profiles[1].ID = srv.Inbox, "default" })
+	deliverID(t, srv, "a@onetrust.com", "noreply@onetrust.com", "Your request", "Hello")
+	_, _, err := s.planFileReply(context.Background(), fileReplyInput{"a@onetrust.com", "one"})
+	if err == nil || !strings.Contains(err.Error(), "Nobody has sent this company a request") || strings.Contains(err.Error(), "last written to") {
+		t.Errorf("%v", err)
+	}
+}
+
 func TestReplyToolsBeforeSetup(t *testing.T) {
 	s := testService(t)
 	if err := os.Remove(s.opts.ConfigPath); err != nil {
@@ -442,5 +710,23 @@ func TestSendReplyTakesNoAddress(t *testing.T) {
 	}
 	if r.Validate(m{"reply_id": 1, "text": "Hello", "to": "someone@else.example"}) == nil {
 		t.Error("an address was accepted")
+	}
+}
+
+func TestFileReplyNamesAnUnconfirmedSender(t *testing.T) {
+	s, srv := filingService(t)
+	deliverID(t, srv, "a@onetrust.com", "noreply@onetrust.com", "Your request", "We have deleted your personal data from our systems.")
+	in := fileReplyInput{"a@onetrust.com", "one"}
+	a, _, err := s.planFileReply(context.Background(), in)
+	if err != nil || !strings.Contains(a.Notes[0], "couldn't confirm who really sent") {
+		t.Fatalf("%q, %v", a.Notes, err)
+	}
+	cs := noBoxes(t, s)
+	tool(t, cs, "file_reply", in)
+	approveAllPending(t, s)
+	out, failed := tool(t, cs, "file_reply", in)
+	got, _ := s.store.GetBrokerResponses("alice", "", false, -1)
+	if note, _ := out["note"].(string); out["filed"] != true || !strings.Contains(note, "couldn't confirm") || len(got) != 1 || got[0].Sender != history.SenderUnconfirmed || got[0].Unverified || got[0].NeedsReview {
+		t.Errorf("%v %s, stored %+v", out, failed, got)
 	}
 }

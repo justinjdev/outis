@@ -274,3 +274,43 @@ func TestIsFreeMail(t *testing.T) {
 		t.Error("IsFreeMail wrong")
 	}
 }
+
+// A forged sender is on record whatever the email says, without holding
+// anything but a final verdict.
+func TestRecordReplyKeepsWhatIsKnownOfTheSender(t *testing.T) {
+	for name, c := range map[string]struct {
+		body, auth, quotes string
+		reclassify         bool
+		want               history.SenderCheck
+		held               bool
+	}{
+		"failed, unclear":  {"Hello there.", "mx.example; dmarc=fail", "", false, history.SenderUnconfirmed, false},
+		"failed, rescan":   {"Hello there.", "mx.example; dmarc=fail", "", true, history.SenderUnconfirmed, false},
+		"nothing, refusal": {"We cannot process your request and have to deny it.", "", "", false, history.SenderUnconfirmed, false},
+		"failed, final":    {"We have deleted your personal data from our systems.", "mx.example; dmarc=fail", "", false, history.SenderUnconfirmed, true},
+		"passed":           {"Hello there.", "mx.example; dmarc=pass", "", false, history.SenderConfirmed, false},
+		"in our thread":    {"Hello there.", "", "<letter@example.com>", false, history.SenderConfirmed, false},
+	} {
+		store, err := history.NewStore(filepath.Join(t.TempDir(), "history.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = store.Close() }()
+		if err := store.Add(&history.Record{ProfileID: "jane", BrokerID: "acme", MessageID: "<letter@example.com>", Status: history.StatusSent, SentAt: time.Now().Add(-time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		e := &Email{From: "privacy@acme.example", FromDomain: "acme.example", BrokerID: "acme", Subject: "Re", Body: c.body, AuthResults: c.auth, InReplyTo: c.quotes, ReceivedAt: time.Now()}
+		if c.reclassify { // a row from before this was kept
+			if err := store.AddBrokerResponse(&history.BrokerResponse{ProfileID: "jane", BrokerID: "acme", ResponseType: "unknown", EmailSubject: "Re", ReceivedAt: e.ReceivedAt}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, _, err := RecordReply(store, e, c.reclassify); err != nil {
+			t.Fatal(err)
+		}
+		all, _ := store.GetAllBrokerResponses()
+		if len(all) != 1 || all[0].Sender != c.want || all[0].Unverified != c.held {
+			t.Errorf("%s: %+v", name, all)
+		}
+	}
+}

@@ -12,9 +12,9 @@
     </div>
     <div class="ai-card-answer">
         {{if .Notice}}<div class="alert alert-error mb-2" role="alert">{{.Notice}}</div>{{end}}
-        {{if .Text}}
-        <div class="letter-paper"><pre>{{.Text}}</pre></div>
+        {{if .Text}}<div class="letter-paper"><pre>{{.Text}}</pre></div>{{end}}
         {{if .Warnings}}<div class="alert alert-error mb-2"><ul>{{range .Warnings}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+        {{if .Text}}
         {{if .Blocked}}<div class="alert alert-error mb-2">This can’t be sent yet. {{.Blocked}}</div>{{end}}
         {{if $.Manual}}<p class="note mb-2">Outis has no mail account to send from. Copy it into your mail app and answer the company’s email there.</p>{{end}}
         {{end}}

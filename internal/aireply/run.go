@@ -213,6 +213,7 @@ func (s *state) read(ctx context.Context, rep *Report) error {
 
 // readOne fills review in with the decision and records what the reply says.
 func (s *state) readOne(ctx context.Context, r history.BrokerResponse, review *history.AIReview) error {
+	r.Unverified = r.Unverified || r.Sender == history.SenderUnconfirmed // a final answer alone is held when it comes in
 	req := s.request(r)
 	date := "unknown"
 	if req != nil {
@@ -539,6 +540,12 @@ func Holding(cfg *config.Config, store *history.Store, p config.NamedProfile, no
 	}
 	slices.Sort(out)
 	return out, nil
+}
+
+// MayRemind reports whether the person lets Outis send the deadline letter
+// about req once it is due.
+func MayRemind(cfg *config.Config, p config.NamedProfile, req history.Record) bool {
+	return cfg.AIReplies.Active() && Approved(cfg, LetterOverdue) && texasLetters(p.Profile, &req)
 }
 
 // SendDraft sends what the person approved by clicking, once.
