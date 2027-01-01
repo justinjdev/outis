@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -631,6 +632,31 @@ func TestStopLeavesOtherProfilesAlone(t *testing.T) {
 	}
 }
 
+// Whose send to stop can't be told: everybody else's goes on.
+func TestStopWithoutAProfileStopsNothing(t *testing.T) {
+	for name, c := range map[string]struct {
+		spoil func(*Service) error
+		want  string
+	}{
+		"several profiles": {func(s *Service) error { s.opts.ProfileID = ""; return nil }, "alice"},
+		"a broken config":  {func(s *Service) error { return os.WriteFile(s.opts.ConfigPath, []byte("options: ["), 0o600) }, "parse"},
+	} {
+		s := lettersService(t, smtptest.Start(t))
+		a, _ := s.jobs.CreateIfNoActive(1, "alice")
+		b, _ := s.jobs.CreateIfNoActive(1, "bob")
+		if err := c.spoil(s); err != nil {
+			t.Fatal(err)
+		}
+		_, err := s.stopLetters()
+		if err == nil || !strings.Contains(err.Error(), "Nothing was stopped.") || !strings.Contains(err.Error(), "--profile") || !strings.Contains(err.Error(), "Letters page") || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if a.GetStatus() != actions.JobStatusRunning || b.GetStatus() != actions.JobStatusRunning {
+			t.Errorf("%s: alice %s, bob %s", name, a.GetStatus(), b.GetStatus())
+		}
+	}
+}
+
 func TestSetEveryoneNamesWhatElseStarts(t *testing.T) {
 	s := lettersService(t, smtptest.Start(t))
 	ask := func() []string {
@@ -696,7 +722,7 @@ func TestInterruptedLetterIsLeftOutAndNamed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if others := out["others"].([]otherLetter); len(others) != 1 || others[0].BrokerID != id || !strings.Contains(others[0].Why, "may already have gone") {
+	if others := out["others"].([]otherLetter); len(others) != 1 || others[0].BrokerID != id || !strings.Contains(others[0].Why, "may have been sent, the user should check their Sent folder") {
 		t.Errorf("others = %+v", others)
 	}
 }
@@ -716,6 +742,16 @@ func TestSetEveryoneLeavesOutAnInterruptedCompany(t *testing.T) {
 	}
 	if v := out["everyone"].(everyoneOut); v.Left != 1 || !slices.Equal(v.MayBeGone, []string{"Acme Data"}) {
 		t.Errorf("everyone = %+v", v)
+	}
+	if want := `Left out, because a letter may have been sent, check your Sent folder: "Acme Data".`; !slices.Contains(a.Notes, want) {
+		t.Errorf("notes = %q", a.Notes)
+	}
+	if err := s.store.StartSend(&history.Record{ProfileID: "alice", BrokerID: "globex", Email: "privacy@globex.example", SentAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = s.planWithOS(t, noScheduler())(context.Background(), setEveryoneInput{On: true})
+	if !isRefusal(err, actions.Blocked) || !strings.Contains(err.Error(), "may have been sent") || !strings.Contains(err.Error(), "Globex") || !strings.Contains(err.Error(), "Sent folder") {
+		t.Errorf("only those left: %v", err)
 	}
 }
 
