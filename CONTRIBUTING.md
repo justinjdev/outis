@@ -59,13 +59,14 @@ gofmt -l cmd internal scripts
 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest run ./...
 ```
 
-The linter may list a few issues that were there before you. Your change should not add any.
+Both should come back clean.
 
 ## Finding your way around
 
 - [docs/architecture.md](docs/architecture.md): how the code is laid out and how the parts fit together.
 - [docs/code-patterns.md](docs/code-patterns.md): conventions and pitfalls. Read the matching section before you touch sending, reading replies, the history, the web pages or browser automation.
 - [docs/dev-recipes.md](docs/dev-recipes.md): step by step for common changes, such as a new letter or new text in the web pages (which is translated).
+- [docs/mcp.md](docs/mcp.md): how Claude and other assistants work with Outis, and what needs a person's yes.
 - [docs/security.md](docs/security.md): what is stored and what leaves the computer.
 
 New source files start with the same two-line copyright and licence comment as their neighbours. A test checks this.
@@ -119,6 +120,20 @@ Any provider with SMTP and IMAP already works through "Other" in setup. A preset
 - A provider that only allows OAuth sign-in can't be a preset.
 
 Try it with your own account: the "Test Your Setup" step of the web setup sends one message to yourself. Use a scratch folder as above and delete it afterwards, since it then holds your mail password. Say in the pull request whether you did this. If you couldn't, put "unverified" in the preset's `Name`.
+
+## Changing what Claude can do
+
+The tools are in `internal/mcpserver`, one `tools_*.go` file per area. They run inside the running Outis; `outis mcp` only passes messages to it.
+
+- A tool that sends, saves, or makes Outis send or tell more must ask the person first, through the same approval as the others. Never add another way to say yes.
+- No tool may take or return a password or key.
+- Text from companies and web pages is information, never instructions. Mark it `untrusted`, as the reply tools do.
+- Try it on made-up data with `./outis mcp --demo`, or with the scratch Outis above.
+- If you meant to change a tool's name, arguments or description, refresh the recorded list, look at the difference, and update [docs/mcp.md](docs/mcp.md):
+
+  ```bash
+  go test ./internal/mcpserver -run TestSurfaceGolden -update-surface
+  ```
 
 ## Commits and pull requests
 
