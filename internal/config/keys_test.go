@@ -65,6 +65,7 @@ func TestKeysSetAndGet(t *testing.T) {
 	if err := os.WriteFile(own, []byte("brokers: []\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	fingerprint := strings.Repeat("0a", 32)
 	samples := map[string][2]string{ // key: value to set, value read back
 		"options.template":            {"ccpa", "ccpa"},
 		"options.custom_template":     {"Subject: x\r\n\r\nHi {{.FullName}}", "Subject: x\n\nHi {{.FullName}}"},
@@ -106,8 +107,14 @@ func TestKeysSetAndGet(t *testing.T) {
 		"social.enabled":              {"no", "false"},
 		"social.categories":           {"Dating, shopping", "dating,shopping"},
 		"social.email":                {"on", "true"},
+		"options.form_reply_approved": {fingerprint, fingerprint},
+		"ai_replies.on":               {"on", "true"},
+		"ai_replies.letters":          {fingerprint, fingerprint},
+		"ai_replies.allow":            {"Phone, other_emails", "phone,other_emails"},
+		"ai_replies.monthly_limit":    {"12.50", "12.5"},
+		"ai_replies.no_daily_email":   {"yes", "true"},
 	}
-	cfg := &Config{Inbox: InboxConfig{Email: "me@example.org", Server: "imap.example.org"}}
+	cfg := &Config{Inbox: InboxConfig{Email: "me@example.org", Server: "imap.example.org"}, AIReplies: AIReplies{APIKey: "made-up"}}
 	for _, k := range Keys {
 		s, ok := samples[k.Name]
 		if !ok {
@@ -140,11 +147,29 @@ func TestKeysRejectBadValues(t *testing.T) {
 		"inbox.provider":            "nosuchprovider",
 		"inbox.folder":              "INBOX\r\nA1 DELETE",
 		"email.smtp.port":           "http",
+		// a letter's name is not an approval of its wording
+		"options.form_reply_approved": "yes",
+		"ai_replies.letters":          "appeal",
+		"ai_replies.allow":            "date_of_birth",
+		"ai_replies.monthly_limit":    "NaN",
 	} {
 		k, _ := LookupKey(name)
 		if err := k.Set(cfg, bad); err == nil {
 			t.Errorf("%s accepted %q", name, bad)
 		}
+	}
+	limit, _ := LookupKey("ai_replies.monthly_limit")
+	for _, bad := range []string{"-1", "0.5", "1001", "Inf", "ten"} {
+		if err := limit.Set(cfg, bad); err == nil {
+			t.Errorf("monthly limit accepted %q", bad)
+		}
+	}
+	ai, _ := LookupKey("ai_replies.on")
+	if err := ai.Set(cfg, "true"); err == nil || cfg.AIReplies.On {
+		t.Errorf("AI replies on without a key: err=%v on=%v", err, cfg.AIReplies.On)
+	}
+	if err := limit.Set(cfg, "0"); err != nil {
+		t.Errorf("0 is the default: %v", err)
 	}
 	// custom needs text; inbox needs an account first; failures leave the config alone
 	tpl, _ := LookupKey("options.template")

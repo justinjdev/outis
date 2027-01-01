@@ -4,6 +4,8 @@
 package config
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/mail"
 	"os"
@@ -38,11 +40,13 @@ const (
 	KeyInt    KeyType = "int"
 	KeyBool   KeyType = "bool"
 	KeyList   KeyType = "list" // comma-separated
+	KeyNumber KeyType = "number"
 )
 
 // Key is one user-editable config.yaml setting, addressed by its dotted
 // path. The Settings parity test works from this list,
-// so a new setting is either added here or on exemptKeys.
+// so a new setting is either added here or on exemptKeys. Either way it also
+// needs a rule in policy.go.
 type Key struct {
 	Name string
 	Type KeyType
@@ -132,7 +136,27 @@ var Keys = []Key{
 			return nil
 		}),
 	boolKey("social.email", "Allow account deletion emails from the checklist (sent only when you click Send)", func(c *Config) *bool { return &c.Social.Email }),
+
+	stringKey("options.form_reply_approved", "Fingerprint of the approved reply to companies that send you to a web form; empty and it is never sent", func(c *Config) *string { return &c.Options.FormReplyApproved }, checkFingerprint),
+	aiRepliesOnKey(),
+	listKey("ai_replies.letters", "Fingerprints of the approved letters that Outis may send by itself", func(c *Config) *[]string { return &c.AIReplies.Letters }, true, checkFingerprint),
+	listKey("ai_replies.allow", "Details a company that asks may be given ("+strings.Join(AIReplyDetails, ", ")+")", func(c *Config) *[]string { return &c.AIReplies.Allow }, true,
+		func(v string) error {
+			if !slices.Contains(AIReplyDetails, v) {
+				return fmt.Errorf("unknown detail %q (use %s)", v, strings.Join(AIReplyDetails, ", "))
+			}
+			return nil
+		}),
+	aiMonthlyLimitKey(),
+	boolKey("ai_replies.no_daily_email", "Turn off the daily email to yourself about replies that need you", func(c *Config) *bool { return &c.AIReplies.NoDailyEmail }),
 }
+
+// AIReplyDetails are the values ai_replies.allow takes; a test keeps them equal
+// to aireply.Choices, which config can't import.
+var AIReplyDetails = []string{"other_emails", "phone", "street_address", "previous_addresses"}
+
+// maxAIMonthlyLimit is in US dollars, the most the Settings page takes too.
+const maxAIMonthlyLimit = 1000
 
 var accountRepliesModes = []string{AccountRepliesFolder, AccountRepliesLabel, AccountRepliesRead, AccountRepliesLeave}
 
@@ -141,12 +165,10 @@ var accountRepliesModes = []string{AccountRepliesFolder, AccountRepliesLabel, Ac
 // The parity test fails on any yaml key that is in neither list.
 var exemptKeys = []string{
 	"profiles", "passphrase_protected",
-	"options.notices_seen",        // which one-off notices were dismissed: state, not a setting
-	"options.form_reply_approved", // identifies a text the person read on the Letters page: an approval, not a setting
-	"schedule.all_brokers",        // profiles that approved writing to every broker on the Letters page: an approval, not a setting
-	// set on the Settings page, where the person reads what leaves the computer
-	// and the letters they approve
-	"ai_replies.on", "ai_replies.api_key", "ai_replies.letters", "ai_replies.allow", "ai_replies.monthly_limit", "ai_replies.no_daily_email", "ai_replies.daily_to",
+	"options.notices_seen", // which one-off notices were dismissed: state, not a setting
+	"schedule.all_brokers", // profiles that approved writing to every broker on the Letters page: an approval, not a setting
+	"ai_replies.api_key",
+	"ai_replies.daily_to", // where an email about the person's replies goes: typed on the Settings page only
 	"email.smtp.password", "email.smtp.auth",
 	"inbox.password", "inbox.auth",
 }
@@ -326,6 +348,43 @@ func inboxEnabledKey() Key {
 		return set(c, v)
 	}
 	return k
+}
+
+// aiRepliesOnKey refuses to turn AI replies on before the person has saved
+// their own key on the Settings page.
+func aiRepliesOnKey() Key {
+	k := boolKey("ai_replies.on", "Let Claude read companies' replies, with your own API key", func(c *Config) *bool { return &c.AIReplies.On })
+	set := k.Set
+	k.Set = func(c *Config, v string) error {
+		if b, err := parseBool(v); err == nil && b && c.AIReplies.APIKey == "" {
+			return fmt.Errorf("save your Claude API key in Settings first")
+		}
+		return set(c, v)
+	}
+	return k
+}
+
+func aiMonthlyLimitKey() Key {
+	return Key{Name: "ai_replies.monthly_limit", Type: KeyNumber,
+		Help: fmt.Sprintf("Most to spend on AI replies in a calendar month, in US dollars (1 to %d); 0 means the default of %d", maxAIMonthlyLimit, DefaultAIMonthlyLimit),
+		Get:  func(c *Config) string { return strconv.FormatFloat(c.AIReplies.MonthlyLimit, 'f', -1, 64) },
+		Set: func(c *Config, v string) error {
+			n, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+			if err != nil || n != 0 && !(n >= 1 && n <= maxAIMonthlyLimit) { // also refuses NaN
+				return fmt.Errorf("%q is not an amount from 1 to %d (or 0 for the default)", v, maxAIMonthlyLimit)
+			}
+			c.AIReplies.MonthlyLimit = n
+			return nil
+		}}
+}
+
+// checkFingerprint accepts the SHA-256 of a wording, which is how an approval
+// names the text the person read.
+func checkFingerprint(v string) error {
+	if b, err := hex.DecodeString(v); err != nil || len(b) != sha256.Size {
+		return fmt.Errorf("%q is not the fingerprint of a letter", v)
+	}
+	return nil
 }
 
 // englishCopyKey is options.english_copy. Blank or "none" turns it off.
