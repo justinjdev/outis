@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/country"
-	"github.com/justinjdev/outis/internal/email"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/template"
 )
@@ -27,6 +27,7 @@ type batchPlan struct {
 	ConfigDigest  string
 	Tasks         map[string]Task
 	Brokers       map[string]broker.Broker
+	Letters       *actions.FixedLetters // as the person approves them
 	Created       time.Time
 	LastSend      time.Time
 	PreviewDigest string
@@ -75,6 +76,15 @@ func (s *Service) prepare(_ context.Context, in prepareInput) (map[string]any, e
 	if err := engine.UseConfig(cfg); err != nil {
 		return nil, err
 	}
+	var mailed []actions.BrokerWithStatus
+	for _, id := range in.BrokerIDs {
+		if b := db.FindByID(id); b != nil {
+			mailed = append(mailed, actions.BrokerWithStatus{Broker: b.For(p.Country)})
+		}
+	}
+	if plan.Letters, err = (&actions.Env{Cfg: cfg, Store: s.store}).FixLetters(p, mailed); err != nil {
+		return nil, err
+	}
 	drafts := []map[string]any{}
 	for _, id := range in.BrokerIDs {
 		b := db.FindByID(id)
@@ -89,7 +99,7 @@ func (s *Service) prepare(_ context.Context, in prepareInput) (map[string]any, e
 		if _, ok := plan.Brokers[id]; ok {
 			continue
 		}
-		mail, err := email.ChooseLetter(s.store, cfg.Options.FollowUp, cfg.RequestTemplate(p.Profile), p.ID, *b, time.Now()).Render(engine, p.Profile, *b)
+		mail, err := plan.Letters.For(*b).Render(engine, p.Profile, *b)
 		if err != nil {
 			return nil, err
 		}

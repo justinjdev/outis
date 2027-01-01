@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/smtptest"
@@ -19,15 +20,20 @@ func TestSendEmailThatCannotBeWrittenIsNotClaimed(t *testing.T) {
 	relay := smtptest.Start(t)
 	s := smtpService(t, relay)
 	id := beginTestBatch(t, s, prepareInput{BrokerIDs: []string{"one"}})
-	was := s.active.Config.Options.Template
-	s.active.Config.Options.Template = "no-such-letter"
+	was := s.active.Letters
+	broken := *s.active.Config
+	broken.Options.Template = "no-such-letter"
+	var err error
+	if s.active.Letters, err = (&actions.Env{Cfg: &broken, Store: s.store}).FixLetters(s.active.Profile, []actions.BrokerWithStatus{{Broker: s.active.Brokers["one"]}}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.send(context.Background(), sendInput{id, "one"}); err == nil || !strings.Contains(err.Error(), "render") {
 		t.Fatalf("a letter that can't be written: %v", err)
 	}
 	if tries, err := s.store.GetAutomationAttempts("alice", "send:one"); err != nil || len(tries) != 0 {
 		t.Errorf("the next try is blocked by %+v, %v", tries, err)
 	}
-	s.active.Config.Options.Template = was
+	s.active.Letters = was
 	if out, err := s.send(context.Background(), sendInput{id, "one"}); err != nil || out["sent"] != true {
 		t.Errorf("next try: %+v, %v", out, err)
 	}

@@ -6,9 +6,11 @@ package mcpserver
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/smtptest"
 )
 
@@ -83,5 +85,34 @@ func TestSendEmailThatMayHaveGoneStaysUncertain(t *testing.T) {
 	}
 	if n := len(relay.Recipients()); n != 1 {
 		t.Errorf("%d letters", n)
+	}
+}
+
+// The person approved one letter. An answer since then may call for another,
+// or for none, and neither goes out without asking again.
+func TestSendEmailSendsOnlyTheApprovedLetter(t *testing.T) {
+	relay := smtptest.Start(t)
+	s := smtpService(t, relay)
+	if err := config.Update(s.opts.ConfigPath, func(c *config.Config) error { c.Options.FollowUp = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.Add(&history.Record{ProfileID: "alice", BrokerID: "one", BrokerName: "One", Email: "privacy@one.example", Template: "gdpr", Status: history.StatusSent, SentAt: time.Now().AddDate(0, 0, -60)}); err != nil {
+		t.Fatal(err)
+	}
+	id := beginTestBatch(t, s, prepareInput{BrokerIDs: []string{"one"}})
+	if err := s.store.UpdatePipelineStatus("alice", "one", history.PipelineRejected); err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.send(context.Background(), sendInput{id, "one"})
+	if err != nil || out["sent"] != false || out["reason"] != "changed" {
+		t.Errorf("%+v, %v", out, err)
+	}
+	if n := len(relay.Recipients()); n != 0 {
+		t.Errorf("%d letters", n)
+	}
+	s.endBatch()
+	id = beginTestBatch(t, s, prepareInput{BrokerIDs: []string{"one"}})
+	if out, err := s.send(context.Background(), sendInput{id, "one"}); err != nil || out["sent"] != true {
+		t.Errorf("approved again: %+v, %v", out, err)
 	}
 }

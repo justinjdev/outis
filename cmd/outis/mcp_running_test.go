@@ -275,7 +275,7 @@ func TestClaudeWaitsForASendFromTheWebPage(t *testing.T) {
 }
 
 func TestThePassphraseOnTheWebPageUnlocksClaude(t *testing.T) {
-	const passphrase, password = "made-up passphrase", "made-up-password"
+	const passphrase, password = "made-up passphrase", "made-up-password" //nolint:gosec // made up
 	relay := smtptest.Start(t)
 	e := operatorsEnv(t, relay, "1")
 	protect(t, e, relay, passphrase, password)

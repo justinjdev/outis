@@ -116,6 +116,11 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 	if _, lost := s.store.UnrecordedSendSince("broker", p.Profile.ID, b.ID); lost || (!last[b.ID].IsZero() && time.Since(last[b.ID]) < history.ResendCooldown) {
 		return map[string]any{"sent": false, "outcome": "skipped", "reason": "cooldown"}, nil
 	}
+	if why, err := p.Letters.Answered(p.Config, b); err != nil {
+		return nil, err
+	} else if why != "" {
+		return map[string]any{"sent": false, "outcome": "skipped", "reason": "changed", "note": why + " Nothing was sent. For another letter, prepare a new batch and let the user approve it."}, nil
+	}
 	count, err := s.store.CountSentSinceProfiles(p.Config.MailboxProfileIDs(p.Profile), time.Now().Add(-24*time.Hour))
 	if err != nil {
 		return nil, err
@@ -165,7 +170,7 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 	}
 	letter, cancel := untilSent(ctx)
 	defer cancel()
-	record, err := email.SendRemoval(letter, sender, engine, email.ChooseLetter(s.store, p.Config.Options.FollowUp, p.Config.RequestTemplate(p.Profile.Profile), p.Profile.ID, b, time.Now()), p.Profile, ec.From, b)
+	record, err := email.SendRemoval(letter, sender, engine, p.Letters.For(b), p.Profile, ec.From, b)
 	if err != nil {
 		// no record, so nothing was attempted and the claim needs no review
 		if releaseErr := s.store.RetryAutomationAction(p.Profile.ID, key); releaseErr != nil {

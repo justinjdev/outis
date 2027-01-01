@@ -383,12 +383,26 @@ func (f *FixedLetters) For(b broker.Broker) email.Letter { return f.letters[b.ID
 // LeftOut is asked right before the letter to b goes out: why b gets none after
 // all, or "". cfg has the settings of now.
 func (f *FixedLetters) LeftOut(cfg *config.Config, b broker.Broker) (string, error) {
+	return f.changed(cfg, b, func(st history.BrokerStatus) bool {
+		if f.due[b.ID] {
+			return !history.MatchesFilter("eligible", &st, time.Now(), cfg.Options.ResendRecheck())
+		}
+		return st.Status.MayHaveGone() && !st.LastSent.Equal(f.before[b.ID].LastSent)
+	})
+}
+
+// Answered is LeftOut for a letter the person may have approved trying again:
+// one sent since the start is theirs to judge, and only an answer counts.
+func (f *FixedLetters) Answered(cfg *config.Config, b broker.Broker) (string, error) {
+	return f.changed(cfg, b, func(history.BrokerStatus) bool { return false })
+}
+
+func (f *FixedLetters) changed(cfg *config.Config, b broker.Broker, written func(history.BrokerStatus) bool) (string, error) {
 	store := f.env.Store
 	if store == nil {
 		return "", nil
 	}
-	now := time.Now()
-	held, err := aireply.Holding(cfg, store, f.profile, now)
+	held, err := aireply.Holding(cfg, store, f.profile, time.Now())
 	if err != nil {
 		return "", err
 	}
@@ -399,16 +413,18 @@ func (f *FixedLetters) LeftOut(cfg *config.Config, b broker.Broker) (string, err
 	if err != nil {
 		return "", err
 	}
-	if st, known := statuses[b.ID]; known && f.due[b.ID] && !history.MatchesFilter("eligible", &st, now, cfg.Options.ResendRecheck()) {
+	if st, known := statuses[b.ID]; known && (written(st) || !unanswered(st.Pipeline) && st.Pipeline != f.before[b.ID].Pipeline) {
 		return "It is not due a letter any more: it answered, or was written to meanwhile.", nil
-	}
-	if st, was := statuses[b.ID], f.before[b.ID]; st.Pipeline != was.Pipeline || !st.LastSent.Equal(was.LastSent) {
-		return "It answered, or was written to meanwhile.", nil
 	}
 	if is, was := f.env.LetterFor(f.profile, b), f.letters[b.ID]; is.Template != was.Template || !is.Original.Equal(was.Original) {
 		return "It answered, or its deadline passed meanwhile, so this letter no longer fits.", nil
 	}
 	return "", nil
+}
+
+// unanswered reports a stage that says nothing about what the company did.
+func unanswered(stage history.PipelineStatus) bool {
+	return slices.Contains([]history.PipelineStatus{"", history.PipelineEmailSent, history.PipelineUnconfirmed}, stage)
 }
 
 // recheck reads the settings and the history again before the letter to b,

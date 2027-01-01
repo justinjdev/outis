@@ -91,8 +91,7 @@ func (e *Env) Letters(p config.NamedProfile) (LetterList, error) {
 // mayHaveGone reports a last letter that nobody knows the end of. Any answer
 // shows that it arrived.
 func mayHaveGone(b BrokerWithStatus) bool {
-	return b.Waiting && b.Status == string(history.StatusUnconfirmed) &&
-		slices.Contains([]history.PipelineStatus{"", history.PipelineEmailSent, history.PipelineUnconfirmed}, b.Stage)
+	return b.Waiting && b.Status == string(history.StatusUnconfirmed) && unanswered(b.Stage)
 }
 
 // begun finds the companies whose letter was started and not recorded: each is
