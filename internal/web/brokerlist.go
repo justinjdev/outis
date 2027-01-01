@@ -18,6 +18,8 @@ type (
 )
 
 // listBrokers is Env.BrokersFor for a page; see read for a history error.
+// Never send to what it returns: use Env.BrokersFor, which fails instead of
+// showing companies as never written to.
 func (s *Server) listBrokers(profileID string, q brokerQuery) (rows []BrokerWithStatus) {
 	_ = s.read(func(e *actions.Env) (err error) { rows, err = e.BrokersFor(profileID, q); return err })
 	return rows

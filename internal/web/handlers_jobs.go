@@ -84,14 +84,29 @@ func (s *Server) handleAPISendOne(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 
+	refuseUnreadable := func(err error) {
+		log.Printf("Error: not sending to %s, because the history can't be read: %v", br.ID, err)
+		writeFragment(w, http.StatusConflict, `<span class="text-error" translate="no" lang="en">`+historyUnreadable+`</span>`)
+	}
+
 	// Same rules as Send all: exclusions, regions and the resend cooldown.
-	if len(s.listBrokers(activeProfile.ID, brokerQuery{Status: "eligible", Only: []string{br.ID}, AllCountries: true})) == 0 {
+	eligible, err := s.act().BrokersFor(activeProfile.ID, brokerQuery{Status: "eligible", Only: []string{br.ID}, AllCountries: true})
+	if err != nil {
+		refuseUnreadable(err)
+		return
+	}
+	if len(eligible) == 0 {
 		writeFragment(w, http.StatusConflict, `<span class="text-warning">Not sent: excluded, outside your regions, or still inside the wait after its last request.</span>`)
 		return
 	}
 	if s.historyStore != nil {
 		limit := effectiveDailyLimit(cfg)
-		if n, err := s.historyStore.CountSentSinceProfiles(cfg.MailboxProfileIDs(activeProfile), time.Now().Add(-24*time.Hour)); err == nil && n >= limit {
+		n, err := s.historyStore.CountSentSinceProfiles(cfg.MailboxProfileIDs(activeProfile), time.Now().Add(-24*time.Hour))
+		if err != nil {
+			refuseUnreadable(err)
+			return
+		}
+		if n >= limit {
 			writeFragment(w, http.StatusConflict, fmt.Sprintf(`<span class="text-warning">Daily limit of %d emails reached. Try again later.</span>`, limit))
 			return
 		}
@@ -298,7 +313,12 @@ func (s *Server) sendSelection(r *http.Request, profileID string) ([]BrokerWithS
 	if errMsg != "" {
 		return nil, errMsg
 	}
-	toSend := slices.DeleteFunc(s.listBrokers(profileID, q), func(b BrokerWithStatus) bool { return strings.TrimSpace(b.Email) == "" })
+	rows, err := s.act().BrokersFor(profileID, q)
+	if err != nil {
+		log.Printf("Error: not sending, because the history can't be read: %v", err)
+		return nil, historyUnreadable
+	}
+	toSend := slices.DeleteFunc(rows, func(b BrokerWithStatus) bool { return strings.TrimSpace(b.Email) == "" })
 	history.SortBySendPriority(toSend, func(b BrokerWithStatus) time.Time { return b.LastSentAt })
 
 	if len(toSend) == 0 {
@@ -403,7 +423,9 @@ func (s *Server) processSendJob(job *Job, toSend []BrokerWithStatus, sender *ema
 		if n, err := s.historyStore.CountSentSinceProfiles(cfg.MailboxProfileIDs(activeProfile), time.Now().Add(-24*time.Hour)); err == nil {
 			alreadySentToday = n
 		} else {
-			log.Printf("Warning: failed to check daily send count, limit will only cover this run: %v", err)
+			job.StopWithError("history", historyUnreadable)
+			log.Printf("Job stopped: the history can't be read: %v", err)
+			return
 		}
 	}
 

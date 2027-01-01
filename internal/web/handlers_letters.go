@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -35,14 +36,10 @@ func (s *Server) operatorRows(profileID string) (rows []BrokerWithStatus, err er
 
 func canWrite(b BrokerWithStatus) bool { return actions.CanWrite(b) }
 
-// letters splits the operators into those with a letter to send and the rest.
+// letters splits rows, the operators, into those with a letter to send and the rest.
 // shown identifies exactly what the first group says and where it goes, so an
 // approval counts only for the text the person had in front of them.
-func (s *Server) letters(cfg *config.Config, p config.NamedProfile) (ready, others []letter, shown string, err error) {
-	rows, err := s.operatorRows(p.ID)
-	if err != nil {
-		return nil, nil, "", err
-	}
+func (s *Server) letters(cfg *config.Config, p config.NamedProfile, rows []BrokerWithStatus) (ready, others []letter, shown string, err error) {
 	h := sha256.New()
 	_, _ = fmt.Fprintf(h, "%q %q", p.ID, cfg.EmailForProfile(p).From)
 	for _, b := range rows {
@@ -77,7 +74,12 @@ func (s *Server) renderLetters(w http.ResponseWriter, r *http.Request, code int,
 		return
 	}
 	active := s.activeProfile(r)
-	ready, others, shown, err := s.letters(cfg, active)
+	rows, err := s.operatorRows(active.ID)
+	if err != nil {
+		http.Error(w, "Could not list the companies: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	ready, others, shown, err := s.letters(cfg, active, rows)
 	if err != nil {
 		http.Error(w, "Could not write the letters: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -145,7 +147,13 @@ func (s *Server) handleLettersSend(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusBadRequest, "Tick at least one company first.")
 		return
 	}
-	ready, _, shown, err := s.letters(cfg, active)
+	rows, err := s.act().OperatorRows(active.ID)
+	if err != nil {
+		log.Printf("Error: not sending, because the history can't be read: %v", err)
+		refuse(http.StatusConflict, historyUnreadable)
+		return
+	}
+	ready, _, shown, err := s.letters(cfg, active, rows)
 	if err != nil {
 		http.Error(w, "Could not write the letters: "+err.Error(), http.StatusInternalServerError)
 		return

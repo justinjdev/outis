@@ -91,7 +91,8 @@ func (s *Server) sendingLocked(profileID string) bool {
 }
 
 // read runs get, and when that fails again without the history: the pages then
-// show every broker as never written to rather than nothing at all.
+// show every broker as never written to rather than nothing at all. For pages
+// only: anything that sends must refuse on the error instead.
 func (s *Server) read(get func(*actions.Env) error) error {
 	e := s.act()
 	err := get(e)
