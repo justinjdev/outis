@@ -95,7 +95,9 @@
     return places.length > 1 ? 'unclear' : places.length ? places[0][0] : '';
   }
 
-  const secret = (e, text) => ['password', 'file'].includes(e.type) || SECRET_AUTOCOMPLETE.test(e.autocomplete || '') ||
+  // Read from the attribute: Firefox hides values it doesn't fill in itself, such as one-time-code.
+  const autocomplete = (e) => (e.getAttribute('autocomplete') || '').trim().toLowerCase().split(/\s+/).pop();
+  const secret = (e, text) => ['password', 'file'].includes(e.type) || SECRET_AUTOCOMPLETE.test(autocomplete(e)) ||
     SECRET_NAME.test(e.name || e.id || '') || SECRET.test(text);
 
   // kindOf is the detail a field asks for, or the reason it is left alone.
@@ -108,7 +110,7 @@
     if (['checkbox', 'radio', 'range', 'color'].includes(e.type)) return { reason: 'choice' };
     if (e.type === 'search' || e.type === 'url' || PERSON.test(groupsOf(e)) || WORKPLACE.test(groupsOf(e)) ||
       all.some((t) => PERSON.test(t) || WORKPLACE.test(t)) || THING.test(text)) return { reason: 'other' };
-    const signs = new Set([read(text), ...attributes.map(read), AUTOCOMPLETE[(e.autocomplete || '').split(' ').pop()],
+    const signs = new Set([read(text), ...attributes.map(read), AUTOCOMPLETE[autocomplete(e)],
       { email: 'email', tel: 'phone' }[e.type]].filter(Boolean));
     if (!text && attributes.some((t) => THING.test(t))) return { reason: 'other' };
     const kind = signs.size === 1 ? [...signs][0] : 'unclear';
@@ -210,8 +212,8 @@
     }
     let best = null;
     for (const [form, fields] of forms) {
-      fields.filter((f) => f.reason === 'yours').forEach((f) => leave(f, 'yours'));
       if (form.nodeType === 1 && elsewhere(form, fields)) continue;
+      fields.filter((f) => f.reason === 'yours').forEach((f) => leave(f, 'yours'));
       const known = fields.filter((f) => f.kind).length;
       if (!best || known > best.known) best = { known, fields };
     }
@@ -231,7 +233,7 @@
       const empty = f.e.tagName === 'SELECT'
         ? f.e.selectedIndex <= Math.max(0, [...f.e.options].findIndex((o) => o.defaultSelected))
         : f.e.value === '';
-      if (!empty && holds(f.e, value, f.kind)) report.filled.push(entry);
+      if (holds(f.e, value, f.kind)) report.filled.push(entry);
       else if (!empty) leave(f, 'has-value');
       else if (!now) report.offered.push(entry);
       else { put(f.e, value); written.push({ f, value, entry }); }

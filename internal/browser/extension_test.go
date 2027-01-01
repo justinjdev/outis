@@ -4,15 +4,19 @@
 package browser
 
 import (
+	"archive/zip"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -258,7 +262,7 @@ func TestPluginReportsWhatItLeft(t *testing.T) {
 	p := newPlugin(t)
 	p.form("sensitive")
 	report, _ := p.fill()
-	for _, label := range []string{"Social Security", "Passport", "Code from", "Card number", "Photo", "Password"} {
+	for _, label := range []string{"Social Security", "Passport", "Code from", "Card number", "Photo"} {
 		if got := report.reason(label); got != "yours" {
 			t.Errorf("%s: %q", label, got)
 		}
@@ -283,6 +287,16 @@ func TestPluginReportsWhatItLeft(t *testing.T) {
 	p.eval(`document.querySelector('[name=email]').value = 'mine@example.invalid'`, nil)
 	if report, _ = p.fill(); report.reason("E-mail") != "has-value" || p.values()["email"] != "mine@example.invalid" {
 		t.Errorf("text that was there: %+v %v", report, p.values())
+	}
+	// The password belongs to the login form beside it.
+	p.form("newsletter")
+	if report, _ = p.fill(); len(report.Left) != 0 {
+		t.Errorf("newsletter: %+v", report)
+	}
+	// A list that already shows the right country needs nothing.
+	p.open(p.url + "/page?html=" + url.QueryEscape(`<form><label>Email<input name=email></label><label>Country<select name=c><option>United States<option>Norway</select></label></form>`))
+	if report, _ = p.fill(); !slices.Equal(report.fields(false), []string{"country", "email"}) || len(report.Offered) != 0 {
+		t.Errorf("a country that is already right: %+v", report)
 	}
 	// Pressing again changes nothing and still says what is filled in.
 	p.form("required")
@@ -951,5 +965,76 @@ func TestPluginSheetRecords(t *testing.T) {
 	p.eval(`listener({type: 'record', broker: 'spokeo', profile: 'sam'})`, &got)
 	if !got["sent"] {
 		t.Errorf("a sheet that is done: %v", got)
+	}
+}
+
+func TestPluginPackage(t *testing.T) {
+	if goruntime.GOOS == "windows" {
+		t.Skip("the plugin is packed on a Mac or Linux")
+	}
+	if _, err := exec.LookPath("zip"); err != nil {
+		t.Skip("no zip here")
+	}
+	dir := t.TempDir()
+	if out, err := exec.Command("../../scripts/extension.sh", dir).CombinedOutput(); err != nil { //nolint:gosec // our own script
+		t.Fatalf("%v: %s", err, out)
+	}
+	z, err := zip.OpenReader(filepath.Join(dir, "outis-forms-0.1.0.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = z.Close() }()
+	files := map[string]string{}
+	for _, f := range z.File {
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[f.Name] = string(data)
+	}
+	want := []string{"background.js", "fields.js", "icon.svg", "manifest.json", "outis-page.js", "panel.css", "panel.html", "panel.js", "places.js"}
+	if got := slices.Sorted(maps.Keys(files)); !slices.Equal(got, want) {
+		t.Errorf("packed %v\nwant %v", got, want)
+	}
+
+	// More access, a connection or code from elsewhere is a decision, not a detail.
+	var m struct {
+		Permissions         []string
+		OptionalPermissions []string `json:"optional_permissions"`
+		HostPermissions     []string `json:"host_permissions"`
+		ContentScripts      []any    `json:"content_scripts"`
+	}
+	if err := json.Unmarshal([]byte(files["manifest.json"]), &m); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(m.Permissions, []string{"activeTab", "scripting", "storage", "alarms"}) || len(m.OptionalPermissions)+len(m.HostPermissions)+len(m.ContentScripts) > 0 {
+		t.Errorf("the plugin asks for %+v", m)
+	}
+	for name, text := range files {
+		if !strings.HasSuffix(name, ".js") && !strings.HasSuffix(name, ".html") {
+			continue
+		}
+		for _, bad := range []string{"fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "innerHTML", "eval(", "http://", "https://"} {
+			if strings.Contains(text, bad) {
+				t.Errorf("%s contains %s", name, bad)
+			}
+		}
+	}
+}
+
+// Firefox gives scripts "" for autocomplete values it doesn't fill in itself,
+// such as one-time-code and bday, so the plugin has to read the attribute.
+func TestPluginReadsAutocompleteAsFirefoxShowsIt(t *testing.T) {
+	p := newPlugin(t)
+	p.open(p.url + "/page?html=" + url.QueryEscape(`<form><label>Email<input name=email required></label><label>Your name<input name=code autocomplete="One-Time-Code" required></label>
+		<label>Your name<input name=code2 autocomplete="section-a one-time-code" required></label><input name=born type=date autocomplete=bday required></form>`))
+	p.eval(`Object.defineProperty(HTMLInputElement.prototype, 'autocomplete', {get: () => ''}); 0`, nil)
+	report, _ := p.fill()
+	if got := p.values(); !maps.Equal(got, map[string]string{"email": "sample@example.invalid"}) || report.reason("Your name") != "yours" || !slices.Equal(report.fields(true), []string{"date_of_birth"}) {
+		t.Errorf("filled in %v, report %+v", got, report)
 	}
 }
