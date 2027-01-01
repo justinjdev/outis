@@ -31,7 +31,7 @@ grep -c '^      countries:' data/brokers.yaml                   # scoped to a co
 go test ./cmd/outis -run TestPublicBrokerCounts -v
 ```
 
-On 2026-12-29 the list has 1,642 entries: 1,088 with an email address, 554 without (519 of those with an `opt_out_url`, 250 of them `device-id-only`; 35 with neither), and 352 scoped by `countries:`. `data/brokers-verified.yaml` has 344, `data/authorities.yaml` 61 and `data/social.yaml` 1,589 services. If a prune takes the total below 1,400, lower the claim in the README, the setup page template and `AGENTS.md` in the same change. No test checks the exact figures.
+On 2027-01-01 the list has 1,657 entries: 1,096 with an email address, 561 without (531 of those with an `opt_out_url`, 254 of them `device-id-only`; 30 with neither), and 352 scoped by `countries:`. `data/brokers-verified.yaml` has 344, `data/authorities.yaml` 61 and `data/social.yaml` 1,589 services. If a prune takes the total below 1,400, lower the claim in the README, the setup page template and `AGENTS.md` in the same change. No test checks the exact figures.
 
 ## Country scope
 
@@ -42,10 +42,10 @@ When a broker's own reply, privacy policy or registry entry says it holds data f
 The US state data-broker registries are public and worth mining for entries the
 list is missing. Each is a one-click download, not an API:
 
-- **California** (CPPA, DELETE Act): https://cppa.ca.gov/data_broker_registry; the largest, 600+ brokers. "Download Registration Information" is the current year's CSV (`registry.csv`); earlier years are `registry2025.csv`, `registry2024.csv` and `complete-reg-data-brokers.csv` (2020-2023). Scripted downloads time out, so use a browser. Columns: `Data broker name:`, `Data broker primary website:`, `Data broker primary contact email address:`
-- **Oregon** (Division of Financial Regulation): https://dfr.oregon.gov/business/licensing/data-broker-registry; search at `ordcbs.mylicense.com` (profession "DFR-Data Broker", license type "Data Broker", name blank), which lists each broker's opt-out email, website and instructions. Columns of the export: `FACILITY NAME`, `OPT OUT EMAIL`, `OPT OUT WEBSITE`. Check the export parses as CSV (a stray quote can break it)
-- **Texas** (Secretary of State): https://www.sos.texas.gov/statdoc/data-brokers.shtml; searchable, no bulk export found
-- **Vermont** (Secretary of State): https://sos.vermont.gov/data-brokers/; the page moved and 404s; find the current registry from the Secretary of State's site
+- **California** (CPPA, DELETE Act): https://cppa.ca.gov/data_broker_registry; the largest, 600+ brokers. "Download Registration Information" is the current year's CSV (`registry.csv`); earlier years are `registry2025.csv`, `registry2024.csv` and `complete-reg-data-brokers.csv` (2020-2023). It downloads by script (`https://cppa.ca.gov/data_broker_registry/registry.csv`, 631 rows on 2027-01-01); if that times out, use a browser. Columns: `Data broker name:`, `Data broker primary website:`, `Data broker primary contact email address:`
+- **Oregon** (Division of Financial Regulation): https://dfr.oregon.gov/business/licensing/data-broker-registry; search at `ordcbs.mylicense.com` (profession "DFR-Data Broker", license type "Data Broker", name blank), which lists each broker's opt-out email, website and instructions. The search asked for a CAPTCHA on 2027-01-01, so a person has to run it. Columns of the export: `FACILITY NAME`, `OPT OUT EMAIL`, `OPT OUT WEBSITE`. Check the export parses as CSV (a stray quote can break it)
+- **Texas** (Secretary of State): https://texas-sos.appianportalsgov.com/data-broker-registry; a table of filings (458 on 2027-01-01) with an Excel export. Open it in a browser. The older page on sos.texas.gov is gone
+- **Vermont** (Secretary of State): https://sos.vermont.gov/data-brokers/; the page moved and 404s. The search is at `bizfilings.vermont.gov/databrokersearch/Search` behind a CAPTCHA; a downloadable list is required from 2027
 - Connecticut (from 2027) and New Jersey (registry not operative until 2027) will add two more.
 
 Outside the US there is no public data-broker register to mine. Quebec's CAI publishes

@@ -1286,9 +1286,13 @@ brokers:
       name: Civis Analytics, Inc
       email: ""
       website: https://www.civisanalytics.com/
+      opt_out_url: https://docs.google.com/forms/d/e/1FAIpQLSfvUYww9wEK9Y4F6VY3nQtm0bBS8QTdcDthet6WAKDYqnnwHA/viewform
       region: us
       category: marketing
-      notes: dataprotection@civisanalytics.com replied that they cannot process requests until this form is completed (reply received 2026-08-20). Opt-out URL https://www.civisanalytics.com/privacy-policy/supplemental-privacy-notice/ returns 404 (2026-10-04) - cleared, needs a current form.
+      notes: 'Checked 2027-01-01: its privacy notice takes requests by this form (Google Forms), or for Californians by phone (877-788-5865). dataprotection@civisanalytics.com replied on 2026-08-20 that it cannot process a request until the form is completed.'
+      sources:
+        - https://www.civisanalytics.com/legal-pages/supplemental-privacy-notice
+      researched: "2027-01-01"
     - id: civitech
       name: Civitech
       email: jake.london@civitech.io
@@ -1813,9 +1817,13 @@ brokers:
       name: Digital Safety Products, LLC
       email: ""
       website: https://www.spyfly.com/
+      opt_out_url: https://www.spyfly.com/help-center/privacy-requests
       region: us
       category: marketing
-      notes: Reply (2026-08-24) said to submit the privacy request via "Do Not Sell My Personal Information" at the bottom of their homepage (no direct form link given) - email is not processed.
+      notes: The California data broker registry names this page for privacy requests (2027-01-01). The page itself is behind a bot check and was not read. A reply of 2026-08-24 said requests go through the website and email is not processed.
+      sources:
+        - https://cppa.ca.gov/data_broker_registry/registry.csv
+      researched: "2027-01-01"
     - id: digital-segment
       name: DIGITAL SEGMENT LLC
       email: info@digitalsegment.com
@@ -5093,9 +5101,14 @@ brokers:
       name: TL1MKT SL SL
       email: ""
       website: https://www.tl1mkt.com/
+      opt_out_url: https://www.tl1mkt.com/opt-out/
       region: us
-      category: marketing
-      notes: Email info@tl1mkt.com hard-bounced (2026-08-21) - address/domain invalid. Opt-out URL https://www.tl1mkt.com/opt-out.html returns 404 (2026-10-04) - cleared, needs a current form.
+      category: device-id-only
+      notes: 'Checked 2027-01-01: it says it stores no names, addresses, email addresses or phone numbers and needs your advertising ID to act; its policy lists device IDs, cookies, location and hashed emails. The page also takes an opt-out by email address. Questions go to privacy@tl1mkt.com; info@tl1mkt.com bounced on 2026-08-21.'
+      sources:
+        - https://www.tl1mkt.com/do-not-sell/
+        - https://www.tl1mkt.com/privacy/
+      researched: "2027-01-01"
     - id: t-mobile-usa
       name: T-MOBILE USA Inc
       email: mmp-privacy@t-mobile.com
@@ -5210,12 +5223,16 @@ brokers:
       category: marketing
       notes: GA-UC Holdings and Gravy Analytics now route through Unacast; both stale identities were consolidated under the current company and privacy channel on 2026-09-12.
     - id: unearth-campaigns
-      name: Unearth Campaigns LLC
+      name: Atlas Influence Targeting (Unearth Campaigns LLC)
       email: ""
-      website: https://www.unearthcampaigns.com/
+      website: https://atlasinfluence.com/
+      opt_out_url: https://atlasinfluence.com/privacy-choices/
       region: us
       category: marketing
-      notes: Auto-reply says "no longer able to process privacy requests submitted by email" (2026-08-21) - use the opt_out_url form instead. Opt-out URL https://www.unearthcampaigns.com/opt-out/ returns 404 (2026-10-04) - cleared, needs a current form.
+      notes: 'Now trades as Atlas Influence Targeting. Checked 2027-01-01: its policy takes requests by this form or by phone (855-242-2923). An auto-reply of 2026-08-21 said requests by email are no longer processed.'
+      sources:
+        - https://atlasinfluence.com/privacy-choices/
+      researched: "2027-01-01"
     - id: unity-technologies-sf
       name: Unity Technologies SF
       email: dpo@unity3d.com
@@ -5310,9 +5327,14 @@ brokers:
       name: Veraset LLC
       email: ""
       website: https://www.veraset.com/
+      opt_out_url: https://www.veraset.com/legal/do-not-sell-request
       region: us
-      category: marketing
-      notes: Auto-reply asks requester to complete identity verification via a portal linked in their reply before the request is processed (2026-08-21). Opt-out URL https://www.veraset.com/do-not-sell-my-personal-information returns 404 (2026-10-04) - cleared, needs a current form.
+      category: device-id-only
+      notes: 'Checked 2027-01-01: the form needs your advertising ID, and its policy lists device IDs, location and hashed emails, with no names. An auto-reply of 2026-08-21 sent email requests to an identity check in a portal.'
+      sources:
+        - https://www.veraset.com/legal/do-not-sell-request
+        - https://www.veraset.com/legal/privacy-policy
+      researched: "2027-01-01"
     - id: versium-analytics
       name: Versium Analytics, Inc
       email: optout@versium.com
@@ -16115,3 +16137,90 @@ brokers:
       sources:
         - https://rmtlabs.ai/privacy
       researched: "2026-12-31"
+    - id: cmi-media
+      name: CMI Media Group (CMI Media, LLC)
+      email: privacy-support@cmimediagroup.com
+      website: https://cmimediagroup.com/
+      opt_out_url: https://cmimediagroup.com/your-privacy-choices/
+      region: us
+      category: marketing
+      notes: 'Checked 2027-01-01: its services privacy policy takes access, correction and deletion requests at this address, and lists names, postal and email addresses, device IDs and health professional IDs. It is in the Texas data broker registry.'
+      sources:
+        - https://cmimediagroup.com/services-privacy-policy/
+      researched: "2027-01-01"
+    - id: glasshouse
+      name: GlassHouse Inc
+      email: privacyrequest@glasshousepro.com
+      website: https://www.glasshousepro.com/
+      region: us
+      category: marketing
+      notes: 'Checked 2027-01-01: its privacy policy says it licenses property and contact data about identifiable homeowners, and takes requests at this address. It is in the Texas data broker registry.'
+      sources:
+        - https://www.glasshousepro.com/privacy-policy
+      researched: "2027-01-01"
+    - id: market-approach-consulting
+      name: Market Approach Consulting LLC
+      email: ""
+      website: https://www.marketapproach.net/
+      opt_out_url: https://www.marketapproach.net/PrivacyRequest
+      region: us
+      category: marketing
+      notes: 'Checked 2027-01-01: its privacy policy says it resells names, addresses, emails, phone numbers and household data, and takes requests by this form. It is in the Texas data broker registry.'
+      sources:
+        - https://www.marketapproach.net/Privacy
+      researched: "2027-01-01"
+    - id: rotto
+      name: Rotto (Migrate Mate Inc.)
+      email: ""
+      website: https://rotto.com/
+      opt_out_url: https://rotto.com/privacy-request
+      region: us
+      category: marketing
+      notes: 'Checked 2027-01-01: its data broker notice covers professional profiles, emails and phone numbers, and takes requests by this form. privacy@rotto.com is named for questions, appeals and bulk requests by agents. It is in the Texas data broker registry.'
+      sources:
+        - https://rotto.com/data-broker-notice
+      researched: "2027-01-01"
+    - id: seedglass
+      name: Seedglass Inc.
+      email: privacy@seedglass.com
+      website: https://seedglass.com/
+      opt_out_url: https://app.seedglass.com/privacy-request
+      region: us
+      category: marketing
+      notes: 'Checked 2027-01-01: it keeps recruiting data about professionals, and takes requests by its form or at this address. It is in the Texas data broker registry.'
+      sources:
+        - https://app.seedglass.com/privacy-request
+      researched: "2027-01-01"
+    - id: vintel-ai
+      name: Vintel AI Corp
+      email: privacy@vintelai.com
+      website: https://vintelai.com/
+      opt_out_url: https://vintelai.com/optout
+      region: us
+      category: marketing
+      notes: 'Checked 2027-01-01: its privacy policy covers names, addresses, emails and phone numbers of consumers and business contacts, and takes opt-outs at this address or by its form. It is in the Texas data broker registry.'
+      sources:
+        - https://vintelai.com/privacy-policy
+      researched: "2027-01-01"
+    - id: dayzero-leads
+      name: DayZero Leads (Passive Streams, LLC)
+      email: ""
+      website: https://www.dayzeroleads.com/
+      opt_out_url: https://app.dayzeroleads.com/opt-out
+      region: us
+      category: marketing
+      notes: 'Checked 2027-01-01: it sells leads on people named in state business filings (registered agents and officers), and takes requests by this form. It is in the Texas data broker registry.'
+      sources:
+        - https://www.dayzeroleads.com/privacy-rights
+      researched: "2027-01-01"
+    - id: displaylogix
+      name: DisplayLogix LLC
+      email: ""
+      website: https://www.display-logix.com/
+      opt_out_url: https://app.termly.io/dsar/e1b589c9-c7f6-47c3-a7b4-e57e3c79f883
+      region: us
+      category: device-id-only
+      notes: 'Checked 2027-01-01: its registration says it holds advertising IDs and location that are not tied to a name, phone number or email address.'
+      sources:
+        - https://texas-sos.appianportalsgov.com/data-broker-registry
+      researched: "2027-01-01"

@@ -23,6 +23,15 @@ Registry registration proves broker status, so only the channel is missing.
 - **Left out:** Vistaview (only privacy address is in SMS help text; a real-estate app), Worldwide Information (support@ only), PeekYou (its opt-out page now shows a lawsuit domain notice, not a form), Trelize, Validinfo and Infocrédit (no address or form on the pages read), Blue Data (only an aol.com mailbox for rights requests; unsubscribe@ is for email only), Postalytics (not a broker).
 - **Still open:** Venpath, Institute for Police Conduct and RMT Labs (site did not load; worth trying in a browser). Venpath publishes an opt-out form: find its exact URL and add it as a form-only entry.
 
+## Registry check (2027-01-01)
+
+- **California:** all 631 rows of the current CSV are covered.
+- **Texas:** 458 filings, 19 companies not matched: 13 new, 5 already covered above (Blue Data, Postalytics, Vistaview and Worldwide Information are left out, Institute for Police Conduct is still open) and one renamed (Unearth Campaigns is now Atlas Influence Targeting).
+  - **Added (8):** CMI Media Group, DayZero Leads, DisplayLogix, GlassHouse, Market Approach Consulting, Rotto, Seedglass and Vintel AI.
+  - **Left out (5):** American Treasury Tax Solutions (data on businesses, no privacy page or request route), Lara Agency (one insurance agent, holds only people who asked it for a quote), Titan Locators (holds only people who filled in its own forms, no request route), HD Signals / Texas Listing Watch (listing agents' business contacts; says it does not remove public records on request) and Telgrow (dialer software that passes requests to its customers).
+- **Request page corrected:** Atlas Influence Targeting, Civis Analytics, TL1MKT, Veraset and SpyFly (Digital Safety Products). SpyFly's page is behind a bot check, so its address comes from the California registry.
+- **Oregon and Vermont:** not read, because both searches ask for a CAPTCHA.
+
 ## Not added on purpose
 
 Phone carriers (13: an opt-out of data sharing, not erasure), about 129 account platforms (belong in `data/social.yaml`), 16 China/Hong Kong/Taiwan services (outside the current focus), JJGarrett Holdings (its policy says it does not sell), Disco and WINR (cookie sharing only), and Happydemics (ad-effectiveness surveys; added 2026-12-22 and removed 2026-12-28 after its data protection officer wrote that it is not a data broker, and its policy names contact details only for website visitors and leads).
