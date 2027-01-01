@@ -57,6 +57,19 @@ exec runuser -u outis -- /opt/outis/outis "\$@"
 EOF
 chmod 755 /usr/local/bin/outis
 
+# All that Claude's SSH key can run, and the login shell of outis while there is
+# one (proxmox.sh, OUTIS_CLAUDE_KEY). It must never look at its arguments or at
+# SSH_ORIGINAL_COMMAND: they are what the other side asked for.
+cat > /opt/outis/assistant <<EOF
+#!/bin/sh
+set -a
+. $settings
+set +a
+cd $home
+exec /opt/outis/outis mcp
+EOF
+chmod 755 /opt/outis/assistant
+
 cat > /etc/systemd/system/outis.service <<EOF
 [Unit]
 Description=Outis, asks data brokers to delete you
