@@ -6,7 +6,9 @@ package actions
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -14,10 +16,13 @@ import (
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/formreply"
+	"github.com/justinjdev/outis/internal/history"
 )
 
 const (
 	excludedBrokers = "options.excluded_brokers"
+	excludedKinds   = "options.excluded_categories"
+	customTemplate  = "options.custom_template"
 	replyLetters    = "ai_replies.letters"
 	formReply       = "options.form_reply_approved"
 )
@@ -136,7 +141,7 @@ func (e *Env) planSettings(cfg *config.Config, in []Setting) (SettingsPlan, erro
 	if err != nil {
 		return plan, err
 	}
-	if err := e.startBlocked(cfg, after); err != nil {
+	if err := e.StartBlocked(cfg, after); err != nil {
 		return plan, err
 	}
 	for _, s := range in {
@@ -161,9 +166,20 @@ func SettingPage(name string) string {
 
 // set puts one setting in c, which starts as a copy of cfg.
 func (e *Env) set(cfg, c *config.Config, s Setting) error {
+	if err := plainText(s); err != nil {
+		return err
+	}
 	value := s.Value
+	k, _ := config.LookupKey(s.Name)
+	if strings.TrimSpace(value) == k.Get(cfg) { // also one the file holds but that can't be set here
+		return nil
+	}
 	var err error
 	switch s.Name {
+	case excludedKinds:
+		if err := e.checkKinds(cfg, c, value); err != nil {
+			return err
+		}
 	case excludedBrokers:
 		if value, err = e.brokerIDs(cfg, c, value); err != nil {
 			return err
@@ -188,31 +204,30 @@ func (e *Env) set(cfg, c *config.Config, s Setting) error {
 			return fmt.Errorf("%q is not true or false", s.Value)
 		}
 	}
-	k, _ := config.LookupKey(s.Name)
 	return k.Set(c, value)
+}
+
+// plainText refuses what a person reading the value would not see. Only the
+// text of a letter has more than one line.
+func plainText(s Setting) error {
+	value := strings.TrimSpace(strings.ReplaceAll(s.Value, "\r\n", "\n"))
+	if history.HasHidden(value) {
+		return errors.New("the value holds characters that can't be seen. Write it again in plain text")
+	}
+	if s.Name != customTemplate && strings.ContainsAny(value, "\n\t") {
+		return errors.New("the value can't have line breaks or tabs")
+	}
+	return nil
 }
 
 // brokerIDs is a list of companies to skip, by ID. What was in the list already
 // stays as it was written; anything new must be a company Outis knows, because
 // a misspelled one would still be written to.
 func (e *Env) brokerIDs(cfg, c *config.Config, value string) (string, error) {
-	var known []broker.Broker
-	if e.Brokers != nil {
-		known = e.Brokers.Brokers
-	}
-	if db, err := Relist(e.BrokerOverride, cfg, c); err != nil {
+	known, err := e.knownBrokers(cfg, c)
+	if err != nil {
 		return "", err
-	} else if db != nil {
-		known = db.Brokers
 	}
-	if e.BrokerOverride == "" { // the people-search letters use this list
-		db, err := broker.BuiltIn()
-		if err != nil {
-			return "", err
-		}
-		known = slices.Concat(known, db.Brokers)
-	}
-
 	var ids, unknown []string
 	for _, v := range filled(strings.Split(value, ",")) {
 		same := func(s string) bool { return strings.EqualFold(s, v) }
@@ -237,6 +252,49 @@ func (e *Env) brokerIDs(cfg, c *config.Config, value string) (string, error) {
 		return "", fmt.Errorf("no company with the ID or name %q. Use the IDs from the broker list", strings.Join(unknown, ", "))
 	}
 	return strings.Join(ids, ","), nil
+}
+
+// knownBrokers is every company c could write to.
+func (e *Env) knownBrokers(cfg, c *config.Config) ([]broker.Broker, error) {
+	var known []broker.Broker
+	if e.Brokers != nil {
+		known = e.Brokers.Brokers
+	}
+	if db, err := Relist(e.BrokerOverride, cfg, c); err != nil {
+		return nil, err
+	} else if db != nil {
+		known = db.Brokers
+	}
+	if e.BrokerOverride == "" { // the people-search letters use this list
+		db, err := broker.BuiltIn()
+		if err != nil {
+			return nil, err
+		}
+		known = slices.Concat(known, db.Brokers)
+	}
+	return known, nil
+}
+
+// checkKinds is brokerIDs for kinds of company: a misspelled one would exclude
+// nobody.
+func (e *Env) checkKinds(cfg, c *config.Config, value string) error {
+	known, err := e.knownBrokers(cfg, c)
+	if err != nil {
+		return err
+	}
+	kinds := map[string]bool{}
+	for _, b := range known {
+		if b.Category != "" {
+			kinds[strings.ToLower(b.Category)] = true
+		}
+	}
+	had := broker.Set(cfg.Options.ExcludedCategories)
+	for _, v := range filled(strings.Split(strings.ToLower(value), ",")) {
+		if !kinds[v] && !had[v] {
+			return fmt.Errorf("no kind of company called %q. There are %s", v, strings.Join(slices.Sorted(maps.Keys(kinds)), ", "))
+		}
+	}
+	return nil
 }
 
 // SettingsState stands for every setting, without any secret.

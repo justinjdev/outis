@@ -95,8 +95,8 @@ func TestUnlockSuccessDoesNotUseGlobalBucket(t *testing.T) {
 	}
 }
 
-// Cancel frees the job slot while the cancelled job still holds the lock.
-func TestSendAllWhileCancelledJobStillFinishing(t *testing.T) {
+// The lock doesn't say who holds it: a cycle of this server, or something else.
+func TestSendAllWhileSomethingElseSends(t *testing.T) {
 	s := sendServer(t, smtptest.Start(t))
 	release, locked, err := schedule.TryLock(s.dataDir)
 	if err != nil || !locked {
@@ -105,7 +105,7 @@ func TestSendAllWhileCancelledJobStillFinishing(t *testing.T) {
 	defer release()
 
 	rec := post(t, s, "/api/send-all", nil)
-	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "previous send is still finishing") {
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "outside this page, for example an automatic run") {
 		t.Fatalf("lock held, no cycle: %d %s", rec.Code, rec.Body.String())
 	}
 

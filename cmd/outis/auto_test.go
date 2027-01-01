@@ -181,3 +181,17 @@ email:
 		t.Errorf("sentSince = %d, want 2", n)
 	}
 }
+
+// Automation can be on for someone added later, who never confirmed what
+// sending does. The cycle itself must not write for them.
+func TestCycleWaitsForTheFirstConfirmation(t *testing.T) {
+	rl := smtptest.Start(t)
+	e := newCLIEnv(t, strings.Replace(relayConfig(rl, sendingCycles), "first-send-default", "other", 1))
+	out, err := e.run(t, "", "auto", "--once")
+	if err == nil || !strings.Contains(err.Error(), "Before your first send") {
+		t.Errorf("err = %v\n%s", err, out)
+	}
+	if n := len(rl.Data()); n != 0 {
+		t.Errorf("%d letters sent", n)
+	}
+}

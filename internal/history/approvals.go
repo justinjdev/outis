@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 )
 
@@ -37,6 +38,7 @@ func (s *Store) CreateBatchApproval(a BatchApproval) error {
 	if _, err := s.exec(`DELETE FROM batch_approvals WHERE expires_at < ?`, time.Now().Add(-24*time.Hour)); err != nil {
 		return err
 	}
+	s.forgetEnded()
 	_, err := s.exec(`INSERT INTO batch_approvals (plan_id, profile_id, digest, preview, created_at, expires_at)
 		VALUES (?, ?, ?, ?, ?, ?)`, a.PlanID, normalizeProfileID(a.ProfileID), a.Digest, a.Preview, time.Now().UTC(), a.ExpiresAt.UTC())
 	return err
@@ -69,6 +71,7 @@ func (s *Store) ConsumeBatchApproval(profileID, planID, digest string) error {
 	if n, _ := r.RowsAffected(); n == 0 {
 		return ErrNoPendingApproval
 	}
+	s.forgetEnded()
 	return nil
 }
 
@@ -97,21 +100,58 @@ func (s *Store) DeclineBatch(planID string) error {
 	if n, _ := r.RowsAffected(); n == 0 {
 		return ErrNoPendingApproval
 	}
+	s.forgetEnded()
 	return nil
+}
+
+// takenBack stands in approved_by of a request that a stop ended.
+const takenBack = "stopped"
+
+// TakeBackOpen ends every request of one kind (AskKinds) the profile has open,
+// approved ones that were not used included: what they ask for was stopped, by
+// the person or by an assistant for them. That is no answer, so the same may be
+// asked again at once.
+func (s *Store) TakeBackOpen(profileID, kind string) error {
+	now := time.Now().UTC()
+	_, err := s.exec(`UPDATE batch_approvals SET consumed_at = ?, approved_at = NULL, approved_by = '`+takenBack+`'
+		WHERE profile_id = ? AND consumed_at IS NULL AND expires_at > ?
+		AND CASE WHEN json_valid(preview) THEN json_extract(preview, '$.ask.kind') END = ?`, now, normalizeProfileID(profileID), now, kind)
+	s.forgetEnded()
+	return err
 }
 
 // WithdrawApproval takes a request away that nobody answered.
 func (s *Store) WithdrawApproval(planID string) error {
 	now := time.Now().UTC()
 	_, err := s.exec(`UPDATE batch_approvals SET expires_at = ? WHERE plan_id = ? AND approved_at IS NULL AND consumed_at IS NULL AND expires_at > ?`, now, planID, now)
+	s.forgetEnded()
 	return err
+}
+
+// forgetEnded empties the questions that are over, which can quote a birth
+// date or a reply. ApprovedSend still needs the letters that were sent, and of a
+// batch that was begun which companies it writes to. The answer itself is
+// already stored, so a failure here is only logged.
+func (s *Store) forgetEnded() {
+	if _, err := s.exec(`UPDATE batch_approvals SET preview = json_object('used', json('true'), 'ask', json_object('kind', 'batch'), 'emails',
+			json((SELECT json_group_array(json_object('broker_id', json_extract(value, '$.broker_id'))) FROM json_each(preview, '$.emails'))))
+		WHERE approved_at IS NOT NULL AND consumed_at IS NOT NULL
+		AND CASE WHEN json_valid(preview) THEN json_extract(preview, '$.ask.kind') = 'batch' AND json_type(preview, '$.used') IS NULL AND json_array_length(preview, '$.emails') > 0 END`); err != nil {
+		log.Printf("Warning: could not shorten answered questions in the history: %v", err)
+	}
+	if _, err := s.exec(`UPDATE batch_approvals SET preview = '{}'
+		WHERE preview != '{}' AND (consumed_at IS NOT NULL OR expires_at <= ?)
+		AND CASE WHEN json_valid(preview) THEN IFNULL(json_extract(preview, '$.ask.kind'), '') ELSE '' END != 'letters'
+		AND CASE WHEN json_valid(preview) THEN json_type(preview, '$.used') END IS NULL`, time.Now().UTC()); err != nil {
+		log.Printf("Warning: could not clear answered questions from the history: %v", err)
+	}
 }
 
 // DeclinedSince reports whether the person said no to this exact digest after t.
 func (s *Store) DeclinedSince(profileID, digest string, t time.Time) (bool, error) {
 	var n int
 	err := s.queryRow(`SELECT COUNT(*) FROM batch_approvals
-		WHERE profile_id = ? AND digest = ? AND approved_at IS NULL AND consumed_at > ?`, normalizeProfileID(profileID), digest, t.UTC()).Scan(&n)
+		WHERE profile_id = ? AND digest = ? AND approved_at IS NULL AND consumed_at > ? AND approved_by <> '`+takenBack+`'`, normalizeProfileID(profileID), digest, t.UTC()).Scan(&n)
 	return n > 0, err
 }
 

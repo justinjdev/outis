@@ -6,6 +6,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +16,8 @@ import (
 	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/aireply"
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/formreply"
+	"github.com/justinjdev/outis/internal/schedule"
 	"github.com/justinjdev/outis/internal/testenv"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -83,7 +86,8 @@ type settingsClient struct {
 	*Service
 	cs       *mcp.ClientSession
 	word     string
-	messages []string
+	messages []string // boxes
+	paged    []string // questions answered on the page
 }
 
 func newSettingsClient(t *testing.T, s *Service) *settingsClient {
@@ -114,6 +118,14 @@ func (c *settingsClient) ok(t *testing.T, tool string, args m) map[string]any {
 	t.Helper()
 	out, problem := c.call(t, tool, args)
 	if out["waiting"] == true && out["where"] == "page" {
+		for _, row := range pendingRows(t, c.Service) {
+			var q struct{ Ask ask }
+			if err := json.Unmarshal([]byte(row.Preview), &q); err != nil {
+				t.Fatal(err)
+			}
+			message, _ := boxMessage(row.ProfileID, q.Ask)
+			c.paged = append(c.paged, message)
+		}
 		approveAllPending(t, c.Service)
 		out, problem = c.call(t, tool, args)
 	}
@@ -227,6 +239,53 @@ func TestSaveProfileKeepsWhatIsLeftOutAndClearsWhatIsEmpty(t *testing.T) {
 	}
 }
 
+// A yes to a date of birth must not tell the assistant whether it guessed right.
+func TestGuessingTheDateOfBirth(t *testing.T) {
+	c := newSettingsClient(t, testService(t))
+	c.outside(t, func(cfg *config.Config) { cfg.Profiles[0].DateOfBirth = "1990-01-02" })
+	var answers []string
+	for _, guess := range []string{"1991-01-02", "1990-01-02"} {
+		c.word = "Don't save"
+		no, _ := c.call(t, "save_profile", m{"date_of_birth": guess})
+		raw, _ := json.Marshal(no)
+		answers = append(answers, string(raw)+strings.ReplaceAll(c.messages[len(c.messages)-1], guess, "GUESS"))
+	}
+	if answers[0] != answers[1] || len(c.messages) != 2 || strings.Contains(c.messages[0], "1990") {
+		t.Errorf("a right guess looks different:\n%s\n%s", answers[0], answers[1])
+	}
+	c.word = "Save"
+	if out := c.ok(t, "save_profile", m{"date_of_birth": "1990-01-02", "city": "Oslo"}); out["saved"] != true || !strings.Contains(c.messages[2], "Date of birth") {
+		t.Errorf("%v, %q", out, c.messages[2])
+	}
+}
+
+// What setup picks for the first profile is part of the question.
+func TestFirstProfileQuestionCoversTheDefaults(t *testing.T) {
+	dir := t.TempDir()
+	testenv.SetHome(t, dir)
+	s, err := New(Options{ConfigPath: filepath.Join(dir, "config.yaml")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	v := func(s string) *string { return &s }
+	in := profileInput{FirstName: v("Pat"), LastName: v("Example"), Email: v("pat@example.org")}
+	states := map[string]string{}
+	for name, o := range map[string]config.Options{"plain": {Template: "gdpr"}, "template": {Template: "ccpa"}, "regions": {Template: "gdpr", Regions: []string{"us"}}} {
+		if err := config.Save(s.opts.ConfigPath, &config.Config{Options: o}); err != nil {
+			t.Fatal(err)
+		}
+		a, _, err := s.planProfile(context.Background(), in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if other, taken := states[a.State]; taken {
+			t.Errorf("%s and %s give the same question", name, other)
+		}
+		states[a.State] = name
+	}
+}
+
 func TestSaveProfileAsksAgainWhenTheProfileChanged(t *testing.T) {
 	c := newSettingsClient(t, testService(t))
 	c.word = "Don't save"
@@ -309,7 +368,7 @@ func TestChangeSettingsRefusals(t *testing.T) {
 	before, _ := os.ReadFile(c.opts.ConfigPath)
 	for name, want := range map[string]string{
 		"email.smtp.host": "Settings page", "inbox.server": "Settings page", "ai_replies.daily_to": "Settings page", "schedule.all_brokers": "Letters page",
-		"options.nope": "no setting", "options.daily_send_limit": "whole number",
+		"options.nope": "no setting", "options.daily_send_limit": "whole number", "options.excluded_categories": "people-search",
 	} {
 		if _, problem := c.call(t, "change_settings", set("options.minimal_details", "true", name, "x")); !strings.Contains(problem, want) {
 			t.Errorf("%s: %s", name, problem)
@@ -317,6 +376,11 @@ func TestChangeSettingsRefusals(t *testing.T) {
 	}
 	if _, problem := c.call(t, "change_settings", set("options.excluded_brokers", "won")); !strings.Contains(problem, "no company") {
 		t.Errorf("a misspelled company: %s", problem)
+	}
+	for _, hidden := range []string{"two\u200b", "t\u202ewo", "one\ntwo"} { // these would be free
+		if _, problem := c.call(t, "change_settings", set("options.excluded_brokers", hidden)); !strings.Contains(problem, "can't") {
+			t.Errorf("%q: %s", hidden, problem)
+		}
 	}
 	if after, _ := os.ReadFile(c.opts.ConfigPath); string(after) != string(before) || len(c.messages) != 0 {
 		t.Error("something was saved or asked")
@@ -335,12 +399,12 @@ func TestTurningOffAsksWhileCyclesSend(t *testing.T) {
 					cfg.Schedule.SendRequests = sends
 				})
 				c.ok(t, "change_settings", set(name, value))
-				if asked := len(c.messages) == 1; asked != sends {
+				if asked := len(c.questions(t)) == 1; asked != sends {
 					t.Errorf("cycles send: %v, asked: %v", sends, asked)
 				}
 			}
-			if len(c.messages) == 1 && !strings.Contains(c.messages[0], "write again to a company that already answered") {
-				t.Errorf("it doesn't say why: %s", c.messages[0])
+			if asked := c.questions(t); len(asked) == 1 && !strings.Contains(asked[0], "write again to a company that already answered") {
+				t.Errorf("it doesn't say why: %s", asked[0])
 			}
 		})
 	}
@@ -379,8 +443,8 @@ func TestStartingToSendSaysHowManyCompanies(t *testing.T) {
 	})
 	c.ok(t, "change_settings", set("schedule.send_requests", "true", "options.excluded_brokers", "two"))
 	// one company is left, for two people
-	if len(pendingRows(t, s)) != 0 || len(c.messages) != 1 || !strings.Contains(c.messages[0], "write to 2 companies, up to 30 emails a day") {
-		t.Errorf("boxes: %q", c.messages)
+	if asked := c.questions(t); len(asked) != 1 || !strings.Contains(asked[0], "write to 1 company, up to 30 requests a day") {
+		t.Errorf("asked: %q", asked)
 	}
 }
 
@@ -399,16 +463,217 @@ func TestAutomationTool(t *testing.T) {
 		t.Errorf("off: %q", c.messages)
 	}
 
-	old := canSchedule
-	t.Cleanup(func() { canSchedule = old })
-	canSchedule = func(*actions.Env) error { return nil }
-	c.word = "Don't save"
-	if out, _ := c.call(t, "change_settings", m{"automation": "computer"}); out["declined"] != true || len(c.messages) != 2 || !strings.Contains(c.messages[1], "even when Outis is closed") {
-		t.Errorf("the computer's scheduler: %v, %q", out, c.messages)
-	}
 	s.demo = &demoState{}
 	if _, problem := c.call(t, "change_settings", m{"automation": "computer"}); !strings.Contains(problem, "demo") {
 		t.Errorf("in the demo: %s", problem)
+	}
+}
+
+// fakeScheduler stands in for the computer's own scheduler.
+type fakeScheduler struct {
+	installed bool
+	did       []string
+	fail      error
+}
+
+func useFakeScheduler(t *testing.T) *fakeScheduler {
+	t.Helper()
+	f := &fakeScheduler{}
+	oldOS, oldJob, oldSupported := computerSchedule, actions.NewJob, actions.SchedulerSupported
+	t.Cleanup(func() { computerSchedule, actions.NewJob, actions.SchedulerSupported = oldOS, oldJob, oldSupported })
+	actions.SchedulerSupported = func() bool { return true }
+	actions.NewJob = func(c *config.Config, path string) (schedule.Job, error) {
+		return schedule.Job{ConfigPath: path, Hours: c.Schedule.Hours()}, nil
+	}
+	do := func(what string, installed bool) error {
+		f.did = append(f.did, what)
+		if f.fail == nil {
+			f.installed = installed
+		}
+		return f.fail
+	}
+	computerSchedule = func(*actions.Env) actions.OSSchedule {
+		return actions.OSSchedule{
+			Installed: func() bool { return f.installed },
+			Install:   func(schedule.Job) error { return do("install", true) },
+			Remove:    func() error { return do("remove", false) },
+		}
+	}
+	return f
+}
+
+func TestAutomationByTheComputer(t *testing.T) {
+	c := newSettingsClient(t, testService(t))
+	f := useFakeScheduler(t)
+	c.word = "Don't save"
+	if out, _ := c.call(t, "change_settings", m{"automation": "computer"}); out["declined"] != true && out["where"] != "page" || len(f.did) != 0 {
+		t.Fatalf("without a yes: %v, %q", out, f.did)
+	}
+	c = newSettingsClient(t, testService(t))
+	if out := c.ok(t, "change_settings", m{"automation": "computer"}); out["saved"] != true || !f.installed || c.config(t).Schedule.Enabled {
+		t.Errorf("computer: %v, did %q", out, f.did)
+	}
+	if asked := c.questions(t); len(asked) != 1 || !strings.Contains(asked[0], "even when Outis is closed") {
+		t.Errorf("asked %q", asked)
+	}
+	if _, problem := c.call(t, "change_settings", m{"automation": "app"}); !strings.Contains(problem, "Turn automation off first") || c.config(t).Schedule.Enabled {
+		t.Errorf("app while the computer runs it: %s", problem)
+	}
+
+	c.outside(t, func(cfg *config.Config) { cfg.Schedule.Enabled = true })
+	f.fail = errors.New("no permission")
+	out := c.ok(t, "change_settings", m{"automation": "off"})
+	note, _ := out["note"].(string)
+	raw, _ := json.Marshal(out["changed"])
+	if c.config(t).Schedule.Enabled || !f.installed || string(raw) != `[{"after":"false","before":"true","name":"schedule.enabled"}]` ||
+		!strings.Contains(note, "no permission") || !strings.Contains(note, "now on by this computer's scheduler") {
+		t.Errorf("half off: %v", out)
+	}
+	if _, problem := c.call(t, "change_settings", m{"automation": "off"}); !strings.Contains(problem, "no permission") {
+		t.Errorf("nothing done: %s", problem)
+	}
+	f.fail = nil
+	if out := c.ok(t, "change_settings", m{"automation": "off"}); out["saved"] != true || out["note"] != nil || f.installed {
+		t.Errorf("off: %v, did %q", out, f.did)
+	}
+}
+
+// A config that can't be saved must not cost the person the job they have.
+func TestAutomationOffSavesFirst(t *testing.T) {
+	c := newSettingsClient(t, testService(t))
+	f := useFakeScheduler(t)
+	f.installed = true
+	c.outside(t, func(cfg *config.Config) { cfg.Schedule.Enabled = true })
+	if err := os.Chmod(c.opts.ConfigPath, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	if _, problem := c.call(t, "change_settings", m{"automation": "off"}); problem == "" || !f.installed || len(f.did) != 0 {
+		t.Errorf("%s, did %q", problem, f.did)
+	}
+}
+
+// questions is everything the person was asked so far, in boxes and on the page.
+func (c *settingsClient) questions(t *testing.T) []string {
+	t.Helper()
+	asked := slices.Clone(c.messages)
+	return append(asked, c.paged...)
+}
+
+// Each thing an automatic run does is named, wherever it is started.
+func TestQuestionsSayWhatRunsDo(t *testing.T) {
+	const reach, mailbox, claude = "Automatic runs write to 2 companies", "check your mailbox", "give the answers to Claude"
+	const letters, form, daily = "the letters you approved", "your approved reply about web forms", "email you once a day"
+	const none, nothing = "send no new requests", "nothing to do now: no mailbox"
+	const again = "may then write again to a company that already answered"
+	const elsewhere = "outside Texas law it only waits where you replied yourself"
+	const moves, account = "move handled answers to another folder", "No mail account is connected yet, so none of these emails go out"
+	all := []string{moves, account, reach, mailbox, claude, letters, form, daily, none, nothing, again, elsewhere, "Off then"}
+	texas := func(cfg *config.Config) {
+		for i := range cfg.Profiles {
+			cfg.Profiles[i].Country, cfg.Profiles[i].State = "US", "TX"
+		}
+	}
+	approve := func(ids ...string) func(*config.Config) {
+		return func(cfg *config.Config) {
+			cfg.AIReplies.Letters = nil
+			for _, id := range ids {
+				cfg.AIReplies.Letters = append(cfg.AIReplies.Letters, aireply.Digest(id))
+			}
+		}
+	}
+	full := func(cfg *config.Config) {
+		cfg.Options.SendMode, cfg.Options.FormReplyApproved = "", formreply.Digest()
+		cfg.Options.NoticesSeen = []string{actions.SendGateID("alice"), actions.SendGateID("bob")}
+		cfg.Email = config.EmailConfig{From: "a@example.org", SMTP: config.SMTPConfig{Host: "127.0.0.1", Port: 1}}
+		cfg.Inbox = config.InboxConfig{Enabled: true, Provider: "fastmail", Email: "a@example.org", Password: "made-up"}
+		cfg.AIReplies = config.AIReplies{On: true, APIKey: "made-up", Letters: []string{aireply.Digest("appeal")}}
+	}
+	sends := func(cfg *config.Config) { cfg.Schedule.SendRequests = true }
+	for _, x := range []struct {
+		name   string
+		change []func(*config.Config)
+		args   m
+		want   []string
+	}{
+		{"app, mailbox only", []func(*config.Config){full}, m{"automation": "app"}, []string{mailbox, claude, letters, form, daily, none}},
+		{"the setting behind it", []func(*config.Config){full}, set("schedule.enabled", "true"), []string{mailbox, claude, letters, form, daily, none}},
+		{"computer, everything", []func(*config.Config){full, sends, texas, approve("overdue")}, m{"automation": "computer"}, []string{reach, mailbox, claude, letters, form, daily}},
+		{"everything, outside Texas", []func(*config.Config){full, sends, approve("overdue")}, m{"automation": "computer"}, []string{reach, mailbox, claude, letters, form, daily, again, elsewhere}},
+		{"moving answers", []func(*config.Config){full}, set("inbox.auto_archive", "true"), []string{mailbox, moves, claude, letters, form, daily, none}},
+		{"no mail account", []func(*config.Config){full, func(cfg *config.Config) { cfg.Email = config.EmailConfig{} }}, m{"automation": "app"}, []string{mailbox, claude, letters, form, daily, none, account}},
+		{"only the appeal letter", []func(*config.Config){full, texas}, set("schedule.send_requests", "true"), []string{reach, mailbox, claude, letters, form, daily, again, "Off then: the letter about a missed deadline."}},
+		{"no mailbox", nil, m{"automation": "app"}, []string{nothing}},
+		{"no mailbox, by setting", nil, set("schedule.enabled", "true"), []string{nothing}},
+		{"by hand", []func(*config.Config){full, func(cfg *config.Config) { cfg.Options.SendMode = "manual" }}, m{"automation": "app"}, []string{mailbox, claude, none}},
+		{"requests, nothing else on", []func(*config.Config){full, texas, func(cfg *config.Config) {
+			cfg.Options.FormReplyApproved, cfg.Inbox.Enabled, cfg.AIReplies.On, cfg.AIReplies.Letters = "", false, false, nil
+		}}, set("schedule.send_requests", "true"), []string{reach, again, "Off then: the mailbox check, AI replies, the letter about a missed deadline."}},
+		{"sending again after AI replies went off", []func(*config.Config){full, sends, texas, approve("overdue"), func(cfg *config.Config) { cfg.Options.SendMode, cfg.AIReplies.On = "manual", false }},
+			set("options.send_mode", "smtp"), []string{reach, mailbox, form, again, "Off then: AI replies."}},
+		{"no longer a test run", []func(*config.Config){full, sends, texas, approve("overdue"), func(cfg *config.Config) { cfg.Options.DryRun, cfg.Inbox.Enabled = true, false }},
+			set("options.dry_run", "false"), []string{reach, again, "Off then: the mailbox check."}},
+		{"another letter", []func(*config.Config){full}, set("ai_replies.letters", "appeal,details"), []string{mailbox, claude, letters, form, daily, none}},
+		{"a wider limit", []func(*config.Config){full, sends}, set("options.daily_send_limit", "40"), []string{reach}},
+		{"nothing to do with runs", []func(*config.Config){full}, set("options.followup", "true"), nil},
+	} {
+		t.Run(x.name, func(t *testing.T) {
+			c := newSettingsClient(t, testService(t))
+			useFakeScheduler(t)
+			c.outside(t, func(cfg *config.Config) {
+				for _, change := range x.change {
+					change(cfg)
+				}
+			})
+			c.ok(t, "change_settings", x.args)
+			asked := c.questions(t)
+			if len(asked) != 1 {
+				t.Fatalf("asked %q", asked)
+			}
+			for _, note := range all {
+				wanted := slices.ContainsFunc(x.want, func(w string) bool { return strings.Contains(w, note) })
+				if got := strings.Contains(asked[0], note); got != wanted {
+					t.Errorf("%q: said %v, wanted %v in %s", note, got, wanted, asked[0])
+				}
+			}
+			for _, w := range x.want {
+				if !strings.Contains(asked[0], w) {
+					t.Errorf("no %q in %s", w, asked[0])
+				}
+			}
+		})
+	}
+}
+
+func TestChangesByAnAssistantAreLogged(t *testing.T) {
+	c := newSettingsClient(t, testService(t))
+	useFakeScheduler(t)
+	c.outside(t, func(cfg *config.Config) { cfg.Options.DailySendLimit = 100 })
+	c.ok(t, "change_settings", set("options.daily_send_limit", "50", "options.excluded_brokers", "two"))
+	c.ok(t, "change_settings", set("options.daily_send_limit", "50")) // no change
+	c.ok(t, "save_profile", m{"phone": "22000000", "date_of_birth": "1990-01-02"})
+	c.ok(t, "change_settings", m{"automation": "computer"})
+	dir := filepath.Dir(c.opts.ConfigPath)
+	got, err := actions.AssistantChanges(dir)
+	if err != nil || len(got) != 3 || !strings.HasPrefix(got[0].By, "mcp:") {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if !slices.Equal(got[0].Changes, []actions.LoggedValue{{Name: "automation", Before: "off", After: "computer"}}) ||
+		!slices.Equal(got[1].Changes, []actions.LoggedValue{{Name: "profile: Phone"}, {Name: "profile: Date of birth"}}) ||
+		!slices.Equal(got[2].Changes, []actions.LoggedValue{{Name: "options.daily_send_limit", Before: "100", After: "50"}, {Name: "options.excluded_brokers", Before: "none", After: "two"}}) {
+		t.Errorf("%+v", got)
+	}
+
+	path := filepath.Join(dir, "assistant-changes.log")
+	if err := os.Chmod(path, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	for tool, args := range map[string]m{"change_settings": set("options.daily_send_limit", "40"), "save_profile": {"city": "Oslo"}} {
+		if out := c.ok(t, tool, args); out["saved"] != true || !strings.Contains(out["note"].(string), "could not add it") {
+			t.Errorf("%s: a log that can't be written: %v", tool, out)
+		}
+	}
+	if cfg := c.config(t); cfg.Options.DailySendLimit != 40 || cfg.Profiles[0].City != "Oslo" {
+		t.Error("a change was lost with its line in the log")
 	}
 }
 

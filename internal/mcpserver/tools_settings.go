@@ -157,6 +157,11 @@ func (s *Service) registerChangeSettings() {
 				return nil, nil, err
 			}
 			if !c.asks {
+				if len(c.ask.Changes) > 0 {
+					if err := c.ask.check(); err != nil { // nobody is asked, but it is shown later
+						return nil, nil, err
+					}
+				}
 				out, err := c.act(ctx)
 				return nil, out, err
 			}
@@ -267,8 +272,9 @@ func (in profileInput) changedProfile(before config.Profile) config.Profile {
 
 // profileChanges compares all fields, not only the ones that were given, since
 // saving also tidies the others. An entry never holds a line break, so one per
-// line is exact.
-func profileChanges(before, after config.Profile) []change {
+// line is exact. A date of birth that was given is listed even when it is the
+// saved one, or the answer would tell a right guess from a wrong one.
+func profileChanges(before, after config.Profile, birthGiven bool) []change {
 	var out []change
 	add := func(label, b, a string) {
 		if b != a {
@@ -279,7 +285,7 @@ func profileChanges(before, after config.Profile) []change {
 	for i, f := range was {
 		b, a := *f.to, *now[i].to
 		switch {
-		case f.to == &before.DateOfBirth && b != "" && a != b: // the box goes through the assistant's app
+		case f.to == &before.DateOfBirth && b != "" && (a != b || birthGiven): // the box goes through the assistant's app
 			b = "(saved, not shown)"
 		case f.to == &before.Country:
 			b, a = countryShown(b), countryShown(a)
@@ -313,7 +319,7 @@ func (s *Service) planProfile(_ context.Context, in profileInput) (ask, func(con
 	if len(wrong) > 0 {
 		return ask{}, nil, actions.ProfileRefusal(wrong)
 	}
-	changes := profileChanges(p.Profile, after)
+	changes := profileChanges(p.Profile, after, in.DateOfBirth != nil)
 	if len(changes) == 0 {
 		return ask{}, nil, actions.Refusal{Kind: actions.Invalid, Text: "The profile already says that. Nothing was saved."}
 	}
@@ -339,8 +345,31 @@ func (s *Service) planProfile(_ context.Context, in profileInput) (ask, func(con
 		if !e.Cfg.IsManualSend() && !e.Cfg.EmailForProfile(config.NamedProfile{ID: id, Mail: p.Mail}).Configured() {
 			out.Note = "Next, the user connects their email account on its page in Outis."
 		}
+		var fields []actions.LoggedValue // never what they say
+		for _, c := range changes {
+			fields = append(fields, actions.LoggedValue{Name: "profile: " + c.Name})
+		}
+		out.Note = withLog(e, fields, out.Note)
 		return asResult(out)
 	}, nil
+}
+
+// withLog notes a saved change for the person, and adds to the result's note
+// when that fails: the change itself is done.
+func withLog(e *actions.Env, changes []actions.LoggedValue, note string) string {
+	if err := e.LogChange(changes); err != nil {
+		note = strings.TrimSpace(note + " It is saved, but Outis could not add it to the user's list of changes made by assistants: " + err.Error() + ".")
+	}
+	return note
+}
+
+func (out settingsSavedOut) logged(e *actions.Env) (map[string]any, error) {
+	var changes []actions.LoggedValue
+	for _, c := range out.Changed {
+		changes = append(changes, actions.LoggedValue(c))
+	}
+	out.Note = withLog(e, changes, out.Note)
+	return asResult(out)
 }
 
 // settingNames is each setting that can be changed here as the person reads it,
@@ -392,8 +421,13 @@ func settingShown(c *config.Config, name string) string {
 	return v
 }
 
+var computerSchedule = func(e *actions.Env) actions.OSSchedule { return e.OS } // replaced in tests
+
 func (s *Service) settingsEnv() (*actions.Env, config.NamedProfile, error) {
 	e, p, err := s.env()
+	if err == nil {
+		e.OS = computerSchedule(e)
+	}
 	if err == nil && (e.Cfg == nil || !e.Cfg.HasProfile()) {
 		err = actions.Refusal{Kind: actions.Blocked, Text: "Outis isn't set up yet, so it has no settings. Save the user's details with save_profile first."}
 	}
@@ -488,36 +522,109 @@ func (s *Service) settingsChange(in changeSettingsInput) (settingsChange, error)
 		if err := e.ChangeSettings(want); err != nil {
 			return nil, err
 		}
-		return asResult(saved)
+		return saved.logged(e)
 	}
 	return c, nil
 }
 
-// settingsNotes says what the changes mean for letters that go out by themselves.
+// settingsNotes says what the changes mean for what Outis does by itself.
 func settingsNotes(e *actions.Env, plan actions.SettingsPlan) ([]string, error) {
-	after := plan.After
-	if !plan.Asks || !after.Schedule.Sends() {
+	if !plan.Asks {
 		return nil, nil
 	}
+	before, after := e.Cfg, plan.After
+	quiet := after.Clone()
+	quiet.Schedule.SendRequests, quiet.Schedule.AllBrokers = false, nil
+	more, guardOff := false, false
+	for _, c := range plan.Changes {
+		if c.Rule != config.RuleBox {
+			continue
+		}
+		auto := strings.HasPrefix(c.Name, "schedule.")
+		switch {
+		case !auto && config.RuleFor(c.Name, before, quiet) == config.RuleFree: // it only asks because cycles send
+			guardOff = true
+		case auto || strings.HasPrefix(c.Name, "ai_replies."):
+			more = true
+		}
+	}
+	return runNotes(e, after, more, guardOff)
+}
+
+// runNotes says what automatic runs do under after: all of it when more is set
+// or they do something new, else only how many companies they write to. guardOff
+// is that something which holds back a second letter was turned off.
+func runNotes(e *actions.Env, after *config.Config, more, guardOff bool) ([]string, error) {
+	was, does := actions.WorkOf(e.Cfg), actions.WorkOf(after)
+	more = more || does.Adds(was)
 	var notes []string
-	if !after.IsManualSend() && !after.Options.DryRun {
+	if does.Requests {
 		note, err := reachNote(e, after)
 		if err != nil {
 			return nil, err
 		}
 		notes = append(notes, note)
 	}
-	quiet := after.Clone()
-	quiet.Schedule.SendRequests, quiet.Schedule.AllBrokers = false, nil
-	if slices.ContainsFunc(plan.Changes, func(c actions.SettingChange) bool {
-		return !strings.HasPrefix(c.Name, "schedule.") && c.Rule == config.RuleBox && config.RuleFor(c.Name, e.Cfg, quiet) == config.RuleFree
-	}) {
-		notes = append(notes, "Outis may then write again to a company that already answered.")
+	if more {
+		notes = append(notes, workNote(does)...)
+	}
+	if none := actions.WithoutAccount(after); len(none) > 0 && (more || does.Requests) {
+		who := ""
+		if len(none) < len(after.GetProfiles()) {
+			who = " for " + strings.Join(none, ", ")
+		}
+		notes = append(notes, "No mail account is connected"+who+" yet, so none of these emails go out"+who+" until then.")
+	}
+	off, elsewhere := actions.SecondLetters(after)
+	if guardOff || more && does.Requests && (len(off) > 0 || elsewhere) {
+		if len(off) > 0 {
+			notes = append(notes, "Off then: "+strings.Join(off, ", ")+".")
+		}
+		again := "Outis may then write again to a company that already answered"
+		if elsewhere {
+			again += ": outside Texas law it only waits where you replied yourself"
+		}
+		notes = append(notes, again+".")
 	}
 	return notes, nil
 }
 
-// reachNote says how many companies automatic runs write to under cfg.
+// workNote is what a run does besides writing to companies that are due.
+func workNote(w actions.CycleWork) []string {
+	var does []string
+	for _, x := range []struct {
+		on   bool
+		what string
+	}{
+		{w.Mailbox, "check your mailbox"},
+		{w.Moves, "move handled answers to another folder"},
+		{w.AIReads, "give the answers to Claude"},
+		{w.AILetters, "send companies the letters you approved"},
+		{w.FormReply, "send companies your approved reply about web forms"},
+		{w.DailyEmail, "email you once a day about answers that need you"},
+	} {
+		if x.on {
+			does = append(does, x.what)
+		}
+	}
+	all := strings.Join(does, ", ")
+	if i := strings.LastIndex(all, ", "); i >= 0 {
+		all = all[:i] + " and " + all[i+2:]
+	}
+	switch {
+	case w.Requests && all == "":
+		return nil
+	case w.Requests:
+		return []string{"They also " + all + "."}
+	case all == "":
+		return []string{"Automatic runs have nothing to do now: no mailbox is connected and they send no requests."}
+	}
+	return []string{"Automatic runs " + all + ". They send no new requests."}
+}
+
+// reachNote says how many companies automatic runs write to under cfg. The
+// number is part of what the person says yes to, so when it changes before they
+// answer, they are asked again.
 func reachNote(e *actions.Env, cfg *config.Config) (string, error) {
 	next := *e
 	next.Cfg = cfg
@@ -526,7 +633,7 @@ func reachNote(e *actions.Env, cfg *config.Config) (string, error) {
 	} else if db != nil {
 		next.Brokers = db
 	}
-	n := 0
+	companies := map[string]bool{} // one that gets a letter for two people counts once
 	for _, p := range cfg.GetProfiles() {
 		if !cfg.Schedule.SendsFor(p.ID) {
 			continue
@@ -537,11 +644,15 @@ func reachNote(e *actions.Env, cfg *config.Config) (string, error) {
 		}
 		for _, b := range rows {
 			if actions.CanWrite(b) && (cfg.Schedule.SendRequests || !slices.Contains(broker.OperatorIDs, b.ID)) {
-				n++
+				companies[b.ID] = true
 			}
 		}
 	}
-	return fmt.Sprintf("Automatic runs write to %d companies, up to %d emails a day.", n, cfg.AutoDailyLimit()), nil
+	noun := "companies"
+	if len(companies) == 1 {
+		noun = "company"
+	}
+	return fmt.Sprintf("Automatic runs write to %d %s, up to %d requests a day.", len(companies), noun, cfg.AutoDailyLimit()), nil
 }
 
 // newWordings is the whole text of every letter the change approves.
@@ -558,9 +669,7 @@ func newWordings(before, after *config.Config, p config.NamedProfile) string {
 	return strings.Join(texts, "\n\n")
 }
 
-var canSchedule = (*actions.Env).CanSchedule // replaced in tests, which run from a temporary program
-
-func (s *Service) automationChange(e *actions.Env, p config.NamedProfile, to string) (settingsChange, error) {
+func (s *Service) automationChange(e *actions.Env, p config.NamedProfile, to string) (_ settingsChange, err error) {
 	if s.demo != nil && to == runByComputer {
 		return settingsChange{}, actions.Refusal{Kind: actions.Blocked, Text: "The demo can't change this computer's schedule. Nothing was changed."}
 	}
@@ -577,16 +686,16 @@ func (s *Service) automationChange(e *actions.Env, p config.NamedProfile, to str
 		}
 		steps = []string{"enable"}
 	case runByComputer:
-		if err := canSchedule(e); err != nil {
+		if err := e.CanSchedule(); err != nil {
 			return settingsChange{}, err
 		}
 		steps = []string{"install"}
 	case runOff:
+		if e.Cfg.Schedule.Enabled { // first, or the app takes over from a job that is gone
+			steps = append(steps, "disable")
+		}
 		if now == runByComputer {
 			steps = append(steps, "remove")
-		}
-		if e.Cfg.Schedule.Enabled {
-			steps = append(steps, "disable")
 		}
 	default:
 		return settingsChange{}, actions.Refusal{Kind: actions.Invalid, Text: fmt.Sprintf("Automation is app, computer or off, not %q. Nothing was changed.", to)}
@@ -602,29 +711,38 @@ func (s *Service) automationChange(e *actions.Env, p config.NamedProfile, to str
 		Kind: "settings", Title: "Outis: change automatic runs?",
 		Changes: []change{{"Automatic runs", names[now], names[to]}},
 	}}
-	if to != runOff && e.Cfg.Schedule.Sends() && !e.Cfg.IsManualSend() && !e.Cfg.Options.DryRun {
-		note, err := reachNote(e, e.Cfg)
-		if err != nil {
-			return settingsChange{}, err
-		}
-		c.ask.Notes = []string{note}
-	} else if to != runOff {
-		c.ask.Notes = []string{"They check the mailbox and send no requests."}
-	}
 	if to != runOff {
 		c.ask.Changes[0].After += ", " + schedule.EveryFor(e.Cfg.Schedule.IntervalHours)
+		if c.ask.Notes, err = runNotes(e, e.Cfg, true, false); err != nil {
+			return settingsChange{}, err
+		}
 	}
 	c.ask.State = digest([]any{actions.SettingsState(e.Cfg), now, to})
 	for _, step := range steps {
 		c.asks = c.asks || actions.AutomationRule(step) != config.RuleFree
 	}
 	c.act = func(context.Context) (map[string]any, error) {
+		wasOn := e.Cfg.Schedule.Enabled
 		for _, step := range steps {
-			if err := e.Automation(p, step, 0); err != nil {
+			err := e.Automation(p, step, 0)
+			if err == nil {
+				continue
+			}
+			part := settingsSavedOut{Saved: true} // what is so now, not what was meant
+			if on := e.Cfg.Schedule.Enabled; on != wasOn {
+				part.Changed = append(part.Changed, savedChange{"schedule.enabled", fmt.Sprint(wasOn), fmt.Sprint(on)})
+			}
+			is := automationNow(e)
+			if is != now {
+				part.Changed = append(part.Changed, savedChange{"automation", now, is})
+			}
+			if len(part.Changed) == 0 {
 				return nil, err
 			}
+			part.Note = fmt.Sprintf("Only part of this was done. %s. Automatic runs are now %s.", strings.TrimSuffix(err.Error(), "."), names[is])
+			return part.logged(e)
 		}
-		return asResult(saved)
+		return saved.logged(e)
 	}
 	return c, nil
 }

@@ -185,9 +185,15 @@ func (s *Server) handleAPISendAll(w http.ResponseWriter, r *http.Request) {
 	activeProfile := s.activeProfile(r)
 
 	if activeJob := s.jobManager.GetActive(activeProfile.ID); activeJob != nil {
+		busy := "A send job is already in progress"
+		activeJob.Locked(func() {
+			if activeJob.Stopping {
+				busy = stillFinishing
+			}
+		})
 		w.WriteHeader(http.StatusConflict)
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"error":  "A send job is already in progress",
+			"error":  busy,
 			"job_id": activeJob.ID,
 		})
 		return
@@ -240,6 +246,8 @@ func (s *Server) handleAPISendAll(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+const stillFinishing = "The previous send is still finishing, try again in a few seconds."
+
 // startSend runs start, an Env method that takes the mail lock and starts a
 // job. cycleMu is held throughout, so the in-app scheduler can't start a cycle
 // between the lock and the job.
@@ -248,6 +256,7 @@ func (s *Server) startSend(start func(*actions.Env) (*Job, error)) (*Job, error)
 	defer s.cycleMu.Unlock()
 	e := s.act()
 	e.Busy = s.sendingLocked // cycleMu is already held
+	e.Reload = s.reloadForSend
 	job, err := start(e)
 	var r actions.Refusal
 	if !errors.As(err, &r) {
@@ -255,13 +264,33 @@ func (s *Server) startSend(start func(*actions.Env) (*Job, error)) (*Job, error)
 	}
 	log.Printf("Nothing sent: %v", err)
 	if r.Kind == actions.Busy {
-		// Cancel frees the job slot at once, but the cancelled job keeps the lock until its in-flight send ends.
-		r.Text = "The previous send is still finishing, try again in a few seconds."
-		if s.cycleRunning {
+		switch {
+		case s.cycleRunning:
 			r.Text = "An automatic run is sending right now. Try again once it finishes."
+		case s.jobManager.AnyActive() && !s.jobManager.AnyStopping(): // maybe one Claude started
+			r.Text = "A send is running already. Try again once it finishes."
+		case s.jobManager.AnyActive():
+			r.Text = stillFinishing
+		default: // the lock doesn't say whose it is
+			r.Text = "Another send is running outside this page, for example an automatic run. Try again once it finishes."
 		}
 	}
 	return nil, r
+}
+
+// reloadForSend is Env.Reload. refreshConfig keeps the old settings when the
+// file can't be read, which will do for a page but not for sending on.
+func (s *Server) reloadForSend() (*config.Config, error) {
+	s.refreshConfig() // another process may have saved it
+	if s.configPath == "" {
+		return s.getConfig(), nil
+	}
+	s.reloadMu.Lock()
+	defer s.reloadMu.Unlock()
+	if fileStamp(s.configPath) == "" || strings.HasPrefix(s.cfgStamp, "failed ") {
+		return nil, errors.New("the config file can't be read")
+	}
+	return s.getConfig(), nil
 }
 
 // startSelection sends to who pick finds once the mail lock is held. was is
@@ -436,5 +465,11 @@ func (s *Server) handleAPIJobCancel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	job.Cancel()
-	_ = json.NewEncoder(w).Encode(map[string]string{"status": "cancelled"})
+	status := "cancelled"
+	job.Locked(func() {
+		if job.Stopping {
+			status = "stopping"
+		}
+	})
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": status})
 }

@@ -51,7 +51,7 @@ func TestASendOutlivesItsConnection(t *testing.T) {
 	if out, problem := callTool(t, other, "get_letters", nil); out["sending"] == nil || out["sending"].(m)["status"] != "running" {
 		t.Errorf("the other connection sees %v %s", out["sending"], problem)
 	}
-	if _, problem := callTool(t, other, "send_letters", nil); !strings.Contains(problem, "A send is running right now") {
+	if _, problem := callTool(t, other, "send_letters", nil); !strings.Contains(problem, "A send is already running") {
 		t.Errorf("a second send: %s", problem)
 	}
 	waitForSend(t, outis)

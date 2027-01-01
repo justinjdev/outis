@@ -7,11 +7,12 @@
     {{if .Refusal}}<div class="alert alert-error mb-6" role="alert">{{.Refusal}}</div>{{end}}
 
     {{with .Result}}
-    <div class="alert {{if or .Error .Failed .Unconfirmed .Cancelled}}alert-warning{{else}}alert-success{{end}} mb-6" role="status">
+    <div class="alert {{if or .Error .Failed .Unconfirmed .Cancelled .Skipped}}alert-warning{{else}}alert-success{{end}} mb-6" role="status">
         <strong>{{if .Cancelled}}Stopped. {{end}}{{.Sent}} letter{{if ne .Sent 1}}s{{end}} sent{{if .Failed}}, {{.Failed}} failed{{end}}.</strong>
         {{if .Unconfirmed}}{{.Unconfirmed}} may have been sent: the mail server never confirmed.{{end}}
         {{.Error}}
         {{if .Failed}}<a href="/history?status=failed" class="underline">See why</a>{{end}}
+        {{range .Skipped}}<br>Not written to: {{.Name}}. {{.Why}}{{end}}
     </div>
     {{end}}
 
@@ -83,7 +84,7 @@
     <ul class="ledger-rows">
         {{range .Others}}
         <li><span class="text-secondary">{{.Name}}</span>
-            <span class="note">{{if .Waiting}}{{if .LastSent}}Written to on {{.LastSent}}{{else}}Written to{{end}}{{else if .Excluded}}Excluded in Settings{{else}}No working email address{{end}}</span></li>
+            <span class="note">{{if .Sending}}The letter is being sent now.{{else if .Interrupted}}The letter may already have gone. Check your Sent folder before writing again.{{else if .Waiting}}{{if .LastSent}}Written to on {{.LastSent}}{{else}}Written to{{end}}{{else if .Excluded}}Excluded in Settings{{else}}No working email address{{end}}</span></li>
         {{end}}
     </ul>
     {{end}}
@@ -97,18 +98,22 @@
         {{if not .Automatic}}<div class="alert alert-warning mb-4">Automatic runs are off, so nothing goes out. Turn them on in <a href="/settings#automation" class="underline">Settings</a>.</div>
         {{else if .Left}}<p class="mb-4">{{if .Next.IsZero}}The next letters go out in a minute or so.{{else}}The next letters go out around {{formatTime .Next}}.{{end}} About {{.Days}} day{{if ne .Days 1}}s{{end}} to go.</p>{{end}}
         {{else}}
-        <p class="note mb-2">Nobody can tell which of them have you, so each one gets the same short letter. It carries less about you than the letters above.</p>
+        <p class="note mb-2">Nobody can tell which of them have you, so each one gets {{if gt (len .Letters) 1}}a{{else}}the same{{end}} short letter. It carries less about you than the letters above.</p>
         {{end}}
+        {{if .MayHaveGone}}<p class="note mb-4">Left out for now: {{range $i, $name := .MayHaveGone}}{{if $i}}, {{end}}{{$name}}{{end}}. The letter may already have gone, so check your Sent folder.</p>{{end}}
         {{if .Left}}
+        {{$every := .}}
+        {{range $n, $l := .Letters}}
         <div class="letter-paper">
             <dl>
-                <dt>To</dt><dd>{{.Sample.Name}}, and the same to each company below</dd>
+                <dt>To</dt><dd>{{$l.Name}}{{if eq (len $every.Letters) 1}}, and the same to each company below{{else if eq $n 0}}, and the same to each company below that is not named in another letter{{else}}{{range $i, $b := $l.Brokers}}{{if $i}}, {{$b.Name}}{{end}}{{end}}{{end}}</dd>
                 {{if $.From}}<dt>From</dt><dd>{{$.From}}</dd>{{end}}
-                <dt>Subject</dt><dd>{{.Sample.Subject}}</dd>
-                <dt>About you</dt><dd>{{range $i, $f := .Fields}}{{if $i}}, {{end}}{{$f}}{{end}}</dd>
+                <dt>Subject</dt><dd>{{$l.Subject}}</dd>
+                <dt>About you</dt><dd>{{range $i, $f := $every.Fields}}{{if $i}}, {{end}}{{$f}}{{end}}</dd>
             </dl>
-            <pre>{{.Sample.Body}}</pre>
+            <pre>{{$l.Body}}</pre>
         </div>
+        {{end}}
         {{end}}
         <ul class="letter-list mb-4">
             {{range .Kinds}}
@@ -128,6 +133,16 @@
             {{else if and .Left (not $.Block)}}
             <input type="hidden" name="everyone" value="{{.Token}}">
             <p class="note mb-4">Outis sends up to {{.Limit}} a day by itself, about {{.Days}} day{{if ne .Days 1}}s{{end}} in all. It asks again after a month if a company stays silent, and it includes companies added to the list later. You can stop at any time, but sent mail cannot be recalled. To leave out a company or a kind, use <a href="/settings" class="underline">Settings</a> first.</p>
+            {{if .Also.Mailbox}}
+            <p class="note">Starting also turns on automatic runs for every profile. They then:</p>
+            <ul class="list-disc list-inside mb-4 note">
+                <li>check your mailbox for answers</li>
+                {{if .Also.AIReads}}<li>give the answers to Claude</li>{{end}}
+                {{if .Also.AILetters}}<li>send companies the letters you approved</li>{{end}}
+                {{if .Also.FormReply}}<li>send companies your reply about web forms</li>{{end}}
+                {{if .Also.DailyEmail}}<li>email you once a day about answers that need you</li>{{end}}
+            </ul>
+            {{end}}
             <button type="submit" name="action" value="start" class="btn btn-primary">Start writing to {{if eq .Left .Total}}all {{end}}{{.Left}}</button>
             {{end}}
         </form>

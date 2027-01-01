@@ -174,7 +174,7 @@ Works without AI replies turned on. `SendDraft` becomes a caller of `SendReply`,
 
 **Interfaces, produces:** `(*Env) Letters(p) (LetterList, error)` with `Ready`, `Others`, `Shown`; `StartSend(p, ids []string, shown string, jobs *JobManager) (*Job, error)`; `Everyone(p) (*EveryoneView, error)`; `SetEveryone(p, on bool, token string) error`. Tools `get_letters`, `send_letters`, `set_everyone`; stopping needs no box.
 
-`StartSend` takes the mail lock first and only then works out who is still due; if that differs from `shown`, it is a `Changed` refusal. Sending runs inside `outis mcp`. When Claude closes, it finishes the letter in hand and stops, and the rest wait for a new yes.
+`StartSend` takes the mail lock first and only then works out who is still due; if that differs from `shown`, it is a `Changed` refusal. Sending runs inside the running Outis and goes on when Claude closes (Task 9b).
 
 From wave 1:
 
@@ -222,7 +222,7 @@ From wave 1:
 
 **Interfaces, produces:** `(*Env) Overview(p, now) (Overview, error)` with setup steps left and the four groups uncut; `Progress(p) (Progress, error)` from history and the last approved send, not from memory; `mcpserver.Options.OpenPage func(page string) (url string, opened bool, err error)`. Tools `get_overview`, `get_progress`, `open_page(page)` with page one of `mail`, `approvals`, `unlock`, `letters`, `replies`, `settings`.
 
-A running web app writes its address to `web.json` in the data folder and removes it when it stops. `open_page` uses it if it answers. Otherwise, or when this process needs the passphrase, `outis mcp` starts the web app itself on a free port on this computer only, without the in-app scheduler, until Claude disconnects.
+`open_page` gives the running Outis's own address (Task 9b). The started web app and its `web.json`, planned here first, were dropped.
 
 From wave 1:
 

@@ -137,6 +137,7 @@ email:
 options:
   template: gdpr
   rate_limit_ms: 1
+  notices_seen: [first-send-default]
 ` + extra
 }
 
