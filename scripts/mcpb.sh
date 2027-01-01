@@ -36,7 +36,7 @@ cat > "$work/manifest.json" <<JSON
   "long_description": "Outis asks data brokers to delete what they hold about you. This extension connects Claude to the Outis on this computer, which must be running. What Claude reads there, such as your profile, the letters and the companies' replies, goes to Anthropic under your own Claude account. Outis itself asks you before anything is sent.",
   "author": { "name": "The Outis project", "url": "https://github.com/justinjdev/outis" },
   "homepage": "https://github.com/justinjdev/outis",
-  "documentation": "https://github.com/justinjdev/outis/blob/outis/docs/mcp.md",
+  "documentation": "https://github.com/justinjdev/outis/blob/main/docs/mcp.md",
   "license": "MIT",
   "server": {
     "type": "binary",

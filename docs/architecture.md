@@ -47,7 +47,7 @@ docs/              reference docs
 
 ## CI and releases
 
-`ci.yml` runs on every pull request and every push to `outis`: `gofmt`, `go build`, `go vet`, `golangci-lint` (`.golangci.yml`), the tests under the race detector and on macOS, Windows and Linux arm64, coverage (`scripts/covgate`), fuzzing, `govulncheck`, an MCP check and an accessibility scan. A change to only `data/` or `scripts/` skips the other platforms, the fuzzing and the MCP check in a pull request. A push runs everything except macOS and Windows. `broker-audit.yml` checks the broker list weekly, `vulncheck.yml` looks for new advisories, and `proxmox.yml` runs the installer in real containers. For a tag `outis-v*`, `release.yml` checks that those tests passed, builds with `scripts/build-release.sh` and publishes: see [outis-release.md](outis-release.md). `main.version` is set by `-ldflags`; it is `dev` otherwise.
+`ci.yml` runs on every pull request and every push to `main`: `gofmt`, `go build`, `go vet`, `golangci-lint` (`.golangci.yml`), the tests under the race detector and on macOS, Windows and Linux arm64, coverage (`scripts/covgate`), fuzzing, `govulncheck`, an MCP check and an accessibility scan. A change to only `data/` or `scripts/` skips the other platforms, the fuzzing and the MCP check in a pull request. A push runs everything except macOS and Windows. `broker-audit.yml` checks the broker list weekly, `vulncheck.yml` looks for new advisories, and `proxmox.yml` runs the installer in real containers. For a tag `outis-v*`, `release.yml` checks that those tests passed, builds with `scripts/build-release.sh` and publishes: see [outis-release.md](outis-release.md). `main.version` is set by `-ldflags`; it is `dev` otherwise.
 
 ## Key concepts
 

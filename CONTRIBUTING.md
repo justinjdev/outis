@@ -137,7 +137,7 @@ The tools are in `internal/mcpserver`, one `tools_*.go` file per area. They run 
 
 ## Commits and pull requests
 
-- The default branch is `outis`. Start your branch from it and open the pull request against it. `main` is not where Outis is developed.
+- The default branch is `main`. Start your branch from it and open the pull request against it. `outis` and `delistd` are old and frozen.
 - Write [Conventional Commits](https://www.conventionalcommits.org/) with a scope: `fix(brokers): correct the Example Broker address`, `feat(web): ...`, `docs(proxmox): ...`. A check reads every commit in the pull request, not just the title.
 - Leave out `Co-Authored-By` and other attribution trailers.
 - Keep a pull request to one subject, and update tests and docs along with the code. A bug fix should come with a test that fails without it.
@@ -145,7 +145,7 @@ The tools are in `internal/mcpserver`, one `tools_*.go` file per area. They run 
 
   ```bash
   go test -coverprofile=coverage.out ./...
-  go run ./scripts/covgate -profile coverage.out -base origin/outis
+  go run ./scripts/covgate -profile coverage.out -base origin/main
   ```
 
 - If AI wrote part of it, read and test it yourself before you send it.

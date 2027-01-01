@@ -49,7 +49,7 @@ open it. The commands below are for schedulers, servers and AI assistants.`,
 	}
 	// So a standalone binary (no LICENSE file alongside it) still points at
 	// the MIT terms it ships under.
-	rootCmd.SetVersionTemplate("outis {{.Version}}\nMIT licensed - https://github.com/justinjdev/outis/blob/outis/LICENSE\n")
+	rootCmd.SetVersionTemplate("outis {{.Version}}\nMIT licensed - https://github.com/justinjdev/outis/blob/main/LICENSE\n")
 
 	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is config.yaml in Outis's data folder)")
 	rootCmd.PersistentFlags().StringVar(&brokerFile, "brokers", "", "broker list file (default: the list downloaded from Settings, else the one built in)")
