@@ -1,0 +1,234 @@
+{
+  "batch": {
+    "ask": {
+      "kind": "batch",
+      "title": "Title-batch",
+      "to": "to@one.example",
+      "from": "from@example.com",
+      "count": 42,
+      "companies": [
+        "Company-A",
+        "Company-B"
+      ],
+      "details": [
+        "detail-phone"
+      ],
+      "text": "Line-one\nLine-two",
+      "changes": [
+        {
+          "name": "change-name",
+          "before": "before-value",
+          "after": "after-value"
+        }
+      ],
+      "notes": [
+        "note-one"
+      ]
+    },
+    "hidden": 1,
+    "profile_id": "alice"
+  },
+  "everyone": {
+    "ask": {
+      "kind": "everyone",
+      "title": "Title-everyone",
+      "to": "to@one.example",
+      "from": "from@example.com",
+      "count": 42,
+      "companies": [
+        "Company-A",
+        "Company-B"
+      ],
+      "details": [
+        "detail-phone"
+      ],
+      "text": "Line-one\nLine-two",
+      "changes": [
+        {
+          "name": "change-name",
+          "before": "before-value",
+          "after": "after-value"
+        }
+      ],
+      "notes": [
+        "note-one"
+      ]
+    },
+    "hidden": 1,
+    "profile_id": "alice"
+  },
+  "file": {
+    "ask": {
+      "kind": "file",
+      "title": "Title-file",
+      "to": "to@one.example",
+      "from": "from@example.com",
+      "count": 42,
+      "companies": [
+        "Company-A",
+        "Company-B"
+      ],
+      "details": [
+        "detail-phone"
+      ],
+      "text": "Line-one\nLine-two",
+      "changes": [
+        {
+          "name": "change-name",
+          "before": "before-value",
+          "after": "after-value"
+        }
+      ],
+      "notes": [
+        "note-one"
+      ]
+    },
+    "hidden": 1,
+    "profile_id": "alice"
+  },
+  "letters": {
+    "ask": {
+      "kind": "letters",
+      "title": "Title-letters",
+      "to": "to@one.example",
+      "from": "from@example.com",
+      "count": 42,
+      "companies": [
+        "Company-A",
+        "Company-B"
+      ],
+      "details": [
+        "detail-phone"
+      ],
+      "text": "Line-one\nLine-two",
+      "changes": [
+        {
+          "name": "change-name",
+          "before": "before-value",
+          "after": "after-value"
+        }
+      ],
+      "notes": [
+        "note-one"
+      ]
+    },
+    "hidden": 1,
+    "profile_id": "alice"
+  },
+  "profile": {
+    "ask": {
+      "kind": "profile",
+      "title": "Title-profile",
+      "to": "to@one.example",
+      "from": "from@example.com",
+      "count": 42,
+      "companies": [
+        "Company-A",
+        "Company-B"
+      ],
+      "details": [
+        "detail-phone"
+      ],
+      "text": "Line-one\nLine-two",
+      "changes": [
+        {
+          "name": "change-name",
+          "before": "before-value",
+          "after": "after-value"
+        }
+      ],
+      "notes": [
+        "note-one"
+      ]
+    },
+    "hidden": 1,
+    "profile_id": "alice"
+  },
+  "reply": {
+    "ask": {
+      "kind": "reply",
+      "title": "Title-reply",
+      "to": "to@one.example",
+      "from": "from@example.com",
+      "count": 42,
+      "companies": [
+        "Company-A",
+        "Company-B"
+      ],
+      "details": [
+        "detail-phone"
+      ],
+      "text": "Line-one\nLine-two",
+      "changes": [
+        {
+          "name": "change-name",
+          "before": "before-value",
+          "after": "after-value"
+        }
+      ],
+      "notes": [
+        "note-one"
+      ]
+    },
+    "hidden": 1,
+    "profile_id": "alice"
+  },
+  "retry": {
+    "ask": {
+      "kind": "retry",
+      "title": "Title-retry",
+      "to": "to@one.example",
+      "from": "from@example.com",
+      "count": 42,
+      "companies": [
+        "Company-A",
+        "Company-B"
+      ],
+      "details": [
+        "detail-phone"
+      ],
+      "text": "Line-one\nLine-two",
+      "changes": [
+        {
+          "name": "change-name",
+          "before": "before-value",
+          "after": "after-value"
+        }
+      ],
+      "notes": [
+        "note-one"
+      ]
+    },
+    "hidden": 1,
+    "profile_id": "alice"
+  },
+  "settings": {
+    "ask": {
+      "kind": "settings",
+      "title": "Title-settings",
+      "to": "to@one.example",
+      "from": "from@example.com",
+      "count": 42,
+      "companies": [
+        "Company-A",
+        "Company-B"
+      ],
+      "details": [
+        "detail-phone"
+      ],
+      "text": "Line-one\nLine-two",
+      "changes": [
+        {
+          "name": "change-name",
+          "before": "before-value",
+          "after": "after-value"
+        }
+      ],
+      "notes": [
+        "note-one"
+      ]
+    },
+    "hidden": 1,
+    "profile_id": "alice"
+  }
+}

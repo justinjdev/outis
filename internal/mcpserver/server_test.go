@@ -45,26 +45,54 @@ func testService(t *testing.T) *Service {
 	return s
 }
 
-// approvedRetry runs the two-step retry_action flow: request, out-of-band
-// approval, then the approved call. It also checks the unapproved paths refuse.
+// begin and retry call the tools as a client without boxes does.
+func (s *Service) begin(ctx context.Context, in beginInput) (map[string]any, error) {
+	_, out, err := approveAndRun(ctx, s, "begin_batch", in, beginCovered(in), boxCall{}, s.planBegin)
+	return out, err
+}
+
+func (s *Service) retry(ctx context.Context, in retryInput) (map[string]any, error) {
+	_, out, err := approveAndRun(ctx, s, "retry_action", in, retryCovered(in), boxCall{}, s.planRetry)
+	return out, err
+}
+
+// approveAllPending stands in for the web UI.
+func approveAllPending(t *testing.T, s *Service) {
+	t.Helper()
+	for _, a := range pendingRows(t, s) {
+		if err := s.store.ApproveBatch(a.PlanID, "test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func pendingRows(t *testing.T, s *Service) []history.BatchApproval {
+	t.Helper()
+	rows, err := s.store.PendingBatchApprovals()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rows
+}
+
+// approvedRetry runs the page flow of retry_action: refused, approved, released once.
 func approvedRetry(t *testing.T, s *Service, in retryInput) {
 	t.Helper()
 	ctx := context.Background()
-	first, err := s.retry(ctx, in)
-	if err != nil || first["approval_required"] != true {
-		t.Fatalf("first retry call: %v %v", first, err)
+	for range 2 {
+		if _, err := s.retry(ctx, in); err == nil {
+			t.Fatal("retry released before approval")
+		}
 	}
-	id := first["approval_id"].(string)
-	if again, err := s.retry(ctx, in); err != nil || again["approval_id"] != id {
-		t.Fatalf("repeat request made a new approval: %v %v", again, err)
+	rows := pendingRows(t, s)
+	if len(rows) != 1 {
+		t.Fatalf("a repeated request made %d approvals", len(rows))
 	}
-	in.ApprovalID = id
+	in.ApprovalID = rows[0].PlanID
 	if _, err := s.retry(ctx, in); err == nil {
-		t.Fatal("retry released before approval")
+		t.Fatal("approval_id released an unapproved retry")
 	}
-	if err := s.store.ApproveBatch(id, "test"); err != nil {
-		t.Fatal(err)
-	}
+	approveAllPending(t, s)
 	other := in
 	other.Reason = "A different reason than the one that was approved."
 	if _, err := s.retry(ctx, other); err == nil {
@@ -78,28 +106,18 @@ func approvedRetry(t *testing.T, s *Service, in retryInput) {
 	}
 }
 
-// Unapproved retry requests with different reasons stop piling up at the cap.
-func TestRetryApprovalsAreCapped(t *testing.T) {
-	s := testService(t)
-	for i := range maxPendingApprovals {
-		if out, err := s.retryApproval("alice", "send:one", retryInput{ActionKey: "k", Reason: fmt.Sprint("reason ", i)}); err != nil || out["approval_required"] != true {
-			t.Fatalf("request %d: %v %v", i+1, out, err)
+// approveTestPlan approves a prepared batch on the page.
+func approveTestPlan(t *testing.T, s *Service, batchID string) {
+	t.Helper()
+	for _, a := range pendingRows(t, s) {
+		if strings.Contains(a.Preview, `"batch_id":"`+batchID+`"`) {
+			if err := s.store.ApproveBatch(a.PlanID, "test"); err != nil {
+				t.Fatal(err)
+			}
+			return
 		}
 	}
-	if _, err := s.retryApproval("alice", "send:one", retryInput{ActionKey: "k", Reason: "one too many"}); err == nil {
-		t.Fatal("approval created over the cap")
-	}
-	if _, err := s.retryApproval("bob", "send:one", retryInput{ActionKey: "k", Reason: "another profile"}); err != nil {
-		t.Fatalf("cap leaked across profiles: %v", err)
-	}
-}
-
-// approveTestPlan stands in for the web UI.
-func approveTestPlan(t *testing.T, s *Service, planID string) {
-	t.Helper()
-	if err := s.store.ApproveBatch(planID, "test"); err != nil {
-		t.Fatal(err)
-	}
+	t.Fatalf("batch %s is not waiting for approval", batchID)
 }
 
 func beginTestBatch(t *testing.T, s *Service, in prepareInput) string {

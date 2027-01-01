@@ -136,24 +136,21 @@ type recordOut struct {
 }
 
 type retryOut struct {
-	RetryAllowed     bool   `json:"retry_allowed,omitempty"`
-	Reason           string `json:"reason,omitempty"`
-	ApprovalRequired bool   `json:"approval_required,omitempty"`
-	ApprovalID       string `json:"approval_id,omitempty"`
-	ApproveWith      string `json:"approve_with,omitempty"`
+	RetryAllowed bool   `json:"retry_allowed"`
+	Reason       string `json:"reason"`
 }
 
 // outputTypes maps tool name to result type.
-var outputTypes = map[string]any{
+var outputTypes = withAreas(map[string]any{
 	"get_status": statusOut{}, "list_brokers": listBrokersOut{}, "list_tasks": listTasksOut{}, "get_task": getTaskOut{},
 	"prepare_batch": prepareOut{}, "begin_batch": beginOut{}, "end_batch": endOut{}, "scan_inbox": scanOut{},
 	"list_unmatched_replies": unmatchedOut{}, "send_email": sendOut{}, "open_task": pageOut{}, "observe_page": pageOut{},
 	"get_screenshot": screenshotOut{}, "browser_action": pageOut{}, "record_result": recordOut{}, "retry_action": retryOut{},
-}
+}, func(a toolArea) map[string]any { return a.outputs })
 
 // outputEnums are closed sets in results, by tool then dotted property path
 // ("items" steps into an array). Values may be added, never removed.
-var outputEnums = map[string]map[string][]string{
+var outputEnums = withAreas(map[string]map[string][]string{
 	"list_tasks":    {"tasks.items.kind": taskKinds},
 	"get_task":      {"task.kind": taskKinds},
 	"prepare_batch": {"tasks.items.kind": taskKinds},
@@ -162,7 +159,7 @@ var outputEnums = map[string]map[string][]string{
 		"reason":  {"cooldown", "daily_limit", "manual_send"},
 	},
 	"record_result": {"outcome": enums["outcome"]},
-}
+}, func(a toolArea) map[string]map[string][]string { return a.outputEnums })
 
 var taskKinds = []string{"form", "confirmation", "review"}
 

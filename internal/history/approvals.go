@@ -4,6 +4,7 @@
 package history
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -69,6 +70,49 @@ func (s *Store) ConsumeBatchApproval(profileID, planID, digest string) error {
 		return ErrNoPendingApproval
 	}
 	return nil
+}
+
+// ApprovedFor finds an approval that is given, unspent and unexpired for this
+// profile and exact digest. ErrNoPendingApproval when there is none.
+func (s *Store) ApprovedFor(profileID, digest string) (planID string, err error) {
+	err = s.queryRow(`SELECT plan_id FROM batch_approvals
+		WHERE profile_id = ? AND digest = ? AND approved_at IS NOT NULL AND consumed_at IS NULL AND expires_at > ?
+		ORDER BY approved_at LIMIT 1`, normalizeProfileID(profileID), digest, time.Now().UTC()).Scan(&planID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNoPendingApproval
+	}
+	return planID, err
+}
+
+// DeclineBatch ends a request, also one that was approved but not used yet:
+// the last answer is the no. A row spent without an approval is a declined
+// one, so an approval that came before is taken off it.
+func (s *Store) DeclineBatch(planID string) error {
+	now := time.Now().UTC()
+	r, err := s.exec(`UPDATE batch_approvals SET consumed_at = ?, approved_at = NULL, approved_by = ''
+		WHERE plan_id = ? AND consumed_at IS NULL AND expires_at > ?`, now, planID, now)
+	if err != nil {
+		return err
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		return ErrNoPendingApproval
+	}
+	return nil
+}
+
+// WithdrawApproval takes a request away that nobody answered.
+func (s *Store) WithdrawApproval(planID string) error {
+	now := time.Now().UTC()
+	_, err := s.exec(`UPDATE batch_approvals SET expires_at = ? WHERE plan_id = ? AND consumed_at IS NULL AND expires_at > ?`, now, planID, now)
+	return err
+}
+
+// DeclinedSince reports whether the person said no to this exact digest after t.
+func (s *Store) DeclinedSince(profileID, digest string, t time.Time) (bool, error) {
+	var n int
+	err := s.queryRow(`SELECT COUNT(*) FROM batch_approvals
+		WHERE profile_id = ? AND digest = ? AND approved_at IS NULL AND consumed_at > ?`, normalizeProfileID(profileID), digest, t.UTC()).Scan(&n)
+	return n > 0, err
 }
 
 func (s *Store) PendingBatchApprovals() ([]BatchApproval, error) {

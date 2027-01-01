@@ -10,20 +10,43 @@
     <div class="card p-6"><p class="text-secondary">No batches are waiting for approval.</p></div>
     {{end}}
 
-    {{range .Previews}}
+    {{range $p := .Previews}}
     <section class="card p-6 space-y-4">
-        <div class="flex flex-wrap gap-4 items-center justify-between">
-            <div>
-                <h2 class="font-semibold text-lg text-primary">Batch {{.PlanID}}</h2>
-                <p class="note-xs">Profile: {{.ProfileID}}</p>
-            </div>
-            <form action="/automation/approve" method="POST">
-                <input type="hidden" name="plan_id" value="{{.PlanID}}">
-                <button type="submit" class="btn btn-primary">Approve batch</button>
-            </form>
+        <div>
+            {{if .Ask}}<h2 class="font-semibold text-lg text-primary" translate="no" lang="en">{{.Ask.Title}}</h2>
+            {{else if .Explained}}<h2 class="font-semibold text-lg text-primary">Batch {{or .BatchID .PlanID}}</h2>
+            {{else}}<h2 class="font-semibold text-lg text-primary" translate="no" lang="en">Unknown request</h2>{{end}}
+            <p class="note-xs">Profile: {{.ProfileID}}</p>
         </div>
 
+        {{if not .Explained}}<p class="text-primary text-sm" translate="no" lang="en">Outis can't show what this request does, so it can't be approved here. Update Outis, or choose {{.No}}.</p>{{end}}
+
         {{with .Note}}<p class="text-primary text-sm">{{.}}</p>{{end}}
+
+        {{with .Ask}}
+        <div class="letter-paper" translate="no" lang="en">
+            <dl>
+                {{with .To}}<dt>To</dt><dd>{{.}}</dd>{{end}}
+                {{with .From}}<dt>From</dt><dd>{{.}}</dd>{{end}}
+                {{range .Notes}}<dt>Note</dt><dd>{{.}}</dd>{{end}}
+                {{with $p.Hidden}}<dt>Note</dt><dd>{{.}} hidden characters are left out here but are still in the original.</dd>{{end}}
+                {{if .Details}}<dt>Your details shared</dt><dd>{{range $i, $d := .Details}}{{if $i}}, {{end}}{{$d}}{{end}}</dd>{{end}}
+                {{with .Count}}<dt>How many</dt><dd>{{.}}</dd>{{end}}
+                {{range .Companies}}<dt>Company</dt><dd>{{.}}</dd>{{end}}
+            </dl>
+            {{if .Text}}<h3 class="font-semibold text-primary text-sm">{{if eq .Kind "retry"}}The assistant's reason{{else}}The text{{end}}</h3>
+            <pre>{{.Text}}</pre>{{end}}
+        </div>
+        {{range .Changes}}
+        <div translate="no" lang="en">
+            <h3 class="font-semibold text-primary text-sm">Change: {{.Name}}</h3>
+            <p class="note-xs">Now</p>
+            <div class="letter-paper"><pre>{{.Before}}</pre></div>
+            <p class="note-xs">New</p>
+            <div class="letter-paper"><pre>{{.After}}</pre></div>
+        </div>
+        {{end}}
+        {{end}}
 
         {{if .ProfileFields}}
         <div>
@@ -50,11 +73,18 @@
             <div class="bg-surface mt-2 p-3 rounded-lg">
                 <p class="text-primary text-sm">To: {{.To}} <span class="text-muted">from {{.From}}</span></p>
                 <p class="note-secondary">Subject: {{.Subject}}</p>
-                <pre class="mt-2 text-secondary text-xs whitespace-pre-wrap">{{.Body}}</pre>
+                <div class="letter-paper"><pre>{{.Body}}</pre></div>
             </div>
             {{end}}
         </div>
         {{end}}
+
+        <form action="/automation/approve" method="POST" class="flex flex-wrap gap-4">
+            <input type="hidden" name="plan_id" value="{{.PlanID}}">
+            {{if .Ask}}{{if .Explained}}<button type="submit" name="decision" value="approve" class="btn btn-primary" translate="no" lang="en">{{.Yes}}</button>{{end}}
+            {{else if .Explained}}<button type="submit" name="decision" value="approve" class="btn btn-primary">Approve batch</button>{{end}}
+            <button type="submit" name="decision" value="decline" class="btn btn-secondary" translate="no" lang="en">{{.No}}</button>
+        </form>
     </section>
     {{end}}
 </div>

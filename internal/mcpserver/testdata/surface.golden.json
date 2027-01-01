@@ -1,7 +1,7 @@
 [
   {
     "name": "begin_batch",
-    "description": "Start the previewed batch once the user has approved it on the Automation page in Outis. Sends nothing itself.",
+    "description": "Start the previewed batch. Outis asks the user first, in a box or on its Automation page; an error says when there is no approval yet. Sends nothing itself.",
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": false,
@@ -12,7 +12,7 @@
       "additionalProperties": false,
       "properties": {
         "batch_id": {
-          "description": "The batch_id from prepare_batch; requires user approval",
+          "description": "The batch_id from prepare_batch",
           "type": "string"
         }
       },
@@ -1209,7 +1209,7 @@
   },
   {
     "name": "retry_action",
-    "description": "Give exactly one of task_id or broker_id. Allow retry only after the user verified an uncertain action did not submit. The first call returns an approval_id; the user approves it in Outis, then call again with approval_id.",
+    "description": "Give exactly one of task_id or broker_id. Allow retry only after the user verified an uncertain action did not submit. Outis asks the user first, in a box or on its Automation page; an error says when there is no approval yet, then call again with the same arguments once approved.",
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": false,
@@ -1223,7 +1223,7 @@
           "type": "string"
         },
         "approval_id": {
-          "description": "From a first retry_action call, after the user approved it in Outis",
+          "description": "Not needed and ignored; Outis finds the user's approval itself",
           "type": "string"
         },
         "batch_id": {
@@ -1252,15 +1252,6 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
-        "approval_id": {
-          "type": "string"
-        },
-        "approval_required": {
-          "type": "boolean"
-        },
-        "approve_with": {
-          "type": "string"
-        },
         "reason": {
           "type": "string"
         },
@@ -1268,6 +1259,10 @@
           "type": "boolean"
         }
       },
+      "required": [
+        "retry_allowed",
+        "reason"
+      ],
       "type": "object"
     }
   },

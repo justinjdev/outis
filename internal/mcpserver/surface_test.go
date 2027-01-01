@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -138,7 +139,15 @@ func TestResultsMatchOutputSchemas(t *testing.T) {
 	id := beginTestBatch(t, s, prepareInput{BrokerIDs: []string{"one"}})
 	o, err = s.send(ctx, sendInput{id, "one"}) // manual send mode
 	check("send_email", o, err)
-	o, err = s.retryApproval("alice", "send:one", retryInput{ActionKey: "k", Reason: "reason long enough"})
+	if err := s.store.ClaimAutomationAction("alice", "k", "send:one"); err != nil {
+		t.Fatal(err)
+	}
+	retry := retryInput{BatchID: id, BrokerID: "one", ActionKey: "k", Reason: "reason long enough"}
+	if _, err := s.retry(ctx, retry); err == nil {
+		t.Fatal("retry without approval")
+	}
+	approveAllPending(t, s)
+	o, err = s.retry(ctx, retry)
 	check("retry_action", o, err)
 	o, err = s.end(ctx, batchInput{id})
 	check("end_batch", o, err)
@@ -157,6 +166,19 @@ func TestResultsMatchOutputSchemas(t *testing.T) {
 	check("list_unmatched_replies", o, err)
 	o, err = s.send(ctx, sendInput{id, "one"})
 	check("send_email", o, err)
+}
+
+type m = map[string]any
+
+// toolSamples are an area's sample arguments by tool name: good ones must pass
+// the tool's input schema, bad ones must be refused. Every tool needs a good one.
+type toolSamples struct {
+	good, bad map[string][]m
+	shown     map[string]func(*testing.T) // checkArgumentsShown for each tool that asks
+}
+
+func allSamples() []toolSamples {
+	return []toolSamples{firstSamples, lettersSamples, repliesSamples, settingsSamples, overviewSamples}
 }
 
 func resolveSchema(t *testing.T, raw any) *jsonschema.Resolved {
@@ -200,7 +222,6 @@ func TestInputSchemasAcceptSamples(t *testing.T) {
 		}
 		return out
 	}
-	type m = map[string]any
 	good := map[string][]m{
 		"get_status": {{}}, "list_brokers": {{}, {"offset": 0, "limit": 10}}, "list_tasks": {{}}, "get_task": {{"task_id": "t"}},
 		"prepare_batch": {{"task_ids": ids(1)}, {"broker_ids": ids(100)}, {"task_ids": ids(1), "broker_ids": ids(1)}},
@@ -221,6 +242,10 @@ func TestInputSchemasAcceptSamples(t *testing.T) {
 			{"batch_id": "b", "task_id": "t", "broker_id": "x", "action_key": "k", "reason": "a reason long enough"},
 		},
 		"browser_action": {{"batch_id": "b", "task_id": "t", "snapshot_id": "s", "ref": "r", "action": "type"}},
+	}
+	for _, a := range allSamples() {
+		maps.Copy(good, a.good)
+		maps.Copy(bad, a.bad)
 	}
 	for _, tool := range list.Tools {
 		in := resolveSchema(t, tool.InputSchema)
