@@ -25,6 +25,9 @@ const kvkkFollowUpMaxAge = 53 * 24 * time.Hour
 type Letter struct {
 	Template string
 	Original time.Time // zero unless Template is a follow-up
+	// store is where SendRemoval notes the start of the send. ChooseLetter sets
+	// it, so no send path that picks its letter there can leave the note out.
+	store *history.Store
 }
 
 // ChooseLetter is the one place that decides between the configured request
@@ -41,7 +44,7 @@ func ChooseLetter(store *history.Store, followUp bool, tmpl, profileID string, b
 	if template.IsAIProvider(b) && tmpl != template.CustomName {
 		tmpl = template.AIProviderName
 	}
-	plain := Letter{Template: tmpl}
+	plain := Letter{Template: tmpl, store: store}
 	if !followUp || store == nil {
 		return plain
 	}
@@ -56,7 +59,7 @@ func ChooseLetter(store *history.Store, followUp bool, tmpl, profileID string, b
 	if name == "kvkk-followup" && now.Sub(orig.SentAt) > kvkkFollowUpMaxAge {
 		return plain
 	}
-	return Letter{Template: name, Original: orig.SentAt}
+	return Letter{Template: name, Original: orig.SentAt, store: store}
 }
 
 // Render fills the letter for the profile and broker.

@@ -84,6 +84,12 @@ func (s *Server) handleAdIDReply(w http.ResponseWriter, r *http.Request) {
 		s.responsePage(w, r, label, "No sending account is set up (or send mode is manual): send this from your mail app.")
 		return
 	}
+	release, ok := s.holdMail(np.ID)
+	if !ok {
+		s.responsePage(w, r, label, "A send is running right now. Try again once it finishes.")
+		return
+	}
+	defer release()
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	from := cfg.EmailForProfile(np)

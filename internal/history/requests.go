@@ -12,8 +12,20 @@ import (
 	"time"
 )
 
-// Add records a removal request and sets record.ID.
+// Add records a removal request, sets record.ID and ends its StartSend.
 func (s *Store) Add(record *Record) error {
+	if err := s.insert(record); err != nil {
+		return err
+	}
+	if record.SentMethod == "smtp" {
+		if err := s.EndSend(record); err != nil { // the stored row outweighs it
+			log.Printf("could not clear the started send to %s: %v", record.BrokerID, err)
+		}
+	}
+	return nil
+}
+
+func (s *Store) insert(record *Record) error {
 	record.ProfileID = normalizeProfileID(record.ProfileID)
 	if record.SentMethod == "" {
 		record.SentMethod = "smtp"
@@ -184,7 +196,11 @@ func (s *Store) CountSentSince(profileID string, since time.Time) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("failed to count recent sends: %w", err)
 	}
-	return n + m + f + a, nil
+	d, err := s.countAdIDRepliesSince(profileID, since)
+	if err != nil {
+		return 0, fmt.Errorf("failed to count recent sends: %w", err)
+	}
+	return n + m + f + a + d, nil
 }
 
 // CountSentSinceProfiles is CountSentSince summed over profiles: the daily cap

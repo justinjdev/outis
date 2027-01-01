@@ -15,6 +15,7 @@ import (
 	"net/mail"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
@@ -159,6 +160,17 @@ func Send(ctx context.Context, cfg *config.Config, store *history.Store, sender 
 	from := cfg.EmailForProfile(np)
 	if !from.Configured() {
 		return "", errors.New("no sending account is set up")
+	}
+	limit := cfg.Options.DailySendLimit
+	if limit <= 0 {
+		limit = config.DefaultDailySendLimit
+	}
+	used, err := store.CountSentSinceProfiles(cfg.MailboxProfileIDs(np), time.Now().Add(-24*time.Hour))
+	if err != nil {
+		return "", err
+	}
+	if used >= limit {
+		return "", fmt.Errorf("daily limit of %d emails reached; try again later", limit)
 	}
 	if err := store.ClaimAdIDReply(history.AdIDReply{ProfileID: d.ProfileID, BrokerID: d.BrokerID, IDHash: d.IDHash, Label: d.Label, SentTo: d.To}); err != nil {
 		return "", err

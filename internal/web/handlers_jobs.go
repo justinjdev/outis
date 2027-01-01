@@ -6,6 +6,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -100,6 +101,10 @@ func (s *Server) handleAPISendOne(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	record, err := email.SendRemoval(ctx, sender, s.tmplEngine, email.ChooseLetter(s.historyStore, cfg.Options.FollowUp, cfg.RequestTemplate(activeProfile.Profile), activeProfile.ID, *br, time.Now()), activeProfile, emailCfg.From, *br)
+	if errors.Is(err, email.ErrNotStarted) {
+		writeFragment(w, http.StatusConflict, `<span class="text-warning">Not sent: `+template.HTMLEscapeString(strings.TrimPrefix(err.Error(), "not sent: "))+`</span>`)
+		return
+	}
 	if err != nil {
 		_, _ = fmt.Fprintf(w, `<span class="text-error">Template error: %s</span>`, template.HTMLEscapeString(err.Error()))
 		return
@@ -436,6 +441,10 @@ func (s *Server) processSendJob(job *Job, toSend []BrokerWithStatus, sender *ema
 			job.Update(a.Sent, a.Failed, a.Broker.Name, a.Broker.ID)
 			if a.Record != nil && a.Record.Status == history.StatusUnconfirmed {
 				job.AddUnconfirmed()
+			}
+			if errors.Is(a.Err, email.ErrNotStarted) { // no later letter can be noted either
+				job.StopWithError("history", fmt.Sprintf("Stopped at %s: %v", a.Broker.Name, a.Err))
+				stop()
 			}
 			if a.RecordErr != nil {
 				// Unrecorded sends would be repeated next run: stop now.

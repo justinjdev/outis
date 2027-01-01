@@ -15,7 +15,8 @@ func (s *Store) UnrecordedSendsSince(kind, profileID string) map[string]time.Tim
 	}
 	defer release()
 	profileID = normalizeProfileID(profileID)
-	for _, e := range s.readUnrecorded() {
+	seen, _ := s.settleStarts()
+	for _, e := range seen {
 		if e.Kind == kind && e.ProfileID == profileID && time.Since(e.At) < ResendCooldown {
 			out[e.TargetID] = e.At
 		}

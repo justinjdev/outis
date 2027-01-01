@@ -5,6 +5,7 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -147,13 +148,23 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 		return map[string]any{"sent": false, "outcome": "needs_user", "problem": err.Error(), "attempts": attempts}, nil
 	}
 	record, err := email.SendRemoval(ctx, sender, engine, email.ChooseLetter(s.store, p.Config.Options.FollowUp, p.Config.RequestTemplate(p.Profile.Profile), p.Profile.ID, b, time.Now()), p.Profile, ec.From, b)
+	if errors.Is(err, email.ErrNotStarted) {
+		// nothing was attempted, so the claim needs no review
+		if releaseErr := s.store.RetryAutomationAction(p.Profile.ID, key); releaseErr != nil {
+			return nil, errors.Join(err, releaseErr)
+		}
+		if errors.Is(err, history.ErrMayHaveGone) {
+			return map[string]any{"sent": false, "outcome": "skipped", "reason": "cooldown"}, nil
+		}
+		return nil, err
+	}
 	p.LastSend = time.Now()
 	if err != nil {
 		return nil, err
 	}
 	if err := s.store.Add(record); err != nil {
 		if record.Status == history.StatusSent {
-			_ = s.store.JournalUnrecordedSend(record) // keeps the cooldown across a restart
+			_ = s.store.JournalUnrecordedSend(record) // replays as sent; without it the start replays as unconfirmed
 		}
 		return nil, fmt.Errorf("email may have been sent but history could not be saved; review before retrying: %w", err)
 	}

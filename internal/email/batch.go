@@ -45,8 +45,9 @@ type Batch struct {
 	Profile  config.NamedProfile
 	From     string
 
-	// Store, when set, keeps a durable journal of sends that went out but
-	// could not be recorded, and skips brokers it lists, across restarts.
+	// Store, when set, keeps a durable journal of sends that were started and
+	// of those that went out but could not be recorded, and skips brokers it
+	// lists, across restarts.
 	Store *history.Store
 	// Record stores each attempt that produced a history record; nil stores nothing.
 	Record func(*history.Record) error
@@ -70,8 +71,8 @@ type Batch struct {
 type Attempt struct {
 	Index        int
 	Broker       broker.Broker
-	Record       *history.Record // nil when nothing was attempted (a render failure)
-	Err          error           // the render failure, if any
+	Record       *history.Record // nil when nothing was attempted (see Err)
+	Err          error           // why nothing was attempted: a render failure or ErrNotStarted
 	RecordErr    error           // storing the record failed
 	Sent, Failed int             // running totals including this attempt
 }
@@ -107,10 +108,10 @@ func (b *Batch) Run(ctx context.Context, brokers []broker.Broker) BatchResult {
 			}
 			continue
 		}
-		// sent earlier in this process but never recorded: the history would
-		// let it go out again
+		// sent, or started, but never recorded: the history would let it go out
+		// again
 		if SentButUnrecorded(b.Profile.ID, br.ID) || !journaled[br.ID].IsZero() {
-			log.Printf("Skipping %s: already emailed, but the record could not be saved", br.Name)
+			log.Printf("Skipping %s: it was or may have been emailed, but there is no record of it", br.Name)
 			res.Skipped++
 			continue
 		}
@@ -123,6 +124,11 @@ func (b *Batch) Run(ctx context.Context, brokers []broker.Broker) BatchResult {
 		}
 
 		rec, err := b.attempt(ctx, br)
+		if errors.Is(err, history.ErrMayHaveGone) { // taken since the journal was read
+			log.Printf("Skipping %s: %v", br.Name, err)
+			res.Skipped++
+			continue
+		}
 		at := Attempt{Index: i, Broker: br, Record: rec, Err: err}
 		if err != nil {
 			res.Failed++
@@ -208,7 +214,8 @@ func recordWithRetry(profileID string, rec *history.Record, record func(*history
 	unrecordedMu.Lock()
 	unrecordedSent[profileID+"\x00"+rec.BrokerID] = time.Now()
 	unrecordedMu.Unlock()
-	// the journal replays as "sent", which an unconfirmed send is not
+	// The journal replays this as "sent", which an unconfirmed send is not: that
+	// one's start is still there and becomes an unconfirmed row.
 	if store != nil && rec.Status == history.StatusSent {
 		if rec.ProfileID == "" {
 			rec.ProfileID = profileID
