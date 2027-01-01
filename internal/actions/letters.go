@@ -8,12 +8,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
 	"github.com/justinjdev/outis/internal/aireply"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/email"
+	"github.com/justinjdev/outis/internal/schedule"
 )
 
 // HistoryUnreadable is why nothing is sent without the history.
@@ -33,6 +35,8 @@ type Letter struct {
 	// Interrupted means Outis ended while it sent this letter, or could not
 	// record it, so it may already have gone. Waiting is then set too.
 	Interrupted bool
+	// Sending means the letter is on its way right now. Waiting is then set too.
+	Sending bool
 }
 
 // LetterList is what the Letters page shows of the operators.
@@ -49,14 +53,13 @@ func (e *Env) Letters(p config.NamedProfile) (LetterList, error) {
 	if e.Cfg == nil {
 		return l, Refusal{Blocked, "Finish setup first."}
 	}
+	begun := e.begun(p.ID)
 	rows, err := e.OperatorRows(p.ID)
 	if err != nil {
 		return l, unreadable(err)
 	}
 	var held []string
-	var started map[string]time.Time
 	if e.Store != nil {
-		started = e.Store.UnrecordedSendsSince("broker", p.ID)
 		if held, err = aireply.Holding(e.Cfg, e.Store, p, time.Now()); err != nil {
 			return l, unreadable(err)
 		}
@@ -65,10 +68,10 @@ func (e *Env) Letters(p config.NamedProfile) (LetterList, error) {
 	_, _ = fmt.Fprintf(h, "%q %q", p.ID, e.Cfg.EmailForProfile(p).From)
 	for _, b := range rows {
 		isHeld := slices.Contains(held, b.ID)
-		interrupted := !started[b.ID].IsZero() || email.SentButUnrecorded(p.ID, b.ID)
-		b.Waiting = b.Waiting || isHeld || interrupted
+		interrupted, sending := begun(b.ID)
+		b.Waiting = b.Waiting || isHeld || interrupted || sending
 		if !CanWrite(b) {
-			l.Others = append(l.Others, Letter{BrokerWithStatus: b, Held: isHeld, Interrupted: interrupted})
+			l.Others = append(l.Others, Letter{BrokerWithStatus: b, Held: isHeld, Interrupted: interrupted, Sending: sending})
 			continue
 		}
 		msg, err := e.LetterFor(p, b.Broker).Render(e.Engine, p.Profile, b.Broker)
@@ -80,4 +83,32 @@ func (e *Env) Letters(p config.NamedProfile) (LetterList, error) {
 	}
 	l.Shown = hex.EncodeToString(h.Sum(nil))
 	return l, nil
+}
+
+// begun finds the companies whose letter was started and not recorded: each is
+// either interrupted or being sent now. Call it before reading who was written
+// to, or a letter recorded in between would look as if it never went. Whether a
+// send is under way, here or in another process, shows only by taking the mail
+// lock for a moment, so that is done just for a letter young enough to be in
+// hand.
+func (e *Env) begun(profileID string) func(brokerID string) (interrupted, sending bool) {
+	var started map[string]time.Time
+	young := func(at time.Time) bool { return time.Since(at) < 2*sendTimeout }
+	underWay := false
+	if e.Store != nil {
+		started = e.Store.UnrecordedSendsSince("broker", profileID)
+		if slices.ContainsFunc(slices.Collect(maps.Values(started)), young) {
+			release, free, err := schedule.TryLock(e.DataDir)
+			if free {
+				release()
+				started = e.Store.UnrecordedSendsSince("broker", profileID) // the send may just have ended
+			}
+			underWay = err == nil && !free
+		}
+	}
+	return func(id string) (interrupted, sending bool) {
+		at, open := started[id]
+		sending = open && underWay && young(at)
+		return !sending && open || email.SentButUnrecorded(profileID, id), sending
+	}
 }

@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -540,8 +541,85 @@ func TestInterruptedLettersAreNotOfferedAgain(t *testing.T) {
 	before := letters(t, e).Shown
 	startLetter(t, e, broker.OperatorIDs[0])
 	l := letters(t, e)
-	if len(l.Ready) != 2 || len(l.Others) != 1 || !l.Others[0].Interrupted || l.Others[0].ID != broker.OperatorIDs[0] || l.Shown == before {
+	if len(l.Ready) != 2 || len(l.Others) != 1 || !l.Others[0].Interrupted || l.Others[0].Sending || l.Others[0].ID != broker.OperatorIDs[0] || l.Shown == before {
 		t.Errorf("letters = %+v", l)
+	}
+}
+
+// Only a letter nobody works on any more may have gone unnoticed.
+func TestTheLetterBeingSentIsNotInterrupted(t *testing.T) {
+	relay := smtptest.Start(t)
+	e := sendEnv(t, relay)
+	held := slowly(t, e, relay)
+	jobs := NewJobManager()
+	sendAll(t, e, jobs)
+	eventually(t, "the first letter is on its way", func() bool { return held.Connections.Load() == 1 })
+	for name, env := range map[string]*Env{"here": e, "from another process": otherProcess(t, e)} {
+		l := letters(t, env)
+		if len(l.Ready) != 2 || len(l.Others) != 1 || !l.Others[0].Sending || l.Others[0].Interrupted || !l.Others[0].Waiting {
+			t.Errorf("%s: %+v", name, l.Others)
+		}
+	}
+	held.Release()
+	jobs.sends.Wait()
+	if l := letters(t, e); len(l.Others) != 3 || l.Others[0].Sending || l.Others[0].Interrupted {
+		t.Errorf("afterwards: %+v", l.Others)
+	}
+}
+
+// A send under way now says nothing about a letter begun long before it.
+func TestAnOldInterruptedLetterStaysSoDuringASend(t *testing.T) {
+	e := sendEnv(t, smtptest.Start(t))
+	id := broker.OperatorIDs[0]
+	if err := e.Store.StartSend(&history.Record{ProfileID: "default", BrokerID: id, Email: "privacy@" + id + ".example", SentAt: time.Now().Add(-time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	release, err := e.Hold("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if l := letters(t, e); len(l.Others) != 1 || !l.Others[0].Interrupted || l.Others[0].Sending {
+		t.Errorf("letters = %+v", l.Others)
+	}
+}
+
+func TestEveryoneLeavesOutInterruptedCompanies(t *testing.T) {
+	e := sendEnv(t, smtptest.Start(t))
+	p := person(e)
+	before, err := e.Everyone(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	startLetter(t, e, "acme")
+	v, err := e.Everyone(p)
+	if err != nil || v.Total != 2 || v.Left != 1 || v.Written != 0 || len(v.Letters) != 1 || len(v.Letters[0].Brokers) != 1 || v.Sample.ID != "beta" || !slices.Equal(v.MayHaveGone, []string{"Acme Data"}) || v.Token == before.Token {
+		t.Errorf("everyone = %+v, %v", v, err)
+	}
+	release, err := e.Hold("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if v, err = e.Everyone(p); err != nil || v.Left != 1 || len(v.MayHaveGone) != 0 {
+		t.Errorf("while it is being sent: %+v, %v", v, err)
+	}
+}
+
+func TestSendStopsWhenTheSettingsCantBeRead(t *testing.T) {
+	relay := smtptest.Start(t)
+	e := sendEnv(t, relay)
+	held := slowly(t, e, relay)
+	jobs := NewJobManager()
+	job := sendAll(t, e, jobs)
+	eventually(t, "the first letter is on its way", func() bool { return held.Connections.Load() == 1 })
+	if err := os.WriteFile(e.ConfigPath, []byte("options: ["), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	held.Release()
+	jobs.sends.Wait()
+	if len(relay.Data()) != 1 || !strings.Contains(job.Error, "can’t read its settings any more. 2 not written to.") {
+		t.Errorf("%d out, job %+v", len(relay.Data()), job)
 	}
 }
 

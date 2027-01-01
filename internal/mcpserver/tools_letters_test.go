@@ -640,6 +640,24 @@ func TestInterruptedLetterIsLeftOutAndNamed(t *testing.T) {
 	}
 }
 
+func TestSetEveryoneLeavesOutAnInterruptedCompany(t *testing.T) {
+	s := lettersService(t, smtptest.Start(t))
+	if err := s.store.StartSend(&history.Record{ProfileID: "alice", BrokerID: "acme", Email: "privacy@acme.example", SentAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	a, _, err := s.planWithOS(t, noScheduler())(context.Background(), setEveryoneInput{On: true})
+	if err != nil || a.Count != 1 || !slices.Equal(a.Companies, []string{"Globex"}) {
+		t.Errorf("question = %+v, %v", a, err)
+	}
+	out, err := s.getLetters(context.Background(), emptyInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := out["everyone"].(everyoneOut); v.Left != 1 || !slices.Equal(v.MayBeGone, []string{"Acme Data"}) {
+		t.Errorf("everyone = %+v", v)
+	}
+}
+
 func TestGetLettersWordsTheResultForTheAssistant(t *testing.T) {
 	s := lettersService(t, smtptest.Start(t))
 	job, _ := s.jobs.CreateIfNoActive(3, "alice")

@@ -84,7 +84,7 @@
     <ul class="ledger-rows">
         {{range .Others}}
         <li><span class="text-secondary">{{.Name}}</span>
-            <span class="note">{{if .Interrupted}}The letter may already have gone. Check your Sent folder before writing again.{{else if .Waiting}}{{if .LastSent}}Written to on {{.LastSent}}{{else}}Written to{{end}}{{else if .Excluded}}Excluded in Settings{{else}}No working email address{{end}}</span></li>
+            <span class="note">{{if .Sending}}The letter is being sent now.{{else if .Interrupted}}The letter may already have gone. Check your Sent folder before writing again.{{else if .Waiting}}{{if .LastSent}}Written to on {{.LastSent}}{{else}}Written to{{end}}{{else if .Excluded}}Excluded in Settings{{else}}No working email address{{end}}</span></li>
         {{end}}
     </ul>
     {{end}}
@@ -100,6 +100,7 @@
         {{else}}
         <p class="note mb-2">Nobody can tell which of them have you, so each one gets the same short letter. It carries less about you than the letters above.</p>
         {{end}}
+        {{if .MayHaveGone}}<p class="note mb-4">Left out for now: {{range $i, $name := .MayHaveGone}}{{if $i}}, {{end}}{{$name}}{{end}}. The letter may already have gone, so check your Sent folder.</p>{{end}}
         {{if .Left}}
         {{$every := .}}
         {{range $n, $l := .Letters}}

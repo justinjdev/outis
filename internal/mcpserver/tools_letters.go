@@ -76,6 +76,7 @@ type everyoneOut struct {
 	Total      int              `json:"total"`
 	Written    int              `json:"written"`
 	Left       int              `json:"left"`
+	MayBeGone  []string         `json:"may_have_gone,omitempty" jsonschema:"Companies left out because their letter was interrupted and may have gone. The user should check their Sent folder"`
 	On         bool             `json:"on" jsonschema:"The user approved writing to them"`
 	Automatic  bool             `json:"automatic" jsonschema:"Automatic runs are turned on; without them nothing goes out"`
 	DailyLimit int              `json:"daily_limit"`
@@ -259,6 +260,8 @@ func whyNot(l actions.Letter) string {
 		return "excluded in Settings"
 	case strings.TrimSpace(l.Email) == "":
 		return "no email address is known"
+	case l.Sending:
+		return "its letter is being sent now"
 	case l.Interrupted:
 		return "may already have gone; check before writing again"
 	case l.Held:
@@ -268,7 +271,7 @@ func whyNot(l actions.Letter) string {
 }
 
 func everyoneResult(v *actions.EveryoneView) everyoneOut {
-	out := everyoneOut{Total: v.Total, Written: v.Written, Left: v.Left, On: v.On, Automatic: v.Automatic, DailyLimit: v.Limit, Days: v.Days, Kinds: []everyoneKind{}, Letters: []everyoneLetter{}, Details: append([]string{}, v.Fields...)}
+	out := everyoneOut{Total: v.Total, Written: v.Written, Left: v.Left, MayBeGone: v.MayHaveGone, On: v.On, Automatic: v.Automatic, DailyLimit: v.Limit, Days: v.Days, Kinds: []everyoneKind{}, Letters: []everyoneLetter{}, Details: append([]string{}, v.Fields...)}
 	if v.On && v.Automatic && v.Left > 0 && !v.Next.IsZero() {
 		out.Next = v.Next.Format(time.RFC3339)
 	}

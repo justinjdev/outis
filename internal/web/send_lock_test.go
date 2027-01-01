@@ -193,6 +193,27 @@ func TestLettersPageLeavesOutAnInterruptedLetter(t *testing.T) {
 	}
 }
 
+// Seen in the browser: a normal send told the person to check their Sent folder.
+func TestLettersPageDuringASend(t *testing.T) {
+	s, _, held, job := sendingLetters(t, func(*config.Config) {})
+	page := getLetters(t, s)
+	if strings.Contains(page, actions.MayHaveGone) || !strings.Contains(page, "The letter is being sent now.") {
+		t.Error("the page takes the letter in hand for an interrupted one")
+	}
+	held.Release()
+	waitForJob(t, job)
+}
+
+func TestLettersPageNamesInterruptedBrokers(t *testing.T) {
+	s := allBrokersServer(t)
+	if err := s.historyStore.StartSend(&history.Record{ProfileID: "default", BrokerID: "acme", Email: "privacy@acme.example", SentAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if page := getLetters(t, s); !strings.Contains(page, "Left out for now: Acme Ads. The letter may") || !strings.Contains(page, ">Start writing to 2</button>") {
+		t.Error("the page counts an interrupted company, or doesn't name it")
+	}
+}
+
 // Only a form that could be sent counts as a try.
 func TestRefusedLettersDoNotUseUpTheRateLimit(t *testing.T) {
 	s := lettersServer(t, smtptest.Start(t))

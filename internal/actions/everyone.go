@@ -35,6 +35,7 @@ type SharedLetter struct {
 // one approval, then the cycles do the rest.
 type EveryoneView struct {
 	Total, Written, Left int
+	MayHaveGone          []string // names of those not in Left because their letter was interrupted
 	Kinds                []BrokerKind
 	Sample               Letter         // the first of Letters
 	Letters              []SharedLetter // every different one, the most common first
@@ -50,6 +51,7 @@ func (e *Env) Everyone(p config.NamedProfile) (*EveryoneView, error) {
 	if e.Cfg == nil {
 		return nil, Refusal{Blocked, "Finish setup first."}
 	}
+	begun := e.begun(p.ID)
 	rows, err := e.EveryoneRows(p.ID)
 	if err != nil {
 		return nil, unreadable(err)
@@ -66,6 +68,12 @@ func (e *Env) Everyone(p config.NamedProfile) (*EveryoneView, error) {
 		kinds[b.Category] = append(kinds[b.Category], b)
 		if Written(b) {
 			v.Written++
+			continue
+		}
+		if interrupted, sending := begun(b.ID); interrupted || sending {
+			if interrupted {
+				v.MayHaveGone = append(v.MayHaveGone, b.Name)
+			}
 			continue
 		}
 		msg, err := e.LetterFor(p, b.Broker).Render(e.Engine, p.Profile, b.Broker)
