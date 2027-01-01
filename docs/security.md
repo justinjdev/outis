@@ -10,6 +10,7 @@ What Outis stores, what leaves your machine, and which checks stand between untr
 | The brokers | The request: your name and the details you entered. Forms and confirmation links open on the broker's own site | Sending, and when you or an approved assistant batch open a form or link |
 | GitHub | A conditional download of the public `brokers.yaml`; none of your details | Only when you press the update button in Settings, Broker List |
 | GitHub (`api.github.com`) | A question for the newest version number of Outis. It names neither you nor the version you have; GitHub sees your IP address, as any website does | Once a day by itself while the web app runs, after setup. Off in Settings, New versions. A build you made yourself never asks |
+| GitHub (`raw.githubusercontent.com`) | Firefox asks for the newest version of the Outis plugin. The question names nothing about you; GitHub sees your IP address | Only with the Firefox plugin installed: now and then, by Firefox itself |
 | Anthropic (`api.anthropic.com`) | The subject and text of a company's reply, with the details in your profile replaced by labels and the quoted copy of your letter cut off; the company's name; the date of your request; which kinds of details you allow. Never attachments, passwords or your profile. Anthropic keeps it for 30 days | Only with AI replies turned on (Settings) and your own API key saved: once per new reply, after a mailbox check |
 | The company behind your AI assistant: Anthropic for Claude, under your own Claude account | What the assistant reads through `outis mcp`, with your details in it: your profile, the letters in full, settings, companies' replies and the conversation, mail that matched no company, and the pages and screenshots of forms it opens. Never passwords, keys or advertising IDs. The list is in [ai-assistants.md](ai-assistants.md#what-leaves-your-machine) | Only when you connected an assistant, and only what it asks for |
 
@@ -54,6 +55,19 @@ Settings, Danger Zone, "Clear selected data" deletes history and checklist data.
 - State-changing requests are checked with `Sec-Fetch-Site`, so a page on another site cannot post to it.
 - Saying yes to an assistant's request on the Automation page (`/automation/approve`) only works as a same-origin browser request.
 - Cookies (the language, the active profile and the setup session) carry no credentials. They get the `Secure` flag when the page is served over TLS, directly or through a proxy that sends `X-Forwarded-Proto: https`; on plain loopback HTTP a `Secure` cookie would never be sent back, so it is left off there.
+
+## The Firefox plugin
+
+An experimental plugin (`extension/`) types your details into the companies' web forms. It is not needed for anything else.
+
+- It makes no connection of its own. Your details reach it only from the Outis page you have open, when you press **Open and fill** yourself, and only from the one address you connected. Being logged in to Outis is what protects them, as for the page itself. It never sees a password.
+- Firefox permissions can't name a port, so Firefox lets it into every port of that host. It compares the full address and does nothing on the others.
+- It can read a company's page only after you press its button there, and only until the next page loads. It has no access to your other tabs or your history.
+- It fills in your name, your email address and the fields marked as required, only where you can see them. Everything else, and your date of birth always, takes a click of its own. Passwords, codes, ID and card numbers and files it never fills in or offers. It never gets your advertising IDs.
+- On a page other than the form Outis expects it asks first. On a page without encryption it does nothing.
+- It never presses send, ticks a box or touches a CAPTCHA.
+- Scripts on a company's page can read a field as soon as it is filled in, before you send it, just as when you type.
+- Your details stay in the browser's memory, at most an hour, and go when the form is recorded or its tabs are closed. Only the address of your Outis is saved.
 
 ## Replies are untrusted
 

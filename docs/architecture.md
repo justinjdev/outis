@@ -41,7 +41,8 @@ data/              brokers.yaml (1,657 entries on 2027-01-01: 1,096 with an emai
                    social.yaml (account deletion checklist, 1,589 services)
 scripts/           brokercheck (checks the broker lists), covgate (CI coverage gate), import-registries, build-release.sh,
                    mcpb.sh (the extension for the Claude desktop app),
-                   a11y/ (axe scan)
+                   extension.sh (packs the Firefox plugin), a11y/ (axe scan)
+extension/         the Firefox plugin that fills in forms; see its README
 docs/              reference docs
 ```
 
@@ -175,6 +176,15 @@ uses without a rule, and on a rule nothing uses. `utilities.css` is linked *afte
 `app.css` on purpose: same-specificity rules are decided by source order, and a utility
 like `.w-auto` has to win over a component class like `.input { width: 100% }`.
 
+
+### The Firefox plugin
+`extension/` fills in the forms of the Forms page. Outis has no API for it: a company's sheet (`form-sheet.html`) carries what it needs, and it records through the sheet's own "I sent it".
+
+- **The sheet, format 1**: `#outis-form` with `data-format`, `data-broker`, `data-company`, `data-profile`, `data-person`, `data-url`, `data-expected` and `data-sent`; the hidden button `#outis-fill`, which the plugin shows; `data-field` (and `data-code` for the country) on the details; the form `#outis-sent`. `<meta name="outis">` in `layout.html` says that a page is Outis. Raise the format number, here and in `outis-page.js` and `background.js`, when an older plugin would misread the sheet.
+- **Where it may fill in**: `expectedPlaces` (`internal/web/formplugin.go`) works it out and `extension/places.js` applies it. On the company's own domain that is the whole site, anywhere else only that one form.
+- **Never on the sheet's list**: advertising IDs have no `data-field`, so the plugin never gets them.
+- **Sensitive fields**: `fields.js` has its own copy of the rule in `internal/browser/automation.go`; a test holds the two together.
+- **Tests**: `internal/browser/extension_test.go` runs the plugin's scripts in the test Chrome, with a stand-in for Firefox (`testdata/plugin-browser.js`), on the made-up forms in `internal/mcpserver/demoforms/`. The sheet's side is in `internal/web/formplugin_test.go`.
 
 ### Authorities
 `data/authorities.yaml` (61 entries, `internal/dpa`): 30 EU/EEA supervisory authorities, the UK Information Commission (ICO), five North America entries (FTC, California, Colorado, other states, Canada) and 25 elsewhere. `dpa.ForCountry` accepts an ISO code or a country name; `evidence.Build` and `complaint` use it.

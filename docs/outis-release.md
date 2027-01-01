@@ -23,3 +23,21 @@ The tag starts with `outis-` to keep it apart from Delistd's `v*` tags in the hi
 `scripts/build-release.sh` also builds Outis for macOS and Windows, and `scripts/mcpb.sh` packs each program as a `.mcpb` file: a zip with a manifest that starts `outis mcp`. It needs `zip`. `go test ./cmd/outis -run TestExtension` packs one, unpacks it and runs it against a running Outis.
 
 Nothing is signed with a certificate from Apple or Microsoft. The Apple silicon program has only the mark the Go linker puts on every build, which names nobody, and the Intel one has no signature. What people may see is in [mcp.md](mcp.md#the-claude-desktop-app).
+
+## The Firefox plugin
+
+It has its own version number, in `extension/manifest.json`, and its own releases. Most Outis releases don't change it. Only someone with the Mozilla developer account can release it, because Firefox installs only what Mozilla signed. Keep two-step login on for that account: whoever holds it can send a new version to everyone who has the plugin.
+
+1. Raise `version`, try the plugin in Firefox ([extension/README.md](../extension/README.md#try-it)) and merge it.
+2. Pack it: `scripts/extension.sh dist`.
+3. Upload the zip at [addons.mozilla.org](https://addons.mozilla.org/developers/) to be distributed "On your own", and download the signed `.xpi`.
+4. Publish it: `gh release create forms-plugin-vVERSION outis-forms-VERSION.xpi --latest=false`. Without `--latest=false` the Proxmox line in the README finds the plugin instead of Outis. Check that `gh release view` still shows an Outis release.
+5. Add the version to `extension/updates.json` on `outis`. Firefox looks there for updates, so that push is what sends it to everyone:
+
+```json
+{"addons": {"forms@outis.justinjdev.github.io": {"updates": [
+  {"version": "VERSION", "update_link": "https://github.com/justinjdev/outis/releases/download/forms-plugin-vVERSION/outis-forms-VERSION.xpi"}
+]}}}
+```
+
+Never change the plugin's ID or `update_url`: an installed plugin keeps asking at the old address.
