@@ -3,13 +3,19 @@
 <div class="max-w-4xl" translate="no" lang="en">
     <p class="mb-4"><a href="/forms" class="underline">All forms</a></p>
     <h1 class="page-title">{{.Company.Name}}</h1>
+    {{with .Person}}<p class="note mb-2">For {{.}}</p>{{end}}
     {{with .Company.Why}}<p class="lede mb-4">{{.}}</p>{{end}}
     {{with .Company.Letter}}<div class="alert alert-info mb-4">The letter to {{.}} already asks about this site. Wait for that answer before you spend time here.</div>{{end}}
     {{if .Company.AdIDOnly}}<p class="mb-4">This company knows your phone, not your name. Give it the advertising ID, and add your name or address only if the form requires it.</p>{{end}}
     {{if .NeedsAdID}}<div class="alert alert-warning mb-4">You have not saved an advertising ID. <a href="/settings/profiles/{{.ProfileID}}/edit#advertising_ids" class="underline">Add it to your profile</a> first.</div>{{end}}
     <p class="mb-6">{{with .Company.Expect}}{{.}} {{end}}Give it only what it marks as required, and never a photo of your ID.</p>
 
+    {{if .Expected}}
+    <!-- for the browser plugin in extension/, which also shows the button -->
+    <div id="outis-form" hidden data-format="1" data-broker="{{.Company.ID}}" data-company="{{.Company.Name}}" data-profile="{{.ProfileID}}" data-person="{{.FullName}}" data-url="{{.Company.URL}}" data-expected="{{.Expected}}" data-sent="{{if .Sent}}true{{else}}false{{end}}"></div>
+    {{end}}
     <div class="cluster mb-6">
+        {{if .Expected}}<button type="button" id="outis-fill" class="btn btn-primary" hidden>Open and fill</button>{{end}}
         <a href="{{.Company.URL}}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Open the form</a>
         {{with .Company.Search}}<a href="{{.}}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Look for your listing</a>{{end}}
     </div>
@@ -18,7 +24,7 @@
     <p class="note mb-2">Click one to copy it, then paste it into the form.</p>
     <div class="gap-3 grid grid-cols-1 lg:grid-cols-2 mb-6">
         {{range .Details}}
-        <button type="button" class="bg-elevated copy-field cursor-pointer flex items-center justify-between p-3 rounded-lg transition-colors" data-value="{{.Value}}">
+        <button type="button" class="bg-elevated copy-field cursor-pointer flex items-center justify-between p-3 rounded-lg transition-colors" data-value="{{.Value}}"{{with .Field}} data-field="{{.}}"{{end}}{{with .Code}} data-code="{{.}}"{{end}}>
             <span class="text-left"><span class="note block">{{.Label}}</span><span class="emph">{{.Value}}</span></span>
             {{icon "clipboard-copy" "w-5 h-5"}}
         </button>
@@ -29,8 +35,8 @@
     <div class="alert alert-success">You sent this form on {{.Company.SentOn}}.</div>
     {{else}}
     <div class="cluster">
-        <form method="POST" action="/forms/{{.Company.ID}}/sent"><button type="submit" class="btn btn-primary">I sent it</button></form>
-        <form method="POST" action="/forms/{{.Company.ID}}/leave"><button type="submit" class="btn btn-ghost">Leave it out</button></form>
+        <form id="outis-sent" method="POST" action="/forms/{{.Company.ID}}/sent"><input type="hidden" name="profile" value="{{.ProfileID}}"><button type="submit" class="btn btn-primary">I sent it</button></form>
+        <form method="POST" action="/forms/{{.Company.ID}}/leave"><input type="hidden" name="profile" value="{{.ProfileID}}"><button type="submit" class="btn btn-ghost">Leave it out</button></form>
     </div>
     <p class="note mt-2">Home then shows it as waiting. If it emails you a link to confirm, open that too, or nothing happens.</p>
     {{end}}

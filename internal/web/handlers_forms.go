@@ -5,6 +5,7 @@ package web
 
 import (
 	"cmp"
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/country"
 	"github.com/justinjdev/outis/internal/history"
 )
 
@@ -182,7 +184,10 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 
 // formTarget is the company a form request is about. It answers 404 itself.
 func (s *Server) formTarget(w http.ResponseWriter, r *http.Request) (config.NamedProfile, BrokerWithStatus, bool) {
-	p := s.activeProfile(r)
+	p, ok := s.formProfile(w, r)
+	if !ok {
+		return p, BrokerWithStatus{}, false
+	}
 	b, ok := s.brokerRow(p.ID, chi.URLParam(r, "brokerID"))
 	if !ok || !actions.TakesForm(b.Broker, inUS(p)) && !actions.TakesAdIDForm(b.Broker, inUS(p)) {
 		http.Error(w, "No such form", http.StatusNotFound)
@@ -191,18 +196,23 @@ func (s *Server) formTarget(w http.ResponseWriter, r *http.Request) (config.Name
 	return p, b, true
 }
 
-type formDetail struct{ Label, Value string }
+// formDetail is one value to copy. Field is its name for the browser plugin,
+// which gets no value without one; Code is a country's two letters.
+type formDetail struct{ Label, Value, Field, Code string }
 
 // formDetails are the profile's values one by one, as forms ask for them.
 func formDetails(p config.Profile) []formDetail {
 	all := []formDetail{
-		{"Full name", p.FullName()}, {"First name", p.FirstName}, {"Middle name", p.MiddleName}, {"Last name", p.LastName}, {"Email", p.Email},
+		{"Full name", p.FullName(), "full_name", ""}, {"First name", p.FirstName, "first_name", ""}, {"Middle name", p.MiddleName, "middle_name", ""},
+		{"Last name", p.LastName, "last_name", ""}, {"Email", p.Email, "email", ""},
 	}
 	for _, e := range p.AdditionalEmails {
-		all = append(all, formDetail{"Other email", e})
+		all = append(all, formDetail{"Other email", e, "other_email", ""})
 	}
-	all = append(all, formDetail{"Street address", p.Address}, formDetail{"City", p.City}, formDetail{"State", p.State},
-		formDetail{"ZIP", p.ZipCode}, formDetail{"Phone", p.Phone}, formDetail{"Date of birth", p.DateOfBirth})
+	code, _ := country.Code(p.Country)
+	all = append(all, formDetail{"Street address", p.Address, "address", ""}, formDetail{"City", p.City, "city", ""}, formDetail{"State", p.State, "state", ""},
+		formDetail{"ZIP", p.ZipCode, "zip_code", ""}, formDetail{"Country", country.Display(p.Country), "country", code},
+		formDetail{"Phone", p.Phone, "phone", ""}, formDetail{"Date of birth", p.DateOfBirth, "date_of_birth", ""})
 	return slices.DeleteFunc(all, func(d formDetail) bool { return strings.TrimSpace(d.Value) == "" })
 }
 
@@ -213,7 +223,7 @@ func sheetDetails(p config.Profile, b broker.Broker) []formDetail {
 	var ids []formDetail
 	if b.TakesAdID {
 		for _, a := range p.AdvertisingIDs {
-			ids = append(ids, formDetail{"Advertising ID (" + a.Label + ")", a.ID})
+			ids = append(ids, formDetail{Label: "Advertising ID (" + a.Label + ")", Value: a.ID})
 		}
 	}
 	all := formDetails(p)
@@ -233,7 +243,17 @@ func (s *Server) handleFormSheet(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Could not read your history: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	person := ""
+	if cfg := s.getConfig(); cfg != nil && len(cfg.GetProfiles()) > 1 {
+		person = p.FullName()
+	}
+	expected := ""
+	if places := expectedPlaces(b.Broker); places != nil && b.Category != broker.DeviceIDCategory {
+		data, _ := json.Marshal(places) // strings only
+		expected = string(data)
+	}
 	s.renderWithCSRF(w, r, "form-sheet.html", map[string]any{
+		"Person": person, "FullName": p.FullName(), "Expected": expected,
 		"Title": "Form", "Company": s.formCompany(p, b, s.namedInLetters()), "Details": sheetDetails(p.Profile, b.Broker), "Sent": formSettled(requests[b.ID]),
 		"NeedsAdID": b.Category == broker.DeviceIDCategory && len(p.AdvertisingIDs) == 0, "ProfileID": p.ID,
 	})
