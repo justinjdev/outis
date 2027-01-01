@@ -33,6 +33,7 @@ type aiChoice struct {
 type aiSettings struct {
 	On, HasKey, Inbox, Texas, Daily bool
 	Spent, Limit, DailyTo, OwnEmail string
+	LimitMax                        string // the saved limit when the file holds more than can be set here
 	Letters                         []aiLetter
 	Choices                         []aiChoice
 }
@@ -41,6 +42,10 @@ func (s *Server) aiSettings(cfg *config.Config, p config.NamedProfile) aiSetting
 	ai := cfg.AIReplies
 	v := aiSettings{On: ai.Active(), HasKey: ai.APIKey != "", Inbox: cfg.InboxForProfile(p).Enabled, Texas: p.InTexas(), Daily: !ai.NoDailyEmail, DailyTo: ai.DailyTo, OwnEmail: p.Email,
 		Limit: strconv.FormatFloat(ai.Limit(), 'f', -1, 64), Spent: "an unknown amount"}
+	v.LimitMax = "1000"
+	if actions.CheckSetting("ai_replies.monthly_limit", v.Limit) != nil && ai.Limit() > 1000 {
+		v.LimitMax = v.Limit
+	}
 	if s.historyStore != nil {
 		if spent, err := aireply.Spent(s.historyStore, time.Now()); err == nil {
 			v.Spent = fmt.Sprintf("$%.2f", spent)
@@ -120,10 +125,9 @@ func (s *Server) handleSettingsAI(w http.ResponseWriter, r *http.Request) {
 			return nil
 		}
 	case "save":
-		limit, err := strconv.ParseFloat(strings.TrimSpace(r.PostFormValue("limit")), 64)
-		if err != nil || limit == 0 || actions.CheckSetting("ai_replies.monthly_limit", r.PostFormValue("limit")) != nil {
-			answer("Nothing was saved. The monthly limit must be between $1 and $1000.", false)
-			return
+		limit, limitErr := strconv.ParseFloat(strings.TrimSpace(r.PostFormValue("limit")), 64)
+		if limitErr == nil && limit != 0 {
+			limitErr = actions.CheckSetting("ai_replies.monthly_limit", r.PostFormValue("limit"))
 		}
 		to := strings.TrimSpace(r.PostFormValue("daily_to"))
 		if a, err := mail.ParseAddress(to); to != "" && (err != nil || a.Address != to) {
@@ -131,6 +135,9 @@ func (s *Server) handleSettingsAI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		change = func(ai *config.AIReplies) error {
+			if limit != ai.Limit() && (limitErr != nil || limit == 0) { // the file may hold more than can be set here
+				return actions.Refusal{Kind: actions.Invalid, Text: "Nothing was saved. The monthly limit must be between $1 and $1000."}
+			}
 			ai.DailyTo = to
 			ai.MonthlyLimit, ai.NoDailyEmail, ai.Allow = limit, r.PostFormValue("daily") == "", nil
 			for _, c := range aireply.Choices() {

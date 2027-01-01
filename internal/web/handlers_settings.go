@@ -167,27 +167,15 @@ func (s *Server) handleSettingsOptions(w http.ResponseWriter, r *http.Request) {
 		fail("Rate limit must be a non-negative number")
 		return
 	}
-	if err := actions.CheckSetting("options.rate_limit_ms", strconv.Itoa(rate)); err != nil {
-		fail("Rate limit: " + err.Error())
-		return
-	}
 	daily, err := strconv.Atoi(strings.TrimSpace(r.FormValue("daily_send_limit")))
 	if err != nil || daily < 1 {
 		fail("Daily send limit must be a positive number")
-		return
-	}
-	if err := actions.CheckSetting("options.daily_send_limit", strconv.Itoa(daily)); err != nil {
-		fail("Daily send limit: " + err.Error())
 		return
 	}
 	resendAfter := 0
 	if r.Form.Has("resend_after_days") {
 		if resendAfter, err = strconv.Atoi(strings.TrimSpace(r.FormValue("resend_after_days"))); err != nil || resendAfter < 0 {
 			fail("Re-check interval must be a non-negative number of days")
-			return
-		}
-		if err := actions.CheckSetting("options.resend_after_days", strconv.Itoa(resendAfter)); err != nil {
-			fail("Re-check interval: " + err.Error())
 			return
 		}
 	}
@@ -227,7 +215,7 @@ func (s *Server) handleSettingsOptions(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	ownLaw := config.LocalLawTemplate(s.activeProfile(r).Country) != ""
-	err = s.act().Update(func(c *config.Config) error {
+	err = s.act().UpdateStarting(func(c *config.Config) error {
 		sendMode := ""
 		if r.FormValue("manual_send") != "" {
 			sendMode = "manual"
@@ -235,14 +223,29 @@ func (s *Server) handleSettingsOptions(w http.ResponseWriter, r *http.Request) {
 			return actions.Refusal{Kind: actions.Blocked, Text: "Add your email account in Settings → Email Configuration before turning off manual sending"}
 		}
 		o := &c.Options
+		if !r.Form.Has("resend_after_days") { // a post from an older page leaves it alone
+			resendAfter = o.ResendAfterDays
+		}
+		for _, n := range []struct {
+			name, label string
+			now, next   int
+		}{
+			{"options.rate_limit_ms", "Rate limit", o.RateLimitMs, rate},
+			{"options.daily_send_limit", "Daily send limit", o.DailySendLimit, daily},
+			{"options.resend_after_days", "Re-check interval", o.ResendAfterDays, resendAfter},
+		} {
+			if n.next == n.now { // the file may hold more than can be set here
+				continue
+			}
+			if err := actions.CheckSetting(n.name, strconv.Itoa(n.next)); err != nil {
+				return actions.Refusal{Kind: actions.Invalid, Text: n.label + ": " + err.Error()}
+			}
+		}
 		o.SendMode = sendMode
 		if ownLaw {
 			o.NoLocalLaw = r.FormValue("local_law") == ""
 		}
-		o.Template, o.CustomTemplate, o.RateLimitMs, o.DailySendLimit = tmpl, custom, rate, daily
-		if r.Form.Has("resend_after_days") { // a post from an older page leaves it alone
-			o.ResendAfterDays = resendAfter
-		}
+		o.Template, o.CustomTemplate, o.RateLimitMs, o.DailySendLimit, o.ResendAfterDays = tmpl, custom, rate, daily, resendAfter
 		o.Regions, o.BrokerList, o.ExcludedCategories = regions, list, cats
 		o.DryRun = r.FormValue("dry_run") != ""
 		o.MinimalDetails = r.FormValue("minimal_details") != ""

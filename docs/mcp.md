@@ -142,11 +142,16 @@ form state live only for the current browser session.
 | `list_unmatched_replies` | Read-only: recent mail that looks like a reply but matched no broker, for the person to file under a broker on the Pipeline page. There is deliberately no attach tool: attaching vouches for a sender. |
 | `send_email` | Send one reviewed email through the existing sender, respecting manual mode, dry-run, cooldown, daily cap, and rate limit. The result always has `sent` and `outcome` (`submitted`, `unknown`, `skipped`, `dry_run`, `demo` or `needs_user`); when a rule stopped it, `reason` is `cooldown`, `daily_limit` or `manual_send`; `problem` explains a `needs_user`. |
 | `get_profile`, `save_profile` | Read your details, and save changed ones after your yes. They also work before setup. A field left out stays, an empty one is cleared. A saved date of birth, ID number or advertising ID is mentioned but never returned; ID numbers, advertising IDs and mail accounts are entered in the web app only. |
-| `get_settings`, `change_settings` | Read and change limits, regions, exclusions, automation and which fixed letters are approved. A change that sends or tells companies less is saved at once. Anything else needs your yes, once for the whole call, and then all of it is saved or nothing. Mail servers, passwords, keys and your own broker list file are changed in the web app only. |
+| `get_settings`, `change_settings` | Read and change limits, regions, exclusions, automation and which fixed letters are approved. A change that sends or tells companies less is saved at once. Anything else needs your yes, once for the whole call, and then all of it is saved or nothing. Mail servers, passwords, keys and your own broker list file are changed in the web app only. If a change lets automatic runs do more, the question names what they do and which protections against a second letter are off. |
 | `open_task`, `observe_page`, `get_screenshot` | Open an approved form/link and inspect the persistent browser. Opening a confirmation URL can itself perform an action. |
 | `browser_action` | `fill` a text field, choose a select option by value/text, set a checkbox/radio using `true`/`false`, or `click` a current control. No arbitrary JavaScript or selectors. |
 | `record_result` | Save `progress`, `submitted`, `needs_user`, or `unknown` with evidence against the existing task. |
 | `retry_action` | After a separate yes from you, release an uncertain attempt for retry using its action key and either an approved `task_id` or `broker_id`. Accepted submissions cannot be released. |
+
+Every change saved through `save_profile` or `change_settings` adds a line to
+`assistant-changes.log` in the configuration directory: when, which assistant,
+and each setting before and after. For your details and your own letter it has
+only the name of the field. It keeps the newest 300 lines.
 
 ## What the interface promises
 
