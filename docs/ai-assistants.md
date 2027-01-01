@@ -28,10 +28,11 @@ Unless you turn on AI replies in Settings, which sends companies' answers to Ant
 
 - profile fields from `prepare_batch`: first, last and full name, email, phone, address, city, state, ZIP, country and date of birth, whichever you filled in;
 - the draft emails of a batch (they contain the same fields);
-- task and reply text from `get_task`: the sender, subject and up to 16,000 characters of a broker's reply;
+- task and reply text from `get_task` and `get_reply`: the sender, subject and up to 16,000 characters of a broker's reply, and with `get_reply` the rest of that conversation, shortened;
+- senders and subjects from `list_replies`, and the mail that matched no broker from `list_unmatched_replies`, which can include mail that has nothing to do with Outis;
 - page text, control labels, confirmation URLs and screenshots of broker forms while a batch is open.
 
-Not returned by any tool: SMTP and IMAP passwords, browser cookies, and values typed into password fields. Screenshots are withheld while a password or other credential field is visible. With a shell the assistant can read whatever your user can read, including `config.yaml` and `history.db`; the mail passwords in the config are encrypted with a key tied to your machine and user, which does not stop a program running as you. `scan_inbox` stores replies in your local history and returns only a count, so reply text reaches the model only when it asks for a task with `get_task`, or when you paste it.
+Not returned by any tool: SMTP and IMAP passwords, browser cookies, and values typed into password fields. Screenshots are withheld while a password or other credential field is visible. With a shell the assistant can read whatever your user can read, including `config.yaml` and `history.db`; the mail passwords in the config are encrypted with a key tied to your machine and user, which does not stop a program running as you. `scan_inbox` stores replies in your local history and returns only a count, so reply text reaches the model only when it asks for it with one of the tools above, or when you paste it.
 
 ### Safeguards
 
@@ -54,7 +55,9 @@ The tool list is in [mcp.md](mcp.md#tools).
 | Group | Tools | Gate |
 |---|---|---|
 | Read | `get_status`, `list_brokers`, `list_tasks`, `get_task`, `observe_page`, `get_screenshot` | None for the first four; the page tools need an open task in an approved batch |
-| Replies | `scan_inbox`, `list_unmatched_replies` | None. `scan_inbox` reads the inbox, classifies new replies with Outis's classifier and stores them for the selected profile; `list_unmatched_replies` only lists mail that matched no broker. Neither archives or opens links, and neither can attach a reply to a broker |
+| Replies | `scan_inbox`, `list_unmatched_replies` | None. `scan_inbox` reads the inbox, classifies new replies with Outis's classifier and stores them for the selected profile; `list_unmatched_replies` only lists mail that matched no broker. Neither archives or opens links |
+| Read replies | `list_replies`, `get_reply` | None. Read-only |
+| Answer, sort or file a reply | `send_reply`, `sort_reply`, `file_reply` | A person approves each one, after seeing the text, the change or the email. See [mcp.md](mcp.md#how-approval-works) |
 | Plan | `prepare_batch` | None. Previews up to 100 explicit tasks and broker IDs with the profile fields and email drafts. Visits nothing and sends nothing |
 | Start | `begin_batch` | A person approves the preview first: once, for 15 minutes, bound to its contents |
 | Act | `send_email`, `open_task`, `browser_action`, `record_result` | An approved batch, and only for the tasks and brokers in it |
@@ -67,7 +70,8 @@ The tool list is in [mcp.md](mcp.md#tools).
 
 - It cannot start a batch or release a retry through the MCP tools without a person's approval in Outis. See the limit above for an agent that also has a shell or browser.
 - It cannot send to a broker outside the approved batch, change the batch's profile, or widen the hosts a browser may reach. A settings or broker-list change invalidates the batch.
-- It cannot change a reply's classification, edit your settings or the broker list, mark a bounce, or complete a task other than through `record_result`; those are in the web app.
+- It cannot answer a reply, change what one means or file one under a broker without a person's approval each time.
+- It cannot edit your settings or the broker list, mark a bounce, or complete a task other than through `record_result`; those are in the web app.
 - It cannot see your mail or SMTP/IMAP passwords through MCP, and cannot read a mailbox other than the one Outis is configured for.
 - It cannot solve a CAPTCHA, sign in, or upload an ID. It stops and asks you.
 - It cannot prove a broker deleted anything. A sent email means SMTP accepted it; a form receipt means the broker's page said it accepted the request ([mcp.md](mcp.md#evidence-interruptions-and-privacy)).
