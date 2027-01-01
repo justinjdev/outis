@@ -141,3 +141,54 @@ func TestApprovedForAndDecline(t *testing.T) {
 		t.Errorf("declined an expired request: %v", err)
 	}
 }
+
+// A question can hold a birth date or a phone number. Once it is over, only
+// the letters sent are kept, for the progress of that send.
+func TestEndedQuestionsAreForgotten(t *testing.T) {
+	s := newTestStore(t)
+	text := func(id string) (out string) {
+		if err := s.queryRow(`SELECT preview FROM batch_approvals WHERE plan_id = ?`, id).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	add := func(id, preview string, ttl time.Duration) {
+		t.Helper()
+		if err := s.CreateBatchApproval(BatchApproval{PlanID: id, ProfileID: "default", Digest: id, Preview: preview, ExpiresAt: time.Now().Add(ttl)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const profile = `{"ask":{"kind":"profile","changes":["born 1990-01-02"]}}`
+	const letters = `{"ask":{"kind":"letters","count":1,"companies":["Acme"]}}`
+	add("old", profile, -time.Second)
+	add("open", profile, time.Minute)
+	for _, id := range []string{"used", "sent", "no", "withdrawn", "broken"} {
+		preview := profile
+		switch id {
+		case "sent":
+			preview = letters
+		case "broken":
+			preview = "born 1990-01-02"
+		}
+		add(id, preview, time.Minute)
+	}
+	for _, id := range []string{"used", "sent", "broken"} {
+		if err := s.ApproveBatch(id, "web"); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ConsumeBatchApproval("default", id, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.DeclineBatch("no"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.WithdrawApproval("withdrawn"); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"old": "{}", "used": "{}", "no": "{}", "withdrawn": "{}", "broken": "{}", "sent": letters, "open": profile} {
+		if got := text(id); got != want {
+			t.Errorf("%s: preview = %s, want %s", id, got, want)
+		}
+	}
+}

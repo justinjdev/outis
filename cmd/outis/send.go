@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/country"
@@ -39,6 +40,10 @@ func sendDue(cfg *config.Config, cfgPath string, p config.NamedProfile) error {
 		return fmt.Errorf("failed to initialize history: %w", err)
 	}
 	defer func() { _ = store.Close() }()
+
+	if err := (&actions.Env{Cfg: cfg, Store: store}).Unconfirmed(p.ID); err != nil {
+		return err
+	}
 
 	brokers, err = eligibleBrokers(store, p, brokers, cfg.Options.ResendRecheck())
 	if err != nil || len(brokers) == 0 {

@@ -248,6 +248,16 @@ func (e *Env) cycleBlocked() error {
 	return e.confirmFirst(who, "turning on automation")
 }
 
+// Unconfirmed refuses an automatic run's letters for a profile that is
+// SendGated, such as one added after automation was turned on.
+func (e *Env) Unconfirmed(profileID string) error {
+	who, err := e.unconfirmed(func(id string) bool { return id == profileID })
+	if err != nil || who == nil {
+		return err
+	}
+	return e.confirmFirst(who, "automatic runs can send")
+}
+
 // unconfirmed is the profiles, among those that count, that are SendGated.
 func (e *Env) unconfirmed(counts func(profileID string) bool) (ids []string, err error) {
 	for _, p := range e.Cfg.GetProfiles() {

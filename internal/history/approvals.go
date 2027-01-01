@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 )
 
@@ -37,6 +38,7 @@ func (s *Store) CreateBatchApproval(a BatchApproval) error {
 	if _, err := s.exec(`DELETE FROM batch_approvals WHERE expires_at < ?`, time.Now().Add(-24*time.Hour)); err != nil {
 		return err
 	}
+	s.forgetEnded()
 	_, err := s.exec(`INSERT INTO batch_approvals (plan_id, profile_id, digest, preview, created_at, expires_at)
 		VALUES (?, ?, ?, ?, ?, ?)`, a.PlanID, normalizeProfileID(a.ProfileID), a.Digest, a.Preview, time.Now().UTC(), a.ExpiresAt.UTC())
 	return err
@@ -69,6 +71,7 @@ func (s *Store) ConsumeBatchApproval(profileID, planID, digest string) error {
 	if n, _ := r.RowsAffected(); n == 0 {
 		return ErrNoPendingApproval
 	}
+	s.forgetEnded()
 	return nil
 }
 
@@ -97,6 +100,7 @@ func (s *Store) DeclineBatch(planID string) error {
 	if n, _ := r.RowsAffected(); n == 0 {
 		return ErrNoPendingApproval
 	}
+	s.forgetEnded()
 	return nil
 }
 
@@ -104,7 +108,19 @@ func (s *Store) DeclineBatch(planID string) error {
 func (s *Store) WithdrawApproval(planID string) error {
 	now := time.Now().UTC()
 	_, err := s.exec(`UPDATE batch_approvals SET expires_at = ? WHERE plan_id = ? AND approved_at IS NULL AND consumed_at IS NULL AND expires_at > ?`, now, planID, now)
+	s.forgetEnded()
 	return err
+}
+
+// forgetEnded empties the questions that are over, which can quote a birth
+// date or a reply. ApprovedSend still needs the letters that were sent. The
+// answer itself is already stored, so a failure here is only logged.
+func (s *Store) forgetEnded() {
+	if _, err := s.exec(`UPDATE batch_approvals SET preview = '{}'
+		WHERE preview != '{}' AND (consumed_at IS NOT NULL OR expires_at <= ?)
+		AND CASE WHEN json_valid(preview) THEN IFNULL(json_extract(preview, '$.ask.kind'), '') ELSE '' END != 'letters'`, time.Now().UTC()); err != nil {
+		log.Printf("Warning: could not clear answered questions from the history: %v", err)
+	}
 }
 
 // DeclinedSince reports whether the person said no to this exact digest after t.
