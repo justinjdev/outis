@@ -245,15 +245,12 @@ func TestPathPinOnSharedPlatformsAndCSP(t *testing.T) {
 		t.Error("another tenant's form on the same host was allowed")
 	}
 	for path, want := range map[string]bool{"/webform/abc": true, "/webform/abc/def": true, "/webform/abcd": false, "/": false, "/webform": false} {
-		if got := p.pathAllowed("privacyportal.onetrust.com", path); got != want {
-			t.Errorf("pathAllowed(%q) = %v, want %v", path, got, want)
+		if got := pageOK(t, p, "https://privacyportal.onetrust.com"+path); got != want {
+			t.Errorf("page %q allowed = %v, want %v", path, got, want)
 		}
 	}
-	if !p.pathAllowed("broker.example", "/anything") {
+	if !pageOK(t, p, "https://broker.example/anything") {
 		t.Error("an unpinned host was restricted by path")
-	}
-	if got := pathPrefix(""); got != "/" {
-		t.Errorf("pathPrefix empty = %q", got)
 	}
 	src := strings.Join(p.connectSources(), " ")
 	if !strings.Contains(src, "https://www.broker.example") || strings.Contains(src, "*.") {
@@ -270,10 +267,10 @@ func TestObserveRefusesPrivateAddressPage(t *testing.T) {
 
 func TestPathPinAppliesToWWWHost(t *testing.T) {
 	p := NewURLPolicy("https://www.stirista.com/optout/abc", "")
-	if p.pathAllowed("www.stirista.com", "/other") {
+	if pageOK(t, p, "https://www.stirista.com/other") {
 		t.Error("www. host skipped the path pin")
 	}
-	if !p.pathAllowed("www.stirista.com", "/optout/abc") {
+	if !pageOK(t, p, "https://www.stirista.com/optout/abc") {
 		t.Error("pinned path refused on the www. host")
 	}
 }

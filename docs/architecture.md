@@ -80,9 +80,10 @@ whether the socket is open.
 Browser tools use `internal/browser/automation.go`, retaining Chrome between
 calls and referencing controls from fresh snapshots in an isolated JavaScript
 world. Destinations are the selected broker's catalog hosts and their `www.`
-form, nothing broader; on shared platforms (`sharedPlatforms` in `automation.go`)
-page loads also stay under the catalog entry's form path, and a response from a
-non-public address stops the session. Request interception checks redirects and
+form, nothing broader; on a form host outside the broker's own domain (and on the
+platforms in `sharedPlatforms`) page loads also stay on the catalog entry's form
+(`pagePin` in `automation.go`: its path, and the query ID or `#/` route that names
+it), and a response from a non-public address stops the session. Request interception checks redirects and
 form traffic; a cumulative document CSP blocks popups, workers, and out-of-scope
 connections. This deliberately limits
 compatibility with embedded forms and external dependencies.

@@ -66,7 +66,7 @@ func (s *Service) openTask(ctx context.Context, in openInput) (map[string]any, e
 	if s.demo != nil {
 		policy.LocalOrigin = s.demo.origin
 	}
-	if err := policy.Validate(ctx, t.URL); err != nil {
+	if err := policy.ValidateNavigation(ctx, t.URL); err != nil {
 		return nil, err
 	}
 	kind := history.TaskManualForm

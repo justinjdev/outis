@@ -321,10 +321,13 @@ are automated.
 
 Destinations come from that broker's trusted local `website` and `opt_out_url`:
 exactly those hosts and their `www.` form, never subdomains and never domains an
-agent invented or pulled from an email. On shared platforms (OneTrust, TrustArc,
-Google Forms and the like) a sibling path is another company's form, so page
-loads there also stay under the catalog entry's form path (its first two path
-segments). The connected IP is checked too: a page served from a private address
+agent invented or pulled from an email. A form host outside the broker's own
+website domain (OneTrust, Google Forms, Smartsheet and the like) can hold other
+companies' forms, so page loads there also stay on the catalog entry's form: its
+path and the pages below it, with the same query IDs (`orgid`, `formid`) and the
+same form in a `#/` route. Google's answer page and the other pages of a OneTrust
+account that name no form stay allowed. A next step at an unrelated path on such a
+host is refused, and so is a confirmation link there; do those by hand. The connected IP is checked too: a page served from a private address
 stops the session and is never shown to the agent. URLs need HTTPS and a public
 address. Redirects, frames, subresources and form traffic outside those hosts are
 blocked, which also blocks third-party CDNs and verification services the catalog
@@ -359,8 +362,8 @@ This feature is experimental. Known limits:
   client (it runs on Linux only).
 - **Some real sites will be blocked.** Only the catalog's exact hosts (and their
   `www.` form) are allowed. Third-party CDNs and verification services outside
-  the catalog are blocked, and on shared platforms such as OneTrust page loads
-  must stay under the catalog entry's form path.
+  the catalog are blocked, and on a form host outside the broker's own domain,
+  such as OneTrust, page loads must stay on the catalog entry's form.
 - **You still handle the hard parts.** CAPTCHA, login, identity checks and
   embedded forms need you.
 - **Google GenAI Python SDK crashes on the tool schemas.** `mcp_to_gemini_tool`

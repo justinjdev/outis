@@ -11,6 +11,9 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"path"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +24,7 @@ import (
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
+	"golang.org/x/net/publicsuffix"
 )
 
 // URLPolicy is scoped to one broker, never the whole directory. Only the hosts in
@@ -28,58 +32,138 @@ import (
 // subdomain is another company's tenant. LocalOrigin is only for the demo/test server.
 type URLPolicy struct {
 	Domains []string
-	// ExactPaths pins page loads on a shared-platform host to the paths of the
-	// catalog URLs: the host serves other companies' forms under other paths.
-	ExactPaths  map[string][]string
+	// pins holds page loads on a host other companies use too to the catalog's
+	// own form there. Keyed by host without www.; a host without pins is open.
+	pins        map[string][]pagePin
 	LocalOrigin string
 }
 
 func NewURLPolicy(website, portal string) URLPolicy {
-	p := URLPolicy{Domains: BrokerDomains(website, portal), ExactPaths: map[string][]string{}}
+	p := URLPolicy{Domains: BrokerDomains(website, portal), pins: map[string][]pagePin{}}
 	for _, raw := range []string{website, portal} {
-		if u, err := url.Parse(raw); err == nil && isSharedPlatform(u.Hostname()) {
-			host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
-			p.ExactPaths[host] = append(p.ExactPaths[host], pathPrefix(u.Path))
+		u, err := url.Parse(raw)
+		if err != nil || u.Hostname() == "" {
+			continue
+		}
+		host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+		if isSharedPlatform(host) || !sameSite(host, website) {
+			p.pins[host] = append(p.pins[host], newPagePin(host, u))
 		}
 	}
 	return p
 }
 
-// pathPrefix keeps the first two path segments: /webform/<id>/<step> -> /webform/<id>.
-func pathPrefix(path string) string {
-	segs := strings.Split(strings.Trim(path, "/"), "/")
-	if segs[0] == "" {
-		return "/"
+// sameSite reports whether host is on the website's registrable domain.
+func sameSite(host, website string) bool {
+	u, err := url.Parse(website)
+	if err != nil || u.Hostname() == "" {
+		return false
 	}
-	return "/" + strings.Join(segs[:min(2, len(segs))], "/")
-}
-
-func (p URLPolicy) pathAllowed(host, path string) bool {
-	prefixes, pinned := p.ExactPaths[strings.TrimPrefix(host, "www.")] // keys are stored without www.
-	if !pinned {
+	own := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	if host == own {
 		return true
 	}
-	for _, pre := range prefixes {
-		if pre == "/" || path == pre || strings.HasPrefix(path, pre+"/") {
-			return true
-		}
-	}
-	return false
+	a, errA := publicsuffix.EffectiveTLDPlusOne(host)
+	b, errB := publicsuffix.EffectiveTLDPlusOne(own)
+	return net.ParseIP(host) == nil && errA == nil && errB == nil && a == b
 }
 
-// ValidateNavigation is Validate plus the path pin, for page loads and frames.
+// pagePin is one form on a shared host. Platforms name the form, or the company
+// it belongs to, in the path, in the query or in a one-page app's #/ route.
+type pagePin struct {
+	path  string            // the form's page; pages below it are its next steps
+	steps string            // OneTrust: the account, whose pages are steps unless they name a form
+	ids   map[string]string // query parameters that name the form, by lowercase name
+	route string            // the part of a #/ route that names the form
+}
+
+func newPagePin(host string, u *url.URL) pagePin {
+	pin := pagePin{path: cleanPath(u.Path), ids: map[string]string{}}
+	segs := strings.Split(strings.Trim(pin.path, "/"), "/")
+	switch {
+	case host == "docs.google.com":
+		pin.path = strings.TrimSuffix(pin.path, "/viewform") // the answer goes to <form>/formResponse
+	case strings.HasSuffix(host, ".zendesk.com"):
+		// The whole host is one company's help center, and a sent request
+		// continues elsewhere in it, without the form's ID.
+		pin.path = "/" + strings.Join(segs[:min(2, len(segs))], "/")
+		return pin
+	case strings.HasSuffix(host, ".onetrust.com") && len(segs) > 2:
+		pin.steps = "/" + strings.Join(segs[:2], "/")
+	}
+	for name, values := range u.Query() {
+		if name = strings.ToLower(name); strings.HasSuffix(name, "id") {
+			pin.ids[name] = values[0]
+		}
+	}
+	// A route without a digit (#/dsar-landing-page) is a step, not an ID.
+	if i := strings.LastIndexAny(u.Fragment, "0123456789"); strings.HasPrefix(u.Fragment, "/") && i >= 0 {
+		end := len(u.Fragment)
+		if j := strings.Index(u.Fragment[i:], "/"); j >= 0 {
+			end = i + j
+		}
+		pin.route = u.Fragment[:end]
+	}
+	return pin
+}
+
+// formIDRE finds the start of a UUID, which is how OneTrust names a form.
+var formIDRE = regexp.MustCompile(`(?i)/[0-9a-f]{8}-`)
+
+func (pin pagePin) allows(u *url.URL) bool {
+	path := cleanPath(u.Path)
+	step := pin.steps != "" && under(path, pin.steps) && !formIDRE.MatchString(path[len(pin.steps):])
+	if !under(path, pin.path) && !step {
+		return false
+	}
+	if pin.route != "" && !under(u.Fragment, pin.route) {
+		return false
+	}
+	query, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return false // the site may read it differently
+	}
+	found := map[string]bool{}
+	for name, values := range query {
+		name = strings.ToLower(name)
+		want, pinned := pin.ids[name]
+		if !pinned {
+			continue
+		}
+		if slices.ContainsFunc(values, func(v string) bool { return v != want }) {
+			return false
+		}
+		found[name] = true
+	}
+	return len(found) == len(pin.ids)
+}
+
+// cleanPath resolves dot segments and drops a trailing slash.
+func cleanPath(p string) string { return path.Clean("/" + p) }
+
+func under(p, root string) bool {
+	return root == "/" || p == root || strings.HasPrefix(p, root+"/")
+}
+
+func (p URLPolicy) pageAllowed(u *url.URL) bool {
+	pins, pinned := p.pins[strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")]
+	return !pinned || slices.ContainsFunc(pins, func(pin pagePin) bool { return pin.allows(u) })
+}
+
+// ValidateNavigation is Validate plus the form pin, for page loads and frames.
 // Subresources and XHR only need the host, since platforms serve shared assets.
 func (p URLPolicy) ValidateNavigation(ctx context.Context, raw string) error {
 	if err := p.Validate(ctx, raw); err != nil {
 		return err
 	}
-	if u, err := url.Parse(raw); err == nil && !p.pathAllowed(strings.ToLower(u.Hostname()), u.Path) {
-		return fmt.Errorf("page is outside this broker's form on a shared platform")
+	if u, err := url.Parse(raw); err == nil && !p.pageAllowed(u) {
+		return fmt.Errorf("page is outside this broker's form on a host other companies use")
 	}
 	return nil
 }
 
-// multi-tenant privacy/form services: page loads on these are pinned to the catalog URL's path
+// Any form outside the broker's own domain is pinned, listed here or not. These
+// multi-tenant services are pinned for the company that owns the domain too.
 var sharedPlatforms = []string{"onetrust.com", "trustarc.com", "datasubject.com", "privacypillar.com", "saymine.io", "stirista.com", "optoutprescreen.com", "forms.gle", "google.com", "hubspot.com", "zendesk.com"}
 
 func isSharedPlatform(host string) bool {
@@ -302,11 +386,12 @@ func (s *AutomationSession) checkRequest(e *fetch.EventRequestPaused) {
 		return
 	}
 	// every request: redirects, frames, XHR, form actions. third-party portals must be in the catalog
-	validate := s.policy.Validate
+	validate, target := s.policy.Validate, e.Request.URL
 	if e.ResourceType == network.ResourceTypeDocument {
-		validate = s.policy.ValidateNavigation
+		// Chrome reports the fragment apart, and it can name the form.
+		validate, target = s.policy.ValidateNavigation, target+e.Request.URLFragment
 	}
-	if err := validate(ctx, e.Request.URL); err != nil {
+	if err := validate(ctx, target); err != nil {
 		s.mu.Lock()
 		s.blocked = "A destination outside the approved broker/portal was blocked. Review the broker's configured URLs."
 		s.mu.Unlock()
