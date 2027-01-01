@@ -179,22 +179,34 @@ func approvedLetters(c *config.Config) bool {
 	return slices.ContainsFunc(aireply.Letters, func(l aireply.Letter) bool { return aireply.Approved(c, l.ID) })
 }
 
-// ProtectionsOff names what is off now of the things that keep a company that
-// answered from being written to again.
-func ProtectionsOff(c *config.Config) []string {
-	var off []string
-	if slices.ContainsFunc(c.GetProfiles(), func(p config.NamedProfile) bool {
-		return c.Schedule.SendsFor(p.ID) && !c.InboxForProfile(p).Enabled
-	}) {
+// SecondLetters says what could let an automatic run write again to a company
+// that already answered, by the rules of aireply.Holding: off is what would hold
+// that back and isn't on, and elsewhere that someone it writes for isn't asking
+// under Texas law, the only one whose letters are held back.
+func SecondLetters(c *config.Config) (off []string, elsewhere bool) {
+	var mailbox, ai, letter bool
+	for _, p := range c.GetProfiles() {
+		if !c.Schedule.SendsFor(p.ID) {
+			continue
+		}
+		mailbox = mailbox || !c.InboxForProfile(p).Enabled
+		if !p.InTexas() || c.RequestTemplate(p.Profile) != "tdpsa" {
+			elsewhere = true
+			continue
+		}
+		ai = ai || !c.AIReplies.Active()
+		letter = letter || !aireply.Approved(c, aireply.LetterOverdue)
+	}
+	if mailbox {
 		off = append(off, "the mailbox check")
 	}
-	if !c.AIReplies.Active() {
+	if ai {
 		off = append(off, "AI replies")
 	}
-	if !approvedLetters(c) {
-		off = append(off, "approved letters")
+	if letter {
+		off = append(off, "the letter about a missed deadline")
 	}
-	return off
+	return off, elsewhere
 }
 
 const confirmFirst = "Confirm “Before your first send” on the Brokers page before turning on automation."

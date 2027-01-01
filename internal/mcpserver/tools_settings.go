@@ -568,12 +568,16 @@ func runNotes(e *actions.Env, after *config.Config, more, guardOff bool) ([]stri
 	if more {
 		notes = append(notes, workNote(does)...)
 	}
-	off := actions.ProtectionsOff(after)
-	switch again := "Outis may then write again to a company that already answered."; {
-	case len(off) > 0 && (guardOff || more && does.Requests):
-		notes = append(notes, "Off then: "+strings.Join(off, ", ")+". "+again)
-	case guardOff:
-		notes = append(notes, again)
+	off, elsewhere := actions.SecondLetters(after)
+	if guardOff || more && does.Requests && (len(off) > 0 || elsewhere) {
+		if len(off) > 0 {
+			notes = append(notes, "Off then: "+strings.Join(off, ", ")+".")
+		}
+		again := "Outis may then write again to a company that already answered"
+		if elsewhere {
+			again += ": outside Texas law it only waits where you replied yourself"
+		}
+		notes = append(notes, again+".")
 	}
 	return notes, nil
 }

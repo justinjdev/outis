@@ -565,7 +565,21 @@ func TestQuestionsSayWhatRunsDo(t *testing.T) {
 	const letters, form, daily = "the letters you approved", "your approved reply about web forms", "email you once a day"
 	const none, nothing = "send no new requests", "nothing to do now: no mailbox"
 	const again = "may then write again to a company that already answered"
-	all := []string{reach, mailbox, claude, letters, form, daily, none, nothing, again, "Off then"}
+	const elsewhere = "outside Texas law it only waits where you replied yourself"
+	all := []string{reach, mailbox, claude, letters, form, daily, none, nothing, again, elsewhere, "Off then"}
+	texas := func(cfg *config.Config) {
+		for i := range cfg.Profiles {
+			cfg.Profiles[i].Country, cfg.Profiles[i].State = "US", "TX"
+		}
+	}
+	approve := func(ids ...string) func(*config.Config) {
+		return func(cfg *config.Config) {
+			cfg.AIReplies.Letters = nil
+			for _, id := range ids {
+				cfg.AIReplies.Letters = append(cfg.AIReplies.Letters, aireply.Digest(id))
+			}
+		}
+	}
 	full := func(cfg *config.Config) {
 		cfg.Options.SendMode, cfg.Options.FormReplyApproved = "", formreply.Digest()
 		cfg.Options.NoticesSeen = []string{actions.SendGateID("alice"), actions.SendGateID("bob")}
@@ -582,16 +596,18 @@ func TestQuestionsSayWhatRunsDo(t *testing.T) {
 	}{
 		{"app, mailbox only", []func(*config.Config){full}, m{"automation": "app"}, []string{mailbox, claude, letters, form, daily, none}},
 		{"the setting behind it", []func(*config.Config){full}, set("schedule.enabled", "true"), []string{mailbox, claude, letters, form, daily, none}},
-		{"computer, everything", []func(*config.Config){full, sends}, m{"automation": "computer"}, []string{reach, mailbox, claude, letters, form, daily}},
+		{"computer, everything", []func(*config.Config){full, sends, texas, approve("overdue")}, m{"automation": "computer"}, []string{reach, mailbox, claude, letters, form, daily}},
+		{"everything, outside Texas", []func(*config.Config){full, sends, approve("overdue")}, m{"automation": "computer"}, []string{reach, mailbox, claude, letters, form, daily, again, elsewhere}},
+		{"only the appeal letter", []func(*config.Config){full, texas}, set("schedule.send_requests", "true"), []string{reach, mailbox, claude, letters, form, daily, again, "Off then: the letter about a missed deadline."}},
 		{"no mailbox", nil, m{"automation": "app"}, []string{nothing}},
 		{"no mailbox, by setting", nil, set("schedule.enabled", "true"), []string{nothing}},
 		{"by hand", []func(*config.Config){full, func(cfg *config.Config) { cfg.Options.SendMode = "manual" }}, m{"automation": "app"}, []string{mailbox, claude, none}},
-		{"requests, nothing else on", []func(*config.Config){full, func(cfg *config.Config) {
+		{"requests, nothing else on", []func(*config.Config){full, texas, func(cfg *config.Config) {
 			cfg.Options.FormReplyApproved, cfg.Inbox.Enabled, cfg.AIReplies.On, cfg.AIReplies.Letters = "", false, false, nil
-		}}, set("schedule.send_requests", "true"), []string{reach, again, "Off then: the mailbox check, AI replies, approved letters"}},
-		{"sending again after AI replies went off", []func(*config.Config){full, sends, func(cfg *config.Config) { cfg.Options.SendMode, cfg.AIReplies.On = "manual", false }},
+		}}, set("schedule.send_requests", "true"), []string{reach, again, "Off then: the mailbox check, AI replies, the letter about a missed deadline."}},
+		{"sending again after AI replies went off", []func(*config.Config){full, sends, texas, approve("overdue"), func(cfg *config.Config) { cfg.Options.SendMode, cfg.AIReplies.On = "manual", false }},
 			set("options.send_mode", "smtp"), []string{reach, mailbox, form, again, "Off then: AI replies."}},
-		{"no longer a test run", []func(*config.Config){full, sends, func(cfg *config.Config) { cfg.Options.DryRun, cfg.Inbox.Enabled = true, false }},
+		{"no longer a test run", []func(*config.Config){full, sends, texas, approve("overdue"), func(cfg *config.Config) { cfg.Options.DryRun, cfg.Inbox.Enabled = true, false }},
 			set("options.dry_run", "false"), []string{reach, again, "Off then: the mailbox check."}},
 		{"another letter", []func(*config.Config){full}, set("ai_replies.letters", "appeal,details"), []string{mailbox, claude, letters, form, daily, none}},
 		{"a wider limit", []func(*config.Config){full, sends}, set("options.daily_send_limit", "40"), []string{reach}},

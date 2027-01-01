@@ -6,12 +6,15 @@ package actions
 import (
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justinjdev/outis/internal/aireply"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/formreply"
+	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/schedule"
 )
 
@@ -324,24 +327,63 @@ func TestWorkOf(t *testing.T) {
 	for name, c := range map[string]struct {
 		change func(*config.Config)
 		want   CycleWork
-		off    string
 	}{
-		"everything":     {func(*config.Config) {}, CycleWork{true, true, true, true, true, true}, ""},
-		"by hand":        {func(c *config.Config) { c.Options.SendMode = "manual" }, CycleWork{Mailbox: true, AIReads: true}, ""},
-		"test run":       {func(c *config.Config) { c.Options.DryRun = true }, CycleWork{Mailbox: true, AIReads: true}, ""},
-		"no mailbox":     {func(c *config.Config) { c.Inbox.Enabled = false }, CycleWork{Requests: true}, "the mailbox check"},
-		"no key":         {func(c *config.Config) { c.AIReplies.APIKey = "" }, CycleWork{Requests: true, Mailbox: true, FormReply: true}, "AI replies"},
-		"no letters":     {func(c *config.Config) { c.AIReplies.Letters = []string{"old"} }, CycleWork{true, true, true, false, true, true}, "approved letters"},
-		"no requests":    {func(c *config.Config) { c.Schedule.SendRequests = false }, CycleWork{false, true, true, true, true, true}, ""},
-		"no daily email": {func(c *config.Config) { c.AIReplies.NoDailyEmail = true }, CycleWork{true, true, true, true, true, false}, ""},
+		"everything":     {func(*config.Config) {}, CycleWork{true, true, true, true, true, true}},
+		"by hand":        {func(c *config.Config) { c.Options.SendMode = "manual" }, CycleWork{Mailbox: true, AIReads: true}},
+		"test run":       {func(c *config.Config) { c.Options.DryRun = true }, CycleWork{Mailbox: true, AIReads: true}},
+		"no mailbox":     {func(c *config.Config) { c.Inbox.Enabled = false }, CycleWork{Requests: true}},
+		"no key":         {func(c *config.Config) { c.AIReplies.APIKey = "" }, CycleWork{Requests: true, Mailbox: true, FormReply: true}},
+		"no letters":     {func(c *config.Config) { c.AIReplies.Letters = []string{"old"} }, CycleWork{true, true, true, false, true, true}},
+		"no requests":    {func(c *config.Config) { c.Schedule.SendRequests = false }, CycleWork{false, true, true, true, true, true}},
+		"no daily email": {func(c *config.Config) { c.AIReplies.NoDailyEmail = true }, CycleWork{true, true, true, true, true, false}},
 	} {
 		cfg := all.Clone()
 		c.change(cfg)
 		if got := WorkOf(cfg); got != c.want {
 			t.Errorf("%s: %+v", name, got)
 		}
-		if got := strings.Join(ProtectionsOff(cfg), ","); got != c.off {
-			t.Errorf("%s: off = %s", name, got)
+	}
+}
+
+// The warning follows what a run really holds back, so the two are compared.
+func TestSecondLettersMatchesHolding(t *testing.T) {
+	e := testEnv(t)
+	now := time.Now()
+	req := &history.Record{ProfileID: "default", BrokerID: "acme", BrokerName: "Acme Data", Status: history.StatusSent, Template: "tdpsa", SentAt: now.AddDate(0, 0, -40), PipelineStatus: history.PipelineAwaitingResponse}
+	if err := e.Store.Add(req); err != nil {
+		t.Fatal(err)
+	}
+	latest, err := e.Store.LatestRequests("default")
+	if err != nil || len(latest) != 1 {
+		t.Fatalf("%v %v", latest, err)
+	}
+	if err := e.Store.SaveAIReview(&history.AIReview{ResponseID: 1, ProfileID: "default", BrokerID: "acme", BrokerName: "Acme Data", RequestID: latest[0].ID, State: history.AIDone, Action: aireply.ActionWait}); err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range []string{"TX", "OH"} {
+		for _, letters := range [][]string{nil, {"details"}, {"appeal"}, {"overdue"}, {"details", "appeal", "overdue"}} {
+			for _, on := range []bool{true, false} {
+				c := e.Cfg.Clone()
+				c.Profiles[0].Country, c.Profiles[0].State = "US", state
+				c.Options.Template, c.Schedule.SendRequests = "gdpr", true
+				c.Inbox = config.InboxConfig{Enabled: true, Email: "a@example.org"}
+				c.AIReplies = config.AIReplies{On: on, APIKey: "made-up"}
+				for _, l := range letters {
+					c.AIReplies.Letters = append(c.AIReplies.Letters, aireply.Digest(l))
+				}
+				held, err := aireply.Holding(c, e.Store, c.Profiles[0], now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				off, elsewhere := SecondLetters(c)
+				if safe := len(off) == 0 && !elsewhere; safe != (len(held) == 1) {
+					t.Errorf("%s, letters %v, AI %v: held %v, but off %v, elsewhere %v", state, letters, on, held, off, elsewhere)
+				}
+				c.Inbox.Enabled = false
+				if off, _ := SecondLetters(c); !slices.Contains(off, "the mailbox check") {
+					t.Errorf("%s: no mailbox, off %v", state, off)
+				}
+			}
 		}
 	}
 }
