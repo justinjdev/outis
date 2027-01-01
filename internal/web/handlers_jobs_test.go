@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/email"
@@ -40,8 +41,8 @@ func TestHandleAPIJobStatus_ProfileScoping(t *testing.T) {
 	s := newTestServer(t, testConfig("a", "b"))
 	router := newJobTestRouter(s)
 
-	jobA := s.jobManager.Create(10, "a")
-	jobB := s.jobManager.Create(10, "b")
+	jobA := startJob(s, 10, "a")
+	jobB := startJob(s, 10, "b")
 	jobB.Update(7, 1, "broker-b", "broker-b-id") // distinguishable state from jobA's zero state
 
 	t.Run("own profile sees its own job", func(t *testing.T) {
@@ -106,7 +107,7 @@ func TestHandleAPIJobCancel_ProfileScoping(t *testing.T) {
 	s := newTestServer(t, testConfig("a", "b"))
 	router := newJobTestRouter(s)
 
-	jobB := s.jobManager.Create(10, "b")
+	jobB := startJob(s, 10, "b")
 
 	// Profile "a" tries to cancel profile "b"'s job.
 	req := requestWithProfileCookie(http.MethodPost, "/api/job/"+jobB.ID+"/cancel", "a")
@@ -126,8 +127,8 @@ func TestHandleAPIJobCancel_ProfileScoping(t *testing.T) {
 
 	// The job must still be running - the cross-profile request must not
 	// have cancelled it.
-	if status := jobB.GetStatus(); status != JobStatusRunning {
-		t.Fatalf("jobB.Status = %q after cross-profile cancel attempt, want %q", status, JobStatusRunning)
+	if status := jobB.GetStatus(); status != actions.JobStatusRunning {
+		t.Fatalf("jobB.Status = %q after cross-profile cancel attempt, want %q", status, actions.JobStatusRunning)
 	}
 
 	// Now cancel it from the correct profile and confirm it actually works.
@@ -188,7 +189,7 @@ func TestProcessSendJobRespectsRollingDailyLimit(t *testing.T) {
 	toSend := []BrokerWithStatus{
 		{Broker: broker.Broker{ID: "new-broker", Name: "New Broker", Email: "privacy@new-broker.example"}},
 	}
-	job := s.jobManager.Create(len(toSend), "a")
+	job := startJob(s, len(toSend), "a")
 	// A sender pointed at an address nothing listens on: if processSendJob
 	// tried to actually send, this would fail with a connection error
 	// (recorded as a failed send) rather than the pause this test expects,
@@ -200,9 +201,8 @@ func TestProcessSendJobRespectsRollingDailyLimit(t *testing.T) {
 	if status := job.GetStatus(); status != JobStatusPaused {
 		t.Fatalf("job status = %q, want %q (daily limit already met before this run)", status, JobStatusPaused)
 	}
-	snap := readJob(t, job)
-	if snap.Sent != 0 || snap.Failed != 0 {
-		t.Fatalf("job sent=%d failed=%d, want 0/0 - it should have paused before attempting new-broker", snap.Sent, snap.Failed)
+	if job.Sent != 0 || job.Failed != 0 {
+		t.Fatalf("job sent=%d failed=%d, want 0/0 - it should have paused before attempting new-broker", job.Sent, job.Failed)
 	}
 	if got, err := store.CountSentSince("a", time.Now().Add(-24*time.Hour)); err != nil || got != 2 {
 		t.Fatalf("CountSentSince after run = %d, %v, want 2 (unchanged - nothing new sent)", got, err)

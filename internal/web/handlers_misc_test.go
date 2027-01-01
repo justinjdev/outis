@@ -157,15 +157,3 @@ func TestAutomationNilStore(t *testing.T) {
 		t.Errorf("approve without a db: %d", rec.Code)
 	}
 }
-
-func TestJobCancelIgnoresFinishedJob(t *testing.T) {
-	job := NewJobManager().Create(1, "p")
-	job.Cancel()
-	if job.GetStatus() != JobStatusCancelled {
-		t.Fatalf("status = %v", job.GetStatus())
-	}
-	job.Cancel()
-	if job.GetStatus() != JobStatusCancelled {
-		t.Errorf("second cancel changed status: %v", job.GetStatus())
-	}
-}

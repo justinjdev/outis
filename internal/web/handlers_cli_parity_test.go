@@ -159,7 +159,7 @@ func TestProcessSendJobIgnoreDailyLimit(t *testing.T) {
 	s.config.Store(&c)
 	sender := email.NewSMTPSender(c.Email.SMTP, c.Email.From)
 
-	job := s.jobManager.Create(2, "default")
+	job := startJob(s, 2, "default")
 	s.processSendJob(job, brokersToSend(s, "spokeo", "acme-eu"), sender, func() {})
 	if job.GetStatus() != JobStatusPaused || len(relay.Recipients()) != 1 {
 		t.Fatalf("with the limit: status %s, mailed %v; want paused after 1", job.GetStatus(), relay.Recipients())
@@ -168,8 +168,8 @@ func TestProcessSendJobIgnoreDailyLimit(t *testing.T) {
 	s = sendServer(t, relay)
 	s.config.Store(&c)
 	s.historyStore = nil
-	job = s.jobManager.Create(2, "default")
-	job.ignoreLimit = true
+	job = startJob(s, 2, "default")
+	job.IgnoreLimit = true
 	before := len(relay.Recipients())
 	s.processSendJob(job, brokersToSend(s, "spokeo", "acme-eu"), sender, func() {})
 	if job.GetStatus() != JobStatusCompleted || len(relay.Recipients())-before != 2 {

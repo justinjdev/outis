@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/testenv"
 )
 
 func reloadServer(t *testing.T) *Server {
@@ -126,5 +127,30 @@ func TestRefreshConfigPicksUpFileCreatedAfterStart(t *testing.T) {
 	s.refreshConfig()
 	if !s.getConfig().HasProfile() {
 		t.Error("config created by the CLI after start was not loaded")
+	}
+}
+
+func TestRefreshConfigReloadsTheBrokerList(t *testing.T) {
+	testenv.SetHome(t, t.TempDir()) // no stray ~/.outis/brokers.local.yaml
+	s := reloadServer(t)
+	mine := s.brokers()
+	writeOutside(t, s, func(c *config.Config) { c.Options.FollowUp = true })
+	s.refreshConfig()
+	if !s.getConfig().Options.FollowUp || s.brokers() != mine {
+		t.Error("another setting must be picked up without reading the list again")
+	}
+
+	writeOutside(t, s, func(c *config.Config) { c.Options.BrokerList = "verified" })
+	s.refreshConfig()
+	verified := s.brokers()
+	if verified == mine || len(verified.Brokers) == 0 {
+		t.Fatalf("broker_list changed, but %d brokers are loaded", len(verified.Brokers))
+	}
+
+	missing := filepath.Join(t.TempDir(), "missing.yaml")
+	writeOutside(t, s, func(c *config.Config) { c.Options.BrokerFile = missing })
+	s.refreshConfig()
+	if s.getConfig().Options.BrokerFile != missing || s.brokers() != verified {
+		t.Error("a list that can't be read must keep the old one, and the config still counts")
 	}
 }

@@ -198,6 +198,7 @@
             <p class="mb-4 note" translate="no" lang="en">Mailbox only reads replies and sends no new requests. The other choice would send {{.Due}} email{{if ne .Due 1}}s{{end}} to companies, up to {{.Limit}} a day, without asking each time.{{if .Approved}} You also chose on the <a href="/letters#everyone" class="underline">Letters page</a> to write to the other data brokers, so runs do that too, for whoever approved it.{{end}}</p>
             {{if .NoInbox}}<p class="alert alert-warning mb-4" role="note" translate="no" lang="en">Automation has nothing to do until you connect your mailbox under Inbox Monitoring.</p>{{end}}
 
+            {{if .NoHistory}}<p class="alert alert-warning mb-4" role="note" translate="no" lang="en">Outis can’t read its history, so it won’t send anything.</p>{{end}}
             {{if .Gated}}<p class="alert alert-warning mb-4" role="note">Automation emails every broker in scope that is due, without asking each time. Confirm “Before your first send” on the Brokers page before turning it on.</p>{{end}}
             <div class="flex flex-wrap gap-3">
                 {{if .Supported}}

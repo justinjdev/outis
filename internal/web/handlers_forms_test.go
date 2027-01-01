@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/history"
@@ -163,7 +164,7 @@ func TestFirstFormsAreInTheBrokerList(t *testing.T) {
 	}
 	for _, f := range firstForms {
 		b := db.FindByID(f.ID)
-		if b == nil || !takesForm(b.For("US"), true) {
+		if b == nil || !actions.TakesForm(b.For("US"), true) {
 			t.Errorf("%s: %+v", f.ID, b)
 		}
 		if f.Why == "" || f.Expect == "" {

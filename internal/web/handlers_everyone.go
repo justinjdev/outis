@@ -13,18 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/schedule"
 	"github.com/justinjdev/outis/internal/template"
 )
-
-// brokerKinds names the broker categories for people.
-var brokerKinds = map[string]string{
-	"marketing": "Marketing and advertising", "people-search": "People search", "background-check": "Background checks",
-	"financial-b2b": "Finance and business", "data-intermediary": "Data exchanges", "ai-provider": "AI companies",
-	"requires-id": "Ask for ID first", broker.DeviceIDCategory: "Know devices, not names",
-}
 
 type brokerKind struct {
 	Name    string
@@ -44,14 +37,12 @@ type everyoneView struct {
 	Next                 time.Time // zero when a run is due now
 }
 
-// everyoneRows are the brokers besides the operators that a letter can reach.
-func (s *Server) everyoneRows(profileID string) []BrokerWithStatus {
-	return slices.DeleteFunc(s.listBrokers(profileID, brokerQuery{}), func(b BrokerWithStatus) bool {
-		return strings.TrimSpace(b.Email) == "" || slices.Contains(broker.OperatorIDs, b.ID)
-	})
+func (s *Server) everyoneRows(profileID string) (rows []BrokerWithStatus) {
+	_ = s.read(func(e *actions.Env) (err error) { rows, err = e.EveryoneRows(profileID); return err })
+	return rows
 }
 
-func written(b BrokerWithStatus) bool { return b.Status != "never" && b.Status != "failed" }
+func written(b BrokerWithStatus) bool { return actions.Written(b) }
 
 // everyone is nil when the list has no such broker.
 func (s *Server) everyone(cfg *config.Config, p config.NamedProfile) (*everyoneView, error) {
@@ -82,7 +73,7 @@ func (s *Server) everyone(cfg *config.Config, p config.NamedProfile) (*everyoneV
 	v.Token = hex.EncodeToString(h.Sum(nil))
 	v.Days = (v.Left + v.Limit - 1) / v.Limit
 	for id, brokers := range kinds {
-		name := brokerKinds[id]
+		name := actions.BrokerKinds[id]
 		if name == "" {
 			name = id
 		}

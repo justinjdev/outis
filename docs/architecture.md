@@ -9,6 +9,8 @@ Go 1.26+ with Cobra for the commands, SMTP for sending (`internal/email`; SendGr
 ```
 cmd/outis/       main.go wires the root command; one file per command; auto.go, send.go and inbox.go are the automatic cycle
 internal/
+  actions/         what the web pages and the assistant tools share: the broker list with its history, which
+                   letter goes out, the send job, the mail lock (no HTTP, no MCP)
   broker/          Broker struct, YAML loading, filtering, add/remove
   browser/         chromedp: the assistant's form sessions, CAPTCHA detection, confirmation links, the MCP
                    automation session, and the broker-domain allowlist (domain.go)

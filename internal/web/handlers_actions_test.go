@@ -373,7 +373,7 @@ func TestSchedulerLoopAndCycle(t *testing.T) {
 	s.cycleRunning = false
 	s.cycleMu.Unlock()
 
-	s.jobManager.Create(1, "default")
+	startJob(s, 1, "default")
 	if s.startCycle() {
 		t.Error("started a cycle during a web send job")
 	}
