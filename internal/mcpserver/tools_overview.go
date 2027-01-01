@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/justinjdev/outis/internal/actions"
@@ -99,7 +100,7 @@ type openPageOut struct {
 var overviewArea = toolArea{
 	outputs: map[string]any{"get_overview": overviewOut{}, "get_progress": progressOut{}, "open_page": openPageOut{}},
 	outputEnums: map[string]map[string][]string{
-		"get_overview": {"groups.items.id": groupIDs, "setup.items.id": {"profile", "unlock", "mail", "law", "mailbox"}, "setup.items.page": pageNames},
+		"get_overview": {"groups.items.id": groupIDs, "setup.items.id": {"profile", "unlock", "mail", "law", "manual", "dryrun", "mailbox"}, "setup.items.page": pageNames},
 	},
 	inputEnums: map[string]map[string][]string{
 		"get_overview": {"group": groupIDs},
@@ -108,7 +109,9 @@ var overviewArea = toolArea{
 }
 
 var (
-	groupIDs  = []string{actions.GroupYou, actions.GroupWaiting, actions.GroupNew, actions.GroupGone}
+	groupIDs = []string{actions.GroupYou, actions.GroupWaiting, actions.GroupNew, actions.GroupGone,
+		// outside the United States
+		actions.LedgerWaiting, actions.LedgerGone, actions.LedgerRejected, actions.LedgerNoData, actions.LedgerAction}
 	pageNames = []string{"mail", "approvals", "unlock", "letters", "replies", "settings"}
 )
 
@@ -160,7 +163,7 @@ func (s *Service) overview(_ context.Context, in overviewInput) (map[string]any,
 		start, size := 0, overviewRest
 		if in.Group != "" {
 			start, size = in.Offset, overviewPage
-		} else if g.ID == actions.GroupYou {
+		} else if g.ID == actions.GroupYou || g.ID == actions.LedgerAction {
 			size = overviewYou
 		}
 		from, to := window(listInput{Offset: start, Limit: size}, len(g.Companies))
@@ -222,7 +225,7 @@ func nextSteps(o actions.Overview, ready bool, approvals int, auto automaticOut)
 	if approvals > 0 {
 		add("Requests waiting for the user's yes: %d. open_page with \"approvals\" shows them.", approvals)
 	}
-	if n := len(o.In(actions.GroupYou).Companies) + o.Elsewhere; n > 0 {
+	if n := len(o.In(actions.GroupYou).Companies) + len(o.In(actions.LedgerAction).Companies) + o.Elsewhere; n > 0 {
 		add("Companies that need the user: %d.", n)
 	}
 	if ready && o.Letters > 0 {
@@ -230,6 +233,9 @@ func nextSteps(o actions.Overview, ready bool, approvals int, auto automaticOut)
 	}
 	if ready && o.Unwritten > 0 {
 		add("Other companies nobody wrote to yet: %d.", o.Unwritten)
+	}
+	if !slices.ContainsFunc(o.Groups, func(g actions.Group) bool { return g.ID == actions.GroupWaiting }) && o.Written > 0 {
+		add("Companies written to so far: %d. Only those that reacted are in a group.", o.Written)
 	}
 	if n := len(o.In(actions.GroupWaiting).Companies); n > 0 {
 		add("Companies that still have to answer: %d.", n)

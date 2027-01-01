@@ -24,10 +24,22 @@ const (
 	GroupGone    = "gone"
 )
 
+// The groups of a profile outside the United States: the rows its home page
+// shows. A company just written to is in none until it reacts.
+const (
+	LedgerWaiting  = "awaiting_response"
+	LedgerGone     = "confirmed"
+	LedgerRejected = "rejected"
+	LedgerNoData   = "no_data_held"
+	LedgerAction   = "action_needed"
+)
+
 const (
 	NoteDay  = "January 2" // how a note names a day
 	NoteForm = "Sent you to a web form"
 	noteRead = "Sent a reply for you to read"
+
+	noteConfirm = "Wants you to confirm by email"
 
 	// answerTime is how long a letter Outis or the person sent keeps a company
 	// from needing them. The law gives a company 60 days for an appeal.
@@ -54,12 +66,13 @@ type SetupStep struct {
 	Optional       bool
 }
 
-// Overview is where a profile stands. Groups are all four, in the order they
-// are shown, or none before setup.
+// Overview is where a profile stands. Groups are all of those its home page
+// has, in the order they are shown, or none before setup.
 type Overview struct {
 	Setup  []SetupStep
 	Groups []Group
 
+	Written    int  // companies with any request
 	GoneSites  int  // websites of the companies that let go
 	Letters    int  // people-search companies a letter can go to now
 	Unwritten  int  // other companies nobody wrote to, and no automatic run will
@@ -92,6 +105,11 @@ func (e *Env) SetupLeft(p config.NamedProfile) []SetupStep {
 	if e.Cfg != nil && p.FirstName != "" && LettersBlock(e.Cfg, p) == "law" {
 		left = append(left, SetupStep{ID: "law", Text: "Choose the letter for your state. The current one cites another state's law."})
 	}
+	if e.Cfg != nil && e.Cfg.IsManualSend() {
+		left = append(left, SetupStep{ID: "manual", Text: "Outis is set to let you send every letter yourself. For Outis to send them, connect an email account.", Page: "mail"})
+	} else if e.Cfg != nil && e.Cfg.Options.DryRun {
+		left = append(left, SetupStep{ID: "dryrun", Text: "Turn off the test run (options.dry_run), which sends nothing."})
+	}
 	if e.Cfg == nil || !e.Cfg.InboxForProfile(p).Enabled {
 		left = append(left, SetupStep{ID: "mailbox", Text: "Connect your mailbox, so Outis can read the replies.", Page: "settings", Optional: true})
 	}
@@ -119,6 +137,7 @@ func (e *Env) Overview(p config.NamedProfile, now time.Time) (Overview, error) {
 	if err != nil {
 		return o, err
 	}
+	o.Written = len(requests)
 	formOnly, _, err := e.FormRows(p)
 	if err != nil {
 		return o, err
@@ -155,6 +174,15 @@ func (e *Env) Overview(p config.NamedProfile, now time.Time) (Overview, error) {
 		g := &o.Groups[slices.IndexFunc(o.Groups, func(g Group) bool { return g.ID == group })]
 		g.Companies = append(g.Companies, Company{ID: b.ID, Name: b.Name, Note: note, Href: href, Sites: sites})
 	}
+	if !InUS(p) {
+		if o.Groups, err = e.Ledger(p.ID); err != nil {
+			return o, err
+		}
+		o.GoneSites, seen = 0, map[string]bool{}
+		for _, c := range o.In(LedgerAction).Companies {
+			seen[c.ID] = true
+		}
+	}
 	for id := range h.notes {
 		if !seen[id] {
 			o.Elsewhere++
@@ -168,6 +196,58 @@ func (e *Env) Overview(p config.NamedProfile, now time.Time) (Overview, error) {
 		}
 	}
 	return o, nil
+}
+
+// Ledger is where the companies stand that reacted, as the home page outside the
+// United States counts them. Something to do is listed once for each thing. With
+// an error the groups are there, but empty.
+func (e *Env) Ledger(profileID string) ([]Group, error) {
+	groups := []Group{{ID: LedgerWaiting, Title: "Waiting for Reply"}, {ID: LedgerGone, Title: "Removal Confirmed"}, {ID: LedgerRejected, Title: "Request Rejected"}, {ID: LedgerNoData, Title: "No data held"}, {ID: LedgerAction, Title: "Action Needed"}}
+	if e.Store == nil {
+		return groups, nil
+	}
+	latest, err := e.Store.LatestRequests(profileID)
+	if err != nil {
+		return groups, err
+	}
+	items, err := e.Store.GetActionItems(profileID)
+	if err != nil {
+		return groups, err
+	}
+	add := func(group, id, name, note, href string) {
+		sites := 1
+		if b := e.Brokers.FindByID(id); b != nil {
+			name, sites = b.Name, 1+len(b.AlsoCovers)
+		}
+		g := &groups[slices.IndexFunc(groups, func(g Group) bool { return g.ID == group })]
+		g.Companies = append(g.Companies, Company{ID: id, Name: name, Note: note, Href: href, Sites: sites})
+	}
+	for _, r := range latest {
+		href := "/pipeline?status=" + string(r.PipelineStatus)
+		switch r.PipelineStatus {
+		case history.PipelineAwaitingResponse:
+			add(LedgerWaiting, r.BrokerID, r.BrokerName, "Asked "+r.SentAt.Format(NoteDay), href)
+		case history.PipelineConfirmed:
+			add(LedgerGone, r.BrokerID, r.BrokerName, "Confirmed", href)
+		case history.PipelineRejected:
+			add(LedgerRejected, r.BrokerID, r.BrokerName, "It said no", href)
+		case history.PipelineNoData:
+			add(LedgerNoData, r.BrokerID, r.BrokerName, "Says it has nothing on you", href)
+		}
+	}
+	for _, r := range items.Reviews {
+		add(LedgerAction, r.BrokerID, r.BrokerName, noteRead, "/tasks")
+	}
+	for _, f := range items.Forms {
+		add(LedgerAction, f.BrokerID, f.BrokerName, NoteForm, "/tasks")
+	}
+	for _, c := range items.Confirms {
+		add(LedgerAction, c.BrokerID, c.BrokerName, noteConfirm, "/tasks")
+	}
+	for _, t := range items.Tasks {
+		add(LedgerAction, t.BrokerID, t.BrokerName, taskNote(t), "/tasks")
+	}
+	return groups, nil
 }
 
 // replyState is what the replies say about each company, by its ID.
@@ -238,19 +318,22 @@ func openActions(a history.ActionItems) map[string]string {
 		notes[f.BrokerID] = NoteForm
 	}
 	for _, c := range a.Confirms {
-		notes[c.BrokerID] = "Wants you to confirm by email"
+		notes[c.BrokerID] = noteConfirm
 	}
 	for _, t := range a.Tasks {
-		switch t.TaskType {
-		case history.TaskConfirm:
-			notes[t.BrokerID] = "Wants you to confirm by email"
-		case history.TaskReview:
-			notes[t.BrokerID] = "Needs a decision from you"
-		default:
-			notes[t.BrokerID] = NoteForm
-		}
+		notes[t.BrokerID] = taskNote(t)
 	}
 	return notes
+}
+
+func taskNote(t history.PendingTask) string {
+	switch t.TaskType {
+	case history.TaskConfirm:
+		return noteConfirm
+	case history.TaskReview:
+		return "Needs a decision from you"
+	}
+	return NoteForm
 }
 
 // place puts one company in a group. req is its latest request, nil for none.

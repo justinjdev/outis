@@ -88,6 +88,7 @@ func TestOverviewAndProgressWorkBeforeSetup(t *testing.T) {
 
 func TestOverviewPagesThroughTheSameGroups(t *testing.T) {
 	s := testService(t)
+	livesIn(t, s, "US")
 	db := &broker.BrokerDatabase{}
 	for i := range 130 {
 		db.Brokers = append(db.Brokers, broker.Broker{ID: fmt.Sprintf("c%d", i), Name: fmt.Sprintf("Company %03d", i), Email: "privacy@c.example", Region: "eu"})
@@ -136,6 +137,48 @@ func TestOverviewPagesThroughTheSameGroups(t *testing.T) {
 		if g.ID == actions.GroupNew && (len(g.Companies) != overviewRest || g.NextOffset != overviewRest || g.Total != 129) {
 			t.Errorf("uncut: %d of %d, next %d", len(g.Companies), g.Total, g.NextOffset)
 		}
+	}
+}
+
+func livesIn(t *testing.T, s *Service, country string) {
+	t.Helper()
+	cfg, err := config.Load(s.opts.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range cfg.Profiles {
+		cfg.Profiles[i].Country = country
+	}
+	if err := config.Save(s.opts.ConfigPath, cfg); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Outside the United States the home page sorts otherwise, and so does this.
+func TestOverviewElsewhereHasTheHomePagesGroups(t *testing.T) {
+	s := testService(t)
+	livesIn(t, s, "NO")
+	for _, id := range []string{"one", "two"} {
+		if err := s.store.Add(&history.Record{ProfileID: "alice", BrokerID: id, BrokerName: id, Template: "gdpr", Status: history.StatusSent, SentAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.store.AddBrokerResponse(&history.BrokerResponse{ProfileID: "alice", BrokerID: "two", BrokerName: "two", ResponseType: "unknown", NeedsReview: true, ReceivedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	o := callOverview[overviewOut](t, "get_overview", overviewInput{}, s.overview)
+	var got []string
+	for _, g := range o.Groups {
+		got = append(got, fmt.Sprint(g.ID, " ", g.Total))
+	}
+	if want := []string{"awaiting_response 0", "confirmed 0", "rejected 0", "no_data_held 0", "action_needed 1"}; !slices.Equal(got, want) {
+		t.Errorf("groups %q, want %q", got, want)
+	}
+	if next := strings.Join(o.Next, " "); !strings.Contains(next, "need the user: 1") || !strings.Contains(next, "written to so far: 2") {
+		t.Errorf("next: %q", o.Next)
+	}
+	if o = callOverview[overviewOut](t, "get_overview", overviewInput{Group: actions.LedgerAction}, s.overview); len(o.Groups) != 1 || o.Groups[0].Companies[0].ID != "two" {
+		t.Errorf("one group: %+v", o.Groups)
 	}
 }
 

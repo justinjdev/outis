@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/complaint"
 	"github.com/justinjdev/outis/internal/config"
@@ -79,6 +81,20 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 
 	again, gone := s.listingCounts(active.ID)
 
+	groups, err := s.act().Ledger(active.ID)
+	if err != nil {
+		log.Printf("Error: showing no replies: %v", err)
+	}
+	var ledger []ledgerRow
+	class := map[string]string{actions.LedgerGone: "text-success", actions.LedgerRejected: "text-error", actions.LedgerAction: "text-warning"}
+	for _, g := range groups {
+		href := "/pipeline?status=" + g.ID
+		if g.ID == actions.LedgerAction {
+			href = "/pipeline?view=actions"
+		}
+		ledger = append(ledger, ledgerRow{href, g.Title, tint(len(g.Companies), class[g.ID]), len(g.Companies)})
+	}
+
 	s.renderWithCSRF(w, r, "dashboard.html", map[string]interface{}{
 		"Title":         "Home",
 		"Profile":       active.Profile,
@@ -91,13 +107,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 			{"/history?status=failed", "Failed", "View failed requests", stats.Failed, tint(stats.Failed, "text-error")},
 			{"/brokers?status=pending", "Pending", "View pending brokers", stats.Pending, ""},
 		},
-		"Ledger": []ledgerRow{
-			{"/pipeline?status=awaiting_response", "Waiting for Reply", "", pipe.AwaitingResponse},
-			{"/pipeline?status=confirmed", "Removal Confirmed", tint(pipe.Confirmed, "text-success"), pipe.Confirmed},
-			{"/pipeline?status=rejected", "Request Rejected", tint(pipe.Rejected, "text-error"), pipe.Rejected},
-			{"/pipeline?status=no_data_held", "No data held", "", pipe.NoData},
-			{"/pipeline?view=actions", "Action Needed", tint(pipe.PendingTasks, "text-warning"), pipe.PendingTasks},
-		},
+		"Ledger":   ledger,
 		"Coverage": []ledgerRow{{"", "Sent", "", stats.Sent}, {"", "Pending", "", stats.Pending}, {"", "Failed", "", stats.Failed}},
 		// the person's own marks, shown only once they have made some
 		"ListedAgain":     again,
