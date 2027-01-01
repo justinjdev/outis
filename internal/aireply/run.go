@@ -107,6 +107,10 @@ func (s *state) request(r history.BrokerResponse) *history.Record {
 	return &req
 }
 
+func (s *state) unconfirmed(responseID int64) bool {
+	return slices.ContainsFunc(s.responses, func(r history.BrokerResponse) bool { return r.ID == responseID && r.Sender.Unconfirmed() })
+}
+
 func (s *state) newest(brokerID string) *history.BrokerResponse {
 	for i := len(s.responses) - 1; i >= 0; i-- {
 		if r := &s.responses[i]; r.BrokerID == brokerID && r.ResponseType != "bounced" {
@@ -213,7 +217,10 @@ func (s *state) read(ctx context.Context, rep *Report) error {
 
 // readOne fills review in with the decision and records what the reply says.
 func (s *state) readOne(ctx context.Context, r history.BrokerResponse, review *history.AIReview) error {
-	r.Unverified = r.Unverified || r.Sender == history.SenderUnconfirmed // a final answer alone is held when it comes in
+	// only a mail that DMARC doesn't call forged, and that the simple rules took
+	// for no more than this either
+	mayWait := !r.Unverified && r.Sender == history.SenderUnconfirmed && (r.ResponseType == "pending" || r.ResponseType == "unknown")
+	r.Unverified = r.Unverified || r.Sender.Unconfirmed() // a final answer alone is held when it comes in
 	req := s.request(r)
 	date := "unknown"
 	if req != nil {
@@ -242,7 +249,7 @@ func (s *state) readOne(ctx context.Context, r history.BrokerResponse, review *h
 		return err
 	}
 	review.Tries++
-	c := Case{Cfg: s.Cfg, Profile: s.p.Profile, Answer: a, Text: text, Unverified: r.Unverified, Request: req, Taken: s.taken[r.BrokerID], Automatic: s.automatic(r.BrokerID)}
+	c := Case{Cfg: s.Cfg, Profile: s.p.Profile, Answer: a, Text: text, Unverified: r.Unverified, MayWait: mayWait, Request: req, Taken: s.taken[r.BrokerID], Automatic: s.automatic(r.BrokerID)}
 	d := Decide(c)
 	fill := func(v string) string { return Fill(s.p.Profile, strings.TrimSpace(v)) }
 	review.Action, review.Letter, review.Reason, review.Draft = d.Action, d.Letter, d.Reason, d.Draft
@@ -265,6 +272,8 @@ func (s *state) record(r history.BrokerResponse, a Answer, d Decision, review *h
 			kind = "no_data_held"
 		}
 		return errors.Join(set(kind), s.Store.CloseAIReviews(s.p.ID, r.BrokerID, r.ID))
+	case d.Action == ActionWait && r.Unverified: // off the person's list, and the request stays where it is
+		return errors.Join(s.Store.UpdateBrokerResponseClassification(r.ID, s.p.ID, "pending", r.FormURL, r.ConfirmURL, 0.7, false), s.Store.DismissBrokerResponse(r.ID, s.p.ID))
 	case d.Action == ActionWait:
 		return set("pending")
 	case d.Action == ActionFormOnly:
@@ -369,7 +378,7 @@ func (s *state) sendLetters(ctx context.Context, rep *Report) error {
 	if err != nil {
 		return err
 	}
-	overdue, err := s.overdue()
+	overdue, err := s.overdue(rep)
 	if err != nil {
 		return err
 	}
@@ -454,7 +463,8 @@ type answered struct {
 	appealed  bool
 	byHand    bool // the person answered it
 	lastHand  time.Time
-	unread    bool // the person answered an email that Claude never read: it may hold an extension or a final answer
+	unsure    map[int64]bool // emails of unconfirmed senders that no person decided about
+	unread    bool           // the person answered an email that Claude never read: it may hold an extension or a final answer
 }
 
 func (s *state) answered() (map[string]answered, error) {
@@ -472,6 +482,12 @@ func (s *state) answered() (map[string]answered, error) {
 		a.req = req
 		a.extension = a.extension || r.Extension
 		a.waiting = a.waiting || r.State != history.AIDone && r.State != history.AISent && r.State != history.AILeft
+		if r.Action == ActionWait && r.State == history.AIDone && s.unconfirmed(r.ResponseID) {
+			if a.unsure == nil {
+				a.unsure = map[int64]bool{}
+			}
+			a.unsure[r.ResponseID] = true
+		}
 		a.appealed = slices.Contains(s.taken[r.BrokerID], slot(LetterAppeal, &req))
 		if slices.Contains(s.taken[r.BrokerID], draftSlot(r.ResponseID)) {
 			a.byHand, a.unread = true, a.unread || r.Action == "" || r.Summary == summaryNoText || r.Summary == summaryUnreadable
@@ -484,7 +500,9 @@ func (s *state) answered() (map[string]answered, error) {
 	return out, nil
 }
 
-func (s *state) overdue() ([]outgoing, error) {
+// overdue lists the deadline letters that are due. One that would answer an
+// email nobody confirmed the sender of is offered to the person instead.
+func (s *state) overdue(rep *Report) ([]outgoing, error) {
 	if !Approved(s.Cfg, LetterOverdue) {
 		return nil, nil
 	}
@@ -508,9 +526,26 @@ func (s *state) overdue() ([]outgoing, error) {
 		if !known || newest == nil {
 			continue
 		}
-		out = append(out, outgoing{&history.AIReview{ResponseID: -a.req.ID, ProfileID: s.p.ID, BrokerID: id, BrokerName: newest.BrokerName, RequestID: a.req.ID, Action: ActionOverdue,
+		letter := outgoing{&history.AIReview{ResponseID: -a.req.ID, ProfileID: s.p.ID, BrokerID: id, BrokerName: newest.BrokerName, RequestID: a.req.ID, Action: ActionOverdue,
 			Letter: LetterOverdue, Summary: "It answered, but the legal deadline passed without a final answer."}, a.req, *newest, b,
-			letterText(LetterOverdue, s.p.Profile, a.req.SentAt.Format("January 2, 2006"), nil)})
+			letterText(LetterOverdue, s.p.Profile, a.req.SentAt.Format("January 2, 2006"), nil)}
+		if !a.unsure[newest.ID] {
+			out = append(out, letter)
+			continue
+		}
+		card, err := s.Store.AIReview(letter.review.ResponseID, s.p.ID)
+		if err != nil {
+			return nil, err
+		}
+		if card != nil {
+			continue // offered before
+		}
+		card = letter.review
+		card.State, card.Letter, card.Draft, card.Reason = history.AIWaiting, "", letter.body, "Outis could not verify who sent its last email, so it did not send the deadline letter by itself."
+		if err := s.Store.SaveAIReview(card); err != nil {
+			return nil, err
+		}
+		rep.Waiting = append(rep.Waiting, card.BrokerName)
 	}
 	slices.SortFunc(out, func(a, b outgoing) int { return a.req.SentAt.Compare(b.req.SentAt) })
 	return out, nil
