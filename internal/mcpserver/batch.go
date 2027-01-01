@@ -112,6 +112,11 @@ func (s *Service) prepare(_ context.Context, in prepareInput) (map[string]any, e
 	out := map[string]any{"batch_id": plan.ID, "profile_id": p.ID, "profile_fields": profileFields(p.Profile), "tasks": tasks, "emails": drafts, "expires_in_minutes": 15, "requires_user_approval": true, "approve_with": "Call begin_batch. Outis asks the user itself, in a box in the chat or on its Automation page."}
 	plan.PreviewDigest = digest(out)
 	plan.Ask = batchAsk(plan, tasks, cfg.EmailForProfile(p).From, out)
+	doubts, err := s.linkDoubts(p.ID, tasks)
+	if err != nil {
+		return nil, err
+	}
+	plan.Ask.Notes = append(doubts, plan.Ask.Notes...)
 	// stored now, so it can also be approved on the page before begin_batch
 	want, err := askDigest(p.ID, "begin_batch", beginCovered(beginInput{plan.ID}), plan.Ask)
 	if err != nil {
@@ -122,6 +127,31 @@ func (s *Service) prepare(_ context.Context, in prepareInput) (map[string]any, e
 		return nil, fmt.Errorf("store batch preview: %w", err)
 	}
 	s.plans[plan.ID] = plan
+	return out, nil
+}
+
+// linkDoubts warns about each link that only came in emails whose sender nobody
+// confirmed.
+func (s *Service) linkDoubts(profileID string, tasks []Task) ([]string, error) {
+	replies, err := s.store.GetBrokerResponses(profileID, "", false, -1)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, t := range tasks {
+		var from *history.BrokerResponse
+		for _, r := range replies {
+			if r.BrokerID == t.BrokerID && (r.ConfirmURL == t.URL || r.FormURL == t.URL) && (from == nil || r.Sender == history.SenderConfirmed) {
+				from = &r
+			}
+		}
+		if from == nil {
+			continue
+		}
+		if note := senderNote(*from); note != "" {
+			out = append(out, "The link for "+quoted(t.BrokerName)+" came in an email. "+note)
+		}
+	}
 	return out, nil
 }
 
