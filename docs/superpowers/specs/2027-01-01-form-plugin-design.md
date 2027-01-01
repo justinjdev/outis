@@ -197,6 +197,7 @@ If the plugin is ever extended to press send, open forms in bulk or work unatten
 | The permission question from the panel | Works. The panel stays open behind it, and "Open and fill" appears without loading Outis again |
 | Handing over with Outis's self-made certificate | Works, once the certificate is accepted |
 | Telling apart a tab opened from the form's tab, without permission to read all tabs | Works, also for links with `rel="noopener noreferrer"` |
+| Recording from the panel through the sheet's own button | Works: Outis accepts it and shows the form as sent |
 | A signed file on a GitHub release installs with a click | Not tried, it waits for the Mozilla account |
 
 Firefox gives scripts an empty `autocomplete` for values it doesn't fill in itself, such as `one-time-code`. The plugin reads the attribute instead.

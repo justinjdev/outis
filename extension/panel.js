@@ -62,11 +62,17 @@
 
   const LEFT = {
     'yours': '', 'choice': '', 'other': 'not about you', 'unclear': 'unclear', 'has-value': 'already has text', 'too-long': 'yours is too long',
-    'did-not-stick': 'the page emptied it', 'not-in-outis': 'not saved in Outis', 'advertising-id': 'copy it from Outis if you want to give it',
+    'did-not-stick': 'the page emptied it', 'covered': 'something lies over it', 'not-in-outis': 'not saved in Outis', 'advertising-id': 'copy it from Outis if you want to give it',
   };
   const place = outisPlace(tab.url, form.expected, new URL(form.sheet).origin);
   const title = () => [el('h1', form.company), el('p', `For: ${form.person}`)];
   const list = (heading, items) => (items.length ? [el('h2', heading), el('ul', ...items)] : []);
+
+  // What was given has Outis's name; the page may call it something else.
+  const named = ({ detail, label }) => {
+    const plain = (s) => s.toLowerCase().replace(/[^a-z]/g, '');
+    return plain(label) === plain(detail) ? el('span', detail) : el('span', detail, el('small', label));
+  };
 
   const fill = async (only = null) => {
     let report;
@@ -111,9 +117,9 @@
     const offers = offered.filter(({ field }) => !seen.has(field) && seen.add(field));
     show(
       ...title(),
-      ...list('Filled in', filled.map(({ label }) => el('li', label))),
+      ...list('Filled in', filled.map((f) => el('li', named(f)))),
       ...list('You do', left.map(({ label, reason }) => el('li', label, el('small', LEFT[reason] ?? '')))),
-      ...list('It also has room for', offers.map(({ field, label }) => el('li', label, button('Fill in', () => fill([field]), { name: `Fill in ${label}` })))),
+      ...list('It also has room for', offers.map((f) => el('li', named(f), button('Fill in', () => fill([f.field]), { name: `Fill in ${f.detail}` })))),
       el('p', 'Check it, then press the site\'s own send button.'),
       row(button('Fill this page', () => fill()), ...(form.filled ? [button('I sent it', sent, { strong: true })] : [])),
     );

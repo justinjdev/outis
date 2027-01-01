@@ -28,6 +28,9 @@ func TestExpectedPlaces(t *testing.T) {
 		{"", "https://acme.example/form", `[{"origin":"https://acme.example","path":"/form"}]`},
 		{"http://127.0.0.1:9", "http://127.0.0.1:9/form", `[{"origin":"http://127.0.0.1:9"}]`},
 		{"https://acme.example", "http://acme.example/form", `null`},
+		// A company that names its page on a shared portal as its website.
+		{"https://portal.example/acme/", "https://portal.example/acme", `[{"origin":"https://portal.example","path":"/acme"}]`},
+		{"https://acme.example/", "https://acme.example/", `[{"origin":"https://acme.example"},{"origin":"https://www.acme.example"}]`},
 	} {
 		got, _ := json.Marshal(expectedPlaces(broker.Broker{Website: c.site, OptOutURL: c.form}))
 		if string(got) != c.want {

@@ -177,8 +177,8 @@ func TestPluginFillsOnlyWhatItShould(t *testing.T) {
 	for name, want := range map[string]map[string]string{ // field name -> value; every other field stays empty
 		"required":   {"first_name": "Sample", "last_name": "American", "email": email, "city": "Austin"},
 		"unmarked":   {"name": "Sample American", "email": email},
-		"hidden":     {"email": email},
-		"others":     {"email": email},
+		"hidden":     {"email": email, "scrolled": "American"},
+		"others":     {"email": email, "last_name": "American"},
 		"conflict":   {},
 		"sensitive":  {"email": email},
 		"birth":      {"email": email},
@@ -287,6 +287,11 @@ func TestPluginReportsWhatItLeft(t *testing.T) {
 	p.eval(`document.querySelector('[name=email]').value = 'mine@example.invalid'`, nil)
 	if report, _ = p.fill(); report.reason("E-mail") != "has-value" || p.values()["email"] != "mine@example.invalid" {
 		t.Errorf("text that was there: %+v %v", report, p.values())
+	}
+	// Hidden fields are not even mentioned; one under something else is.
+	p.form("hidden")
+	if report, _ = p.fill(); len(report.Left) != 1 || report.reason("Street address") != "covered" || len(report.Offered) != 0 {
+		t.Errorf("hidden: %+v", report)
 	}
 	// The password belongs to the login form beside it.
 	p.form("newsletter")
@@ -1037,4 +1042,100 @@ func TestPluginReadsAutocompleteAsFirefoxShowsIt(t *testing.T) {
 	if got := p.values(); !maps.Equal(got, map[string]string{"email": "sample@example.invalid"}) || report.reason("Your name") != "yours" || !slices.Equal(report.fields(true), []string{"date_of_birth"}) {
 		t.Errorf("filled in %v, report %+v", got, report)
 	}
+}
+
+// The page that is open holds html, as a form or as several.
+func (p *plugin) show(html string) {
+	p.t.Helper()
+	p.open(p.url + "/page?html=" + url.QueryEscape(html))
+}
+
+func TestPluginPicksTheOptOutForm(t *testing.T) {
+	p := newPlugin(t)
+	const contact = `<h2>Contact us</h2><form><label>Name <input name=c1 required></label><label>Email <input name=c2 type=email required></label><label>Phone <input name=c3 required></label><label>Message <textarea name=c4 required></textarea></label><button>Send</button></form>`
+	const news = `<form><h3>Stay informed</h3><p>You can unsubscribe or opt out at any time.</p><label>First name <input name=n1 required></label><label>Last name <input name=n2 required></label><label>Email <input name=n3 required></label><button>Subscribe</button></form>`
+	const email = "sample@example.invalid"
+	for name, c := range map[string]struct {
+		html string
+		want map[string]string
+	}{
+		"bigger contact form": {contact + `<h2>Opt out</h2><form><label>Email <input name=o required></label><label>Link to your listing <input name=l></label><button>Submit</button></form>`, map[string]string{"o": email}},
+		"bigger newsletter":   {`<h2>Remove my data</h2><form><label>Email <input name=o required></label><label>Profile URL <input name=l></label><button>Submit</button></form>` + news, map[string]string{"o": email}},
+		"only a newsletter":   {`<h2>Privacy policy</h2><p>To opt out, use our form.</p>` + news, map[string]string{}},
+		"no form elements":    {`<h1>Opt out</h1><div><label>Email <input name=o required></label><label>City <input name=city required></label><button>Submit</button></div><footer><p>Newsletter</p><label>Email <input name=n required></label><button>Subscribe</button></footer>`, map[string]string{"o": email, "city": "Austin"}},
+		"do not sell":         {`<h2>Do Not Sell My Info</h2><form><p>We will search our records.</p><label>Email <input name=o required></label><button>Submit</button></form>`, map[string]string{"o": email}},
+		"only a contact form": {contact, map[string]string{"c1": "Sample American", "c2": email, "c3": "+1 512 555 0100"}},
+		"a second name":       {`<form><label>First name <input name=a required></label><label>Email <input name=b required></label><label>Confirm email <input name=c required></label><p>Agent</p><label>First name <input name=d required></label><label>Email <input name=e required></label><button>Opt out</button></form>`, map[string]string{"a": "Sample", "b": email, "c": email}},
+	} {
+		p.show(c.html)
+		p.fill()
+		if got := p.values(); !maps.Equal(got, c.want) {
+			t.Errorf("%s: filled in %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+func TestPluginTrustsTheLabelOverHiddenHints(t *testing.T) {
+	p := newPlugin(t)
+	p.show(`<form><label>Email <input name=email required></label><label>Promo code <input name=promo autocomplete=street-address required></label>
+		<label>Favourite colour <input name=colour type=tel required></label><input name=x type=tel placeholder="Code" required>
+		<input name=mail type=email placeholder="you@example.com" required><button>Opt out</button></form>`)
+	report, _ := p.fill()
+	if got := p.values(); !maps.Equal(got, map[string]string{"email": "sample@example.invalid"}) && !maps.Equal(got, map[string]string{"email": "sample@example.invalid", "mail": "sample@example.invalid"}) {
+		t.Errorf("filled in %v", got)
+	}
+	for _, label := range []string{"Promo code", "Favourite colour", "Code"} {
+		if report.reason(label) != "unclear" {
+			t.Errorf("%s: %+v", label, report.Left)
+		}
+	}
+	p.show(`<form><input name=mail type=email placeholder="you@example.com" required><button>Opt out</button></form>`)
+	if p.fill(); p.values()["mail"] == "" {
+		t.Error("an example as placeholder makes an email field unclear")
+	}
+}
+
+func TestPluginKeepsWhatThePersonChose(t *testing.T) {
+	p := newPlugin(t)
+	p.show(`<form><label>Email <input name=email required></label><label>State <select name=s required><option>Alaska<option>Texas<option>Ohio<option selected>Utah</select></label>
+		<label>Phone <input name=phone required value="(___) ___-____"></label><label>Mobile <input name=short required maxlength=12></label><button>Opt out</button></form>`)
+	p.eval(`document.querySelector('select').selectedIndex = 2; 0`, nil)
+	report, _ := p.fill()
+	got := p.values()
+	if got["s"] != "Ohio" || report.reason("State") != "has-value" {
+		t.Errorf("the chosen state became %q: %+v", got["s"], report)
+	}
+	if got["phone"] != "+1 512 555 0100" || got["short"] != "5125550100" {
+		t.Errorf("phones %q and %q", got["phone"], got["short"])
+	}
+	p.eval(`document.querySelector('[name=phone]').value = '+'; document.querySelector('[name=phone]').addEventListener('input', (e) => { e.target.value = '+'; }); 0`, nil)
+	if report, _ = p.fill(); report.reason("Phone") != "did-not-stick" {
+		t.Errorf("an empty phone field counts as filled in: %+v", report)
+	}
+}
+
+// A tab can go from one form back to Outis and on to the next company.
+func TestPluginOpensTheNextFormFromAFormsTab(t *testing.T) {
+	p := newPlugin(t)
+	p.background(testOutis)
+	var got struct {
+		Company, Person string
+		Kept            int
+	}
+	p.eval(`(async () => {
+		await browser.send(`+handover("")+`, '`+testOutis+`/forms/spokeo', 7);
+		await browser.send(`+handover("form.company = 'Bravo'; form.person = 'Pat'")+`, '`+testOutis+`/forms/bravo', 100);
+		await new Promise((done) => setTimeout(done, 50));
+		const {form} = await browser.send({type: 'state', tabId: 101});
+		return {company: form.company, person: form.person, kept: Object.keys(browser.storage.session.data).filter((k) => k.startsWith('form:')).length}; })()`, &got)
+	if got.Company != "Bravo" || got.Person != "Pat" || got.Kept != 1 {
+		t.Errorf("the new tab belongs to %+v, want Bravo for Pat and the old form forgotten", got)
+	}
+}
+
+func TestPanelNamesTheDetailItGave(t *testing.T) {
+	p := newPlugin(t)
+	p.panel("required", "")
+	p.eval(`document.querySelector('[name=city]').closest('label').firstChild.textContent = 'Town you live in, for our records '; 0`, nil)
+	contains(t, p.press(), "City\nTown you live in, for our records")
 }

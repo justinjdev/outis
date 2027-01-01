@@ -51,7 +51,7 @@ globalThis.standIn = () => {
     },
     tabs: {
       onCreated: event(), onRemoved: event(), onUpdated: event(),
-      create: async (tab) => { const t = { id: b.nextTab++, ...tab }; b.open.push(t); return t; },
+      create: async (tab) => { const t = { id: b.nextTab++, ...tab }; b.open.push(t); b.tabs.onCreated.fire(t); return t; },
       get: async (id) => { const t = b.open.find((t) => t.id === id); if (!t) throw new Error('no such tab'); return t; },
       query: async ({ active }) => (active ? [{ id: b.active, url: b.activeURL ?? location.href }] : b.open),
       remove: async (id) => { b.open = b.open.filter((t) => t.id !== id); },

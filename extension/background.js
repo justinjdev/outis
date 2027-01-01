@@ -61,6 +61,14 @@
     await session.remove([`form:${formId}`, ...tabs.map(([key]) => key)]);
     await browser.alarms.clear(formId);
   };
+  // leave takes a tab from its form; the form goes with its last tab.
+  const leave = async (tabId) => {
+    const formId = await get(session, `tab:${tabId}`);
+    if (!formId) return;
+    await session.remove(`tab:${tabId}`);
+    const others = Object.entries(await session.get(null)).some(([key, value]) => key.startsWith('tab:') && value === formId);
+    if (!others) await forget(formId);
+  };
   const formOf = async (tabId) => {
     const formId = await get(session, `tab:${tabId}`);
     const form = formId && await get(session, `form:${formId}`);
@@ -73,6 +81,7 @@
     if (given?.format !== FORMAT) return { ok: false, problem: 'format' };
     if (outisPlace(given.url, given.expected, outis) === 'insecure') return { ok: false, problem: 'insecure' };
     const { format, sheet, broker, company, profile, person, url, expected, details } = given;
+    await leave(sheetTab); // it may have been a form before it came back to Outis
     const id = crypto.randomUUID();
     const form = { id, format, sheet, broker, company, profile, person, url, expected, details, sheetTab, filled: false, opened: Date.now() };
     const tab = await browser.tabs.create({ url, openerTabId: sheetTab });
@@ -179,12 +188,6 @@
     const form = await formOf(tab.openerTabId);
     if (form) await session.set({ [`tab:${tab.id}`]: form.id });
   }));
-  browser.tabs.onRemoved.addListener((tabId) => inTurn(async () => {
-    const formId = await get(session, `tab:${tabId}`);
-    if (!formId) return;
-    await session.remove(`tab:${tabId}`);
-    const others = Object.entries(await session.get(null)).some(([key, value]) => key.startsWith('tab:') && value === formId);
-    if (!others) await forget(formId);
-  }));
+  browser.tabs.onRemoved.addListener((tabId) => inTurn(() => leave(tabId)));
   browser.alarms.onAlarm.addListener(({ name }) => inTurn(() => forget(name)));
 })();

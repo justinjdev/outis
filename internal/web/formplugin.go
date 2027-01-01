@@ -44,7 +44,10 @@ func expectedPlaces(b broker.Broker) []formPlace {
 
 	own := b.Domain()
 	name := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
-	if own == "" || name != own && !strings.HasSuffix(name, "."+own) {
+	// A website that is the form's own page is a page on a shared portal.
+	page := func(raw string) string { return strings.TrimRight(raw, "/") }
+	onPortal := strings.Trim(u.Path, "/") != "" && page(b.Website) == page(b.OptOutURL)
+	if own == "" || onPortal || name != own && !strings.HasSuffix(name, "."+own) {
 		p := formPlace{Origin: "https://" + host, Path: cmp.Or(strings.TrimRight(u.Path, "/"), "/")}
 		for k, v := range u.Query() {
 			if p.Query == nil {

@@ -6,7 +6,7 @@
 // says what it did without repeating any value.
 
 (() => {
-  const PERSON = /\b(agents?|representatives?|on behalf|relatives?|spouse|parents?|guardians?)\b/;
+  const PERSON = /\b(agents?|representatives?|on behalf|relatives?|spouse|parents?|guardians?|child(ren)?|minors?|deceased|decedent|friends?|family members?|someone else|(an)?other persons?)\b/;
   const WORKPLACE = /\b(company|business|employer|organi[sz]ation)\b/;
   const THING = new RegExp('\\b(urls?|links?|listings?|web ?site|references?|order|case number|request id|messages?|comments?|details' +
     '|description|subject|captcha|security code|user ?name|ip address|address (line )?2|apartment|apt|suite|unit' +
@@ -51,19 +51,41 @@
   const words = (s) => (s || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[^\p{L}\p{N}']+/gu, ' ').trim().toLowerCase();
   const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+  // visible is whether a person can see the field, scrolling if need be. What
+  // pages do to hide one: move it off the page, fade it, clip it or shrink it.
   function visible(e) {
-    const box = e.getBoundingClientRect();
     const view = e.ownerDocument.defaultView;
     const root = e.ownerDocument.documentElement;
-    if (box.width < 4 || box.height < 4 || box.right + view.scrollX <= 0 || box.bottom + view.scrollY <= 0 ||
-      box.left + view.scrollX >= Math.max(root.scrollWidth, root.clientWidth)) return false;
-    if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true })) return false;
-    if (e.closest('[aria-hidden="true"]')) return false;
-    for (let p = e.parentElement; p; p = p.parentElement) {
+    if (!e.checkVisibility({ visibilityProperty: true, checkVisibilityCSS: true }) || e.closest('[aria-hidden="true"]')) return false;
+    let { left, right, top, bottom } = e.getBoundingClientRect();
+    const large = () => right - left >= 20 && bottom - top >= 8;
+    let opacity = 1;
+    let fixed = false;
+    for (let p = e; p; p = p.parentElement) {
+      const style = view.getComputedStyle(p);
+      opacity *= Number(style.opacity);
+      if (opacity < 0.1 || style.clipPath !== 'none' || style.clip !== 'auto' || style.filter.includes('opacity')) return false;
+      fixed ||= style.position === 'fixed';
+      if (p === e || p === root || p === e.ownerDocument.body || style.overflow === 'visible') continue;
       const r = p.getBoundingClientRect();
-      if ((r.width < 4 || r.height < 4) && view.getComputedStyle(p).overflow !== 'visible') return false;
+      if (/auto|scroll/.test(style.overflow)) ({ left, right, top, bottom } = r); // the field can be scrolled to
+      else [left, right, top, bottom] = [Math.max(left, r.left), Math.min(right, r.right), Math.max(top, r.top), Math.min(bottom, r.bottom)];
+      if (!large()) return false;
     }
-    return true;
+    if (!large()) return false;
+    if (fixed) return right > 0 && bottom > 0 && left < view.innerWidth && top < view.innerHeight;
+    return right + view.scrollX > 0 && bottom + view.scrollY > 0 && left + view.scrollX < Math.max(root.scrollWidth, root.clientWidth);
+  }
+
+  // covered is whether something else lies over the field, such as a cookie question.
+  function covered(e) {
+    const view = e.ownerDocument.defaultView;
+    const { scrollX, scrollY } = view;
+    e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    const r = e.getBoundingClientRect();
+    const top = e.getRootNode().elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    view.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
+    return top !== e && !e.contains(top) && top?.closest('label')?.control !== e;
   }
 
   function labelOf(e) {
@@ -77,11 +99,33 @@
       ids.map((id) => e.ownerDocument.getElementById(id)).filter(Boolean).map(text).join(' ')).replace(/\s+/g, ' ').trim();
   }
 
+  const textOf = (ids, doc) => (ids || '').split(/\s+/).filter(Boolean).map((id) => doc.getElementById(id)?.textContent || '').join(' ');
+  const nameOf = (p) => `${p.getAttribute('aria-label') || ''} ${textOf(p.getAttribute('aria-labelledby'), p.ownerDocument)}`;
+
+  // groupsOf is what the boxes around a field are called.
   function groupsOf(e) {
     let out = '';
     for (let p = e.parentElement; p; p = p.parentElement) {
       if (p.tagName === 'FIELDSET') out += ' ' + (p.querySelector(':scope > legend')?.textContent || '');
-      if (p.getAttribute('role') === 'group') out += ' ' + (p.getAttribute('aria-label') || '');
+      if (p.getAttribute('role') === 'group') out += ' ' + nameOf(p);
+    }
+    return words(out);
+  }
+
+  // headingsOf is the headings a part of the page stands under, up to stop: the
+  // nearest one before it and the larger ones before that, at every level.
+  const HEADINGS = 'h1,h2,h3,h4,h5,h6,[role=heading],legend,strong,b';
+  function headingsOf(e, stop) {
+    let out = '';
+    for (let p = e; p && p !== stop && p !== e.ownerDocument.body; p = p.parentElement) {
+      if (p !== e) out += ' ' + nameOf(p);
+      let rank = 9;
+      for (let before = p.previousElementSibling; before; before = before.previousElementSibling) {
+        if (before.matches('form') || before.querySelector('input:not([type=hidden]),select,textarea')) continue;
+        const h = before.matches(HEADINGS) ? before : before.querySelector(HEADINGS);
+        const size = h && (Number(h.tagName[1]) || 8);
+        if (h && size < rank) { rank = size; out += ' ' + h.textContent; }
+      }
     }
     return words(out);
   }
@@ -102,18 +146,20 @@
 
   // kindOf is the detail a field asks for, or the reason it is left alone.
   function kindOf(e, label) {
-    const text = words(label);
+    // Without a label the placeholder is what a person reads, unless it is only an example.
+    const text = words(label || (/[\d@]/.test(e.placeholder || '') ? '' : e.placeholder));
     const attributes = [e.name, e.id, e.placeholder].map(words).filter(Boolean);
     const all = [text, ...attributes];
     if (secret(e, text)) return { reason: 'yours' };
     if (all.some((t) => AD_ID.test(t))) return { reason: 'advertising-id' };
     if (['checkbox', 'radio', 'range', 'color'].includes(e.type)) return { reason: 'choice' };
-    if (e.type === 'search' || e.type === 'url' || PERSON.test(groupsOf(e)) || WORKPLACE.test(groupsOf(e)) ||
+    if (e.type === 'search' || e.type === 'url' || PERSON.test(`${groupsOf(e)} ${headingsOf(e, e.form)}`) || WORKPLACE.test(groupsOf(e)) ||
       all.some((t) => PERSON.test(t) || WORKPLACE.test(t)) || THING.test(text)) return { reason: 'other' };
     const signs = new Set([read(text), ...attributes.map(read), AUTOCOMPLETE[autocomplete(e)],
       { email: 'email', tel: 'phone' }[e.type]].filter(Boolean));
     if (!text && attributes.some((t) => THING.test(t))) return { reason: 'other' };
-    const kind = signs.size === 1 ? [...signs][0] : 'unclear';
+    // What a person reads decides: autocomplete and type only confirm it.
+    const kind = signs.size === 1 && (!text || read(text)) ? [...signs][0] : 'unclear';
     if (e.tagName === 'SELECT' && !['state', 'country'].includes(kind)) return { reason: 'choice' };
     return kind === 'unclear' ? { reason: 'unclear' } : { kind };
   }
@@ -141,7 +187,7 @@
     let forms = [detail.value];
     if (kind === 'phone') {
       const digits = detail.value.replace(/\D/g, '');
-      forms.push(digits, digits.length === 11 ? digits.replace(/^1/, '') : digits);
+      forms.push(digits.length === 11 ? digits.replace(/^1/, '') : digits, digits);
     } else if (kind === 'state') {
       forms.push(Object.keys(STATES).find((c) => same(STATES[c], detail.value)) || detail.value);
     } else if (kind === 'date_of_birth' && e.type !== 'date') {
@@ -162,15 +208,36 @@
   }
 
   const holds = (e, value, kind) => kind === 'phone'
-    ? e.value !== '' && value.replace(/\D/g, '').endsWith(e.value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''))
+    ? e.value.replace(/\D/g, '').length >= 7 && value.replace(/\D/g, '').endsWith(e.value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''))
     : same(e.value, value);
 
-  // elsewhere reports a search, login or newsletter form beside the one wanted.
-  function elsewhere(form, fields) {
-    if (form.getAttribute('role') === 'search' || form.querySelector('input[type=password]')) return true;
-    const text = words([form.textContent, form.id, form.getAttribute('class'), form.getAttribute('aria-label')].join(' '));
-    return fields.length <= 2 && /\b(subscribe|newsletter|sign up|log ?in|search)\b/.test(text) &&
-      !/\b(opt ?(ing )?out|unsubscribe|delet\w*|remov\w*)\b/.test(text);
+  // A page often has a contact form, a newsletter, a search or a login besides
+  // the opt-out form. The heading and the button say most about which is which.
+  const OPT_OUT = /\b(opt ?(ing )?out|delet\w*|remov\w*|suppress\w*|do not (sell|share)|erasure|privacy (requests?|rights)|data (subject )?(access )?requests?)\b/;
+  const SIGN_UP = /\b(subscribe|newsletter|sign up|log ?in|sign in|search)\b/;
+  const CONTACT = /\b(contact us|get in touch|send (us )?(a )?message|get a quote|request a demo)\b/;
+  // rank is how much form looks like the opt-out form, or null for another kind.
+  function rank(form) {
+    if (form.nodeType !== 1) return OPT_OUT.test(words(form.body?.textContent)) ? 1 : 0;
+    if (form.getAttribute('role') === 'search' || form.querySelector('input[type=password]')) return null;
+    const title = words([headingsOf(form, null), nameOf(form), form.id, form.getAttribute('class'),
+      ...[...form.querySelectorAll('h1,h2,h3,h4,h5,h6,legend,button,[type=submit]')].map((e) => e.textContent || e.value)].join(' '));
+    const text = words(form.textContent).replace(/\b(unsubscribe|opt ?out)( or (unsubscribe|opt ?out))? (at )?any ?time\b/g, '');
+    const optOut = OPT_OUT.test(title) || OPT_OUT.test(text);
+    if (!optOut && SIGN_UP.test(`${title} ${text}`)) return null;
+    const other = (t) => SIGN_UP.test(t) || CONTACT.test(t);
+    return 2 * OPT_OUT.test(title) + OPT_OUT.test(text) - 2 * other(title) - other(text);
+  }
+  // formOf is the form of a field. Without a <form> that is the whole page,
+  // except for a small box with a button of its own, such as a newsletter.
+  function formOf(e) {
+    if (e.form) return e.form;
+    for (let p = e.parentElement; p && p !== e.ownerDocument.body; p = p.parentElement) {
+      if (p.querySelector('button,[type=submit]')) {
+        return p.querySelectorAll('input,select,textarea').length <= 2 && rank(p) === null ? p : e.ownerDocument;
+      }
+    }
+    return e.ownerDocument;
   }
 
   // pages is the page and the frames in it that can be read, and how many can't.
@@ -206,16 +273,24 @@
           label: (label || e.placeholder || e.name || 'A field without a name').slice(0, 80),
           required: e.required || e.getAttribute('aria-required') === 'true' || /\*|\brequired\b/i.test(label),
         };
-        const key = e.form || d;
+        const key = formOf(e);
         forms.set(key, [...(forms.get(key) || []), field]);
       }
     }
     let best = null;
     for (const [form, fields] of forms) {
-      if (form.nodeType === 1 && elsewhere(form, fields)) continue;
+      const fits = rank(form);
+      if (fits === null) continue;
       fields.filter((f) => f.reason === 'yours').forEach((f) => leave(f, 'yours'));
       const known = fields.filter((f) => f.kind).length;
-      if (!best || known > best.known) best = { known, fields };
+      if (!best || (known > 0) > (best.known > 0) || (known > 0) === (best.known > 0) && (fits > best.fits || fits === best.fits && known > best.known)) best = { known, fits, fields };
+    }
+    // A second name or email is someone else's, unless it only repeats the first.
+    const had = new Set();
+    for (const f of best ? best.fields : []) {
+      if (!['full_name', 'first_name', 'last_name', 'email'].includes(f.kind)) continue;
+      if (had.has(f.kind) && !/\b(confirm\w*|verify|repeat|re ?(enter|type)|again)\b/.test(words(`${f.label} ${f.e.name} ${f.e.id}`))) f.reason = 'unclear';
+      had.add(f.kind);
     }
 
     const written = [];
@@ -229,13 +304,16 @@
       }
       const { value, reason } = fit(f.e, detail, f.kind);
       if (reason) { leave(f, reason); continue; }
-      const entry = { field: f.kind, label: f.label };
+      const entry = { field: f.kind, label: f.label, detail: detail.label };
+      // A list is untouched while it shows its first or its preset line. A phone
+      // field may hold only the pattern to type over.
       const empty = f.e.tagName === 'SELECT'
-        ? f.e.selectedIndex <= Math.max(0, [...f.e.options].findIndex((o) => o.defaultSelected))
-        : f.e.value === '';
+        ? f.e.selectedIndex <= 0 || f.e.selectedIndex === [...f.e.options].findIndex((o) => o.defaultSelected)
+        : f.kind === 'phone' ? !/\d/.test(f.e.value) : f.e.value === '';
       if (holds(f.e, value, f.kind)) report.filled.push(entry);
       else if (!empty) leave(f, 'has-value');
       else if (!now) report.offered.push(entry);
+      else if (covered(f.e)) leave(f, 'covered');
       else { put(f.e, value); written.push({ f, value, entry }); }
     }
     if (written.length) await new Promise((done) => setTimeout(done, 300)); // pages that rebuild their fields
