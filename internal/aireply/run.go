@@ -30,6 +30,16 @@ const (
 	overdueAfter         = 50 * 24 * time.Hour
 	overdueAfterExtended = 95 * 24 * time.Hour
 
+	// afterAnswer is how long the deadline letter waits once the person wrote.
+	afterAnswer = 14 * 24 * time.Hour
+	// holdAfterAnswer is how long the company then has before the whole request
+	// may go again: as long as after the request itself.
+	holdAfterAnswer = 31 * 24 * time.Hour
+
+	// Claude gave up on these emails, so nobody knows what they say.
+	summaryNoText     = "The email has no text of its own."
+	summaryUnreadable = "Claude could not read this reply."
+
 	// ActionOverdue marks the timer's own letter in the list of decisions. It
 	// answers no reply, so its row has the request's ID, negative.
 	ActionOverdue = "overdue"
@@ -211,7 +221,7 @@ func (s *state) readOne(ctx context.Context, r history.BrokerResponse, review *h
 	text := Hide(s.p.Profile, Clean(r.EmailBody))
 	if strings.TrimSpace(text) == "" {
 		review.State, review.Action = history.AIWaiting, ActionYou
-		review.Summary, review.Reason = "The email has no text of its own.", "The answer may be in an attachment or a picture."
+		review.Summary, review.Reason = summaryNoText, "The answer may be in an attachment or a picture."
 		return nil
 	}
 	a, usage, err := s.Asker.Ask(ctx, Question{Company: r.BrokerName, Subject: Hide(s.p.Profile, r.EmailSubject), Text: text, RequestDate: date, Allowed: allowedKinds(s.Cfg)})
@@ -226,7 +236,7 @@ func (s *state) readOne(ctx context.Context, r history.BrokerResponse, review *h
 		review.State = history.AIRetry
 		if review.Tries >= maxTries {
 			review.State, review.Action = history.AIWaiting, ActionYou
-			review.Summary, review.Reason = "Claude could not read this reply.", "It was tried three times."
+			review.Summary, review.Reason = summaryUnreadable, "It was tried three times."
 		}
 		return err
 	}
@@ -309,7 +319,7 @@ func (s *state) message(b broker.Broker, r history.BrokerResponse, req *history.
 	if err != nil {
 		return email.Message{}, errors.New("it only wrote from an address that takes no answers")
 	}
-	m := email.Message{To: to, From: s.Cfg.EmailForProfile(s.p).From, Subject: adidreply.Subject(r.EmailSubject), Body: body, InReplyTo: r.MessageID}
+	m := email.Message{To: to, From: s.Cfg.EmailForProfile(s.p).From, Subject: adidreply.Subject(visible(r.EmailSubject)), Body: body, InReplyTo: r.MessageID}
 	if req != nil && req.MessageID != "" { // the letter's own ID keeps the next answer matched to it
 		m.References = append(m.References, req.MessageID)
 	}
@@ -319,11 +329,15 @@ func (s *state) message(b broker.Broker, r history.BrokerResponse, req *history.
 	return m, nil
 }
 
+// errNotTaken means that another send has the slot or it could not be stored.
+// This one sent nothing.
+var errNotTaken = errors.New("nothing was sent, because Outis could not reserve this letter")
+
 // send takes the slot first, so nothing can send the same letter twice. final
 // is true when it must not be tried again.
 func (s *state) send(ctx context.Context, brokerID, slot string, m email.Message) (final bool, err error) {
 	if err := s.Store.ClaimAIReply(s.p.ID, brokerID, slot); err != nil {
-		return true, err
+		return true, fmt.Errorf("%w: %w", errNotTaken, err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
@@ -437,6 +451,9 @@ type answered struct {
 	extension bool
 	waiting   bool // something about it is on the person's list
 	appealed  bool
+	byHand    bool // the person answered it
+	lastHand  time.Time
+	unread    bool // the person answered an email that Claude never read: it may hold an extension or a final answer
 }
 
 func (s *state) answered() (map[string]answered, error) {
@@ -455,6 +472,12 @@ func (s *state) answered() (map[string]answered, error) {
 		a.extension = a.extension || r.Extension
 		a.waiting = a.waiting || r.State != history.AIDone && r.State != history.AISent && r.State != history.AILeft
 		a.appealed = slices.Contains(s.taken[r.BrokerID], slot(LetterAppeal, &req))
+		if slices.Contains(s.taken[r.BrokerID], draftSlot(r.ResponseID)) {
+			a.byHand, a.unread = true, a.unread || r.Action == "" || r.Summary == summaryNoText || r.Summary == summaryUnreadable
+			if r.UpdatedAt.After(a.lastHand) {
+				a.lastHand = r.UpdatedAt
+			}
+		}
 		out[r.BrokerID] = a
 	}
 	return out, nil
@@ -475,7 +498,7 @@ func (s *state) overdue() ([]outgoing, error) {
 			wait = overdueAfterExtended
 		}
 		open := a.req.PipelineStatus == history.PipelineAwaitingResponse || a.req.PipelineStatus == history.PipelineEmailSent
-		if !open || a.waiting || s.now.Sub(a.req.SentAt) < wait || !texasLetters(s.p.Profile, &a.req) ||
+		if !open || a.waiting || a.unread || a.byHand && s.now.Sub(a.lastHand) < afterAnswer || s.now.Sub(a.req.SentAt) < wait || !texasLetters(s.p.Profile, &a.req) ||
 			slices.Contains(s.taken[id], slot(LetterOverdue, &a.req)) || s.automatic(id) >= maxAutomatic {
 			continue
 		}
@@ -494,11 +517,9 @@ func (s *state) overdue() ([]outgoing, error) {
 
 // Holding lists the companies an automatic run must not send the whole request
 // to again: they answered it, so the deadline letter or the appeal's 60 days
-// come first.
+// come first. So does a conversation the person is having, in any state and
+// with AI replies off too.
 func Holding(cfg *config.Config, store *history.Store, p config.NamedProfile, now time.Time) ([]string, error) {
-	if !cfg.AIReplies.Active() {
-		return nil, nil
-	}
 	s, err := load(Deps{Cfg: cfg, Store: store}, p, now)
 	if err != nil {
 		return nil, err
@@ -510,7 +531,9 @@ func Holding(cfg *config.Config, store *history.Store, p config.NamedProfile, no
 	var out []string
 	for id, a := range companies {
 		open := !slices.Contains([]history.PipelineStatus{history.PipelineConfirmed, history.PipelineNoData, history.PipelineFailed}, a.req.PipelineStatus)
-		if open && now.Sub(a.req.SentAt) < overdueAfterExtended && texasLetters(p.Profile, &a.req) && (Approved(cfg, LetterOverdue) || a.appealed) {
+		letterDue := cfg.AIReplies.Active() && texasLetters(p.Profile, &a.req) && (Approved(cfg, LetterOverdue) || a.appealed)
+		lawful := now.Sub(a.req.SentAt) < overdueAfterExtended && (letterDue || a.byHand)
+		if open && (lawful || a.byHand && now.Sub(a.lastHand) < holdAfterAnswer) {
 			out = append(out, id)
 		}
 	}
@@ -523,50 +546,7 @@ func SendDraft(ctx context.Context, d Deps, p config.NamedProfile, review histor
 	if review.State != history.AIWaiting {
 		return errors.New("this reply is no longer waiting for you")
 	}
-	if why := Blocked(p.Profile, text); why != "" {
-		return errors.New(why)
-	}
-	switch {
-	case d.Cfg.Options.DryRun:
-		return errors.New("sending is off, because Outis is set to a dry run")
-	case d.Cfg.IsManualSend(), !d.Cfg.EmailForProfile(p).Configured():
-		return errors.New("Outis has no mail account to send from. Copy the text into your mail app") //nolint:staticcheck // starts with a name and is shown to the person
-	}
-	s, err := load(d, p, now)
-	if err != nil {
-		return err
-	}
-	if left, err := s.budget(); err != nil || left == 0 {
-		return errors.Join(errors.New("today's email limit is reached. Try again tomorrow"), err)
-	}
-	reply, err := d.Store.GetBrokerResponseByID(review.ResponseID, p.ID)
-	if err != nil {
-		return err
-	}
-	if review.ResponseID < 0 { // the deadline letter answers the newest email
-		reply = s.newest(review.BrokerID)
-	}
-	if reply == nil {
-		return errors.New("its email is no longer stored")
-	}
-	db := broker.BrokerDatabase{Brokers: d.Brokers}
-	i := slices.IndexFunc(db.Brokers, func(b broker.Broker) bool { return b.ID == review.BrokerID })
-	if i < 0 {
-		return errors.New("this company is no longer on the list")
-	}
-	m, err := s.message(db.Brokers[i].For(p.Country), *reply, s.request(*reply), text)
-	if err != nil {
-		return err
-	}
-	final, err := s.send(ctx, review.BrokerID, fmt.Sprintf("draft:%d", review.ResponseID), m)
-	if err != nil && !final {
-		return err
-	}
-	review.State, review.Sent = history.AISent, text
-	if err != nil {
-		review.State, review.Reason = history.AIDone, "Your reply: "+err.Error()+"."
-	}
-	return errors.Join(err, d.Store.SaveAIReview(&review), d.Store.DismissBrokerResponse(review.ResponseID, p.ID))
+	return SendReply(ctx, d, p, review.ResponseID, text, now)
 }
 
 // NotifyDaily emails the person, at most once a day, when something new waits

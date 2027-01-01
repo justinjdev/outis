@@ -6,11 +6,15 @@ package main
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/justinjdev/outis/internal/aireply"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/email"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/smtptest"
 )
@@ -63,5 +67,45 @@ func TestAutoCycleReadsRepliesWithClaude(t *testing.T) {
 	}
 	if n != 1 {
 		t.Errorf("%d daily emails, want 1", n)
+	}
+}
+
+// A company the person is writing with does not get the whole request again,
+// with AI replies off too.
+func TestAutoCycleHoldsACompanyAnsweredByHand(t *testing.T) {
+	rl := smtptest.Start(t)
+	e := texans(t, rl, "schedule:\n  all_brokers: [default]\n")
+	cfg, err := config.Load(e.cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := history.NewStore(history.DBPathFor(e.cfgPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	for _, id := range []string{"acme", "globex", "initech"} {
+		if err := store.Add(&history.Record{ProfileID: "default", BrokerID: id, BrokerName: id, Template: "tdpsa", Status: history.StatusSent, SentAt: now.AddDate(0, 0, -40)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reply := &history.BrokerResponse{ProfileID: "default", BrokerID: "acme", BrokerName: "acme", ResponseType: "unknown", EmailBody: "Who are you?", EmailFrom: "privacy@acme.example", ReceivedAt: now.Add(-time.Hour)}
+	if err := store.AddBrokerResponse(reply); err != nil {
+		t.Fatal(err)
+	}
+	p := cfg.GetProfiles()[0]
+	from := cfg.EmailForProfile(p)
+	deps := aireply.Deps{Cfg: cfg, Store: store, Sender: email.NewSMTPSender(from.SMTP, from.From),
+		Brokers: []broker.Broker{{ID: "acme", Name: "Acme Data", Email: "privacy@acme.example"}}}
+	if err := aireply.SendReply(context.Background(), deps, p, reply.ID, "Please use my first letter.", now); err != nil {
+		t.Fatal(err)
+	}
+	_ = store.Close()
+
+	out := e.cycle(t)
+	got := rl.Recipients()
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"dpo@globex.example", "dpo@initech.example", "privacy@acme.example"}) { // acme's one is the answer
+		t.Errorf("recipients = %v\n%s", got, out)
 	}
 }
