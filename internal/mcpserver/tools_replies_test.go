@@ -375,7 +375,7 @@ func TestFileReplyYesIsForOneEmail(t *testing.T) {
 	s, srv := filingService(t)
 	deliverID(t, srv, "a@onetrust.com", "x\xff@onetrust.com", "Your request", "Hello")
 	cs := noBoxes(t, s)
-	if _, failed := tool(t, cs, "file_reply", fileReplyInput{"a@onetrust.com", "one"}); !strings.Contains(failed, "can't show who sent") && !strings.Contains(failed, "not in the unmatched list") {
+	if _, failed := tool(t, cs, "file_reply", fileReplyInput{"a@onetrust.com", "one"}); !strings.Contains(failed, "can't show who sent") {
 		t.Errorf("a broken sender: %q", failed)
 	}
 	deliverID(t, srv, "b@onetrust.com", "noreply@onetrust.com", "Your request", "Hello")
