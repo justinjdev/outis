@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/justinjdev/outis/internal/actions"
+	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/email"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/inbox"
@@ -133,6 +135,14 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 	if !ec.Configured() {
 		return nil, fmt.Errorf("configure email in Outis's Settings")
 	}
+	if _, err := config.Reveal(ec.SMTP.Password); err != nil {
+		err = actions.AsRefusal(err)
+		if r, ok := err.(actions.Refusal); ok {
+			r.Text += ` Nothing was sent. Call open_page with page "unlock", and once the person has entered it, call send_email again.`
+			return nil, r
+		}
+		return nil, fmt.Errorf("not sent: %w", err)
+	}
 	sender := email.NewSMTPSender(ec.SMTP, ec.From)
 	// count bounces too: a new send must not collide with an accepted message later marked bounced
 	status, err := s.store.GetBrokerStatus(p.Profile.ID, b.ID)
@@ -167,6 +177,12 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 			_ = s.store.JournalUnrecordedSend(record) // replays as sent; without it the start replays as unconfirmed
 		}
 		return nil, fmt.Errorf("email may have been sent but history could not be saved; review before retrying: %w", err)
+	}
+	if record.Status == history.StatusFailed { // certainly not sent, so it may be tried again
+		if err := s.store.RetryAutomationAction(p.Profile.ID, key); err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("not sent: %s", record.Error)
 	}
 	state, note := "submitted", "SMTP accepted the removal request; awaiting the broker's reply."
 	if record.Status != history.StatusSent {

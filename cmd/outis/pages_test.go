@@ -320,6 +320,9 @@ func TestPassphraseOnTheStartedPageLetsSendEmailWork(t *testing.T) {
 	if out, _ := call("get_overview", nil); config.PassphraseUnlocked() || out["ready_to_send"] != false {
 		t.Fatalf("not locked: %v", out)
 	}
+	if out, failed := call("send_email", map[string]any{"batch_id": batch, "broker_id": "acme"}); !failed {
+		t.Errorf("sent while locked: %v", out)
+	}
 	opened, failed := call("open_page", map[string]any{"page": "unlock"})
 	address, _ := opened["url"].(string)
 	if failed || address == "" || strings.HasPrefix(address, running) {
