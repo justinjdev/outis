@@ -161,7 +161,7 @@ func runServeWith(port int, listen string, allowedHostsRaw string, opts serveOpt
 		assistants.close()
 	}
 	shutdown()
-	if server.Jobs().AnyActive() {
+	if server.Jobs().AnyActive() || server.Jobs().AnyStopping() {
 		fmt.Println("Finishing the letter being sent...")
 	}
 	if !server.Jobs().Stop(lastLetter) {

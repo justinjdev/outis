@@ -76,7 +76,7 @@ The tool list is in [mcp.md](mcp.md#tools).
 
 ## Set up
 
-Install Outis and finish the normal setup in the web app first; MCP reuses that config ([README](../README.md)). Use an absolute path to the binary. `--profile <id>` is required when you have several profiles.
+Install Outis and finish the normal setup in the web app first; MCP reuses that config ([README](../README.md)). Keep Outis open while you use it: the tools run there ([how](mcp.md#outis-has-to-be-running)). Use an absolute path to the binary. `--profile <id>` is required when you have several profiles.
 
 ### Claude Code
 

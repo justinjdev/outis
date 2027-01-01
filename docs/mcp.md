@@ -38,6 +38,29 @@ Codex supports local STDIO servers and per-tool approval settings
 same way: the server rejects form actions and sends until a batch is approved,
 and enforces that batch's scope afterward.
 
+### Outis has to be running
+
+`outis mcp`, which your client starts, only passes messages on. The tools run in
+the Outis you have open (the app, `outis serve` or its container), so they share
+its history, its passphrase and the one send that runs per profile:
+
+- Letters you approved in a chat go on when the chat closes, as long as Outis runs,
+  and the web pages show them.
+- Enter the passphrase on Outis's own unlock page, once, for both.
+- Without a running Outis the tools are listed, and each says how to start it. Once
+  it runs they work, without restarting the client.
+- If Outis stops during a call, that call fails and says its result is unknown.
+  It is never repeated by itself.
+- Several chats can be connected. Each has its own batch and questions.
+
+They meet at `claude.sock` in Outis's data folder, a socket file that only your
+user can open. No network port is opened for it. So `--config` must name the same
+file for both. In a container, start `outis mcp` inside it, for example
+`docker exec -i <container> outis mcp`. If Outis can't make the file (the path is
+longer than about 100 characters, or the disk can't hold sockets), it says so in
+one line when it starts and the web app works without it. Of two Outis on one
+folder, the first serves the assistants.
+
 ### How approval works
 
 `begin_batch` and `retry_action` only work after you said yes to exactly what
@@ -70,9 +93,9 @@ The agent never sees a profile's mobile advertising IDs (`advertising_ids`) and 
 
 Use `--config /absolute/path/config.yaml` if the web UI uses a non-default
 configuration. Use `--profile <id>` when several profiles exist; Outis refuses
-to guess. `--chrome-path` selects a nonstandard browser executable (it wins over
-`OUTIS_CHROME_URL`, which attaches to an already-running Chrome's DevTools
-endpoint instead). Leave Chrome
+to guess. The running Outis starts Chrome and uses its own `--brokers` list. Set
+`OUTIS_CHROME_URL` for it to attach to an already-running Chrome's DevTools endpoint
+instead. `--chrome-path` works only with `--demo`. Leave Chrome
 visible for manual verification; `--headless` is intended for fixture tests or
 workflows that do not need intervention. Keep stdout reserved for MCP messages;
 diagnostics go to stderr.
@@ -128,8 +151,8 @@ Ask **“Handle my pending removal tasks.”** The agent should:
 Letters in a broker's language carry the English copy when `options.english_copy` lists their kind (off by default), in the preview and in `send_email` alike; changing the setting ends an approved batch. MCP does not write complaint letters.
 
 A batch can contain up to 100 explicit items
-and have at most five browser sessions open. The approval digest covers the options, the profile, the sending account (from address, SMTP host, port, username and TLS; never a password) and the broker entries, so a change to any of them requires a new preview. Ending the batch, disconnecting STDIO, or restarting the
-process closes its browsers and revokes authorization. Cookies and intermediate
+and have at most five browser sessions open. The approval digest covers the options, the profile, the sending account (from address, SMTP host, port, username and TLS; never a password) and the broker entries, so a change to any of them requires a new preview. Ending the batch, disconnecting the client, or restarting
+Outis closes its browsers and revokes authorization. Cookies and intermediate
 form state live only for the current browser session.
 
 ## Tools
@@ -137,6 +160,8 @@ form state live only for the current browser session.
 | Tools | Purpose |
 | --- | --- |
 | `get_status`, `list_brokers`, `list_tasks`, `get_task` | Inspect the selected profile, eligible brokers, task details, source replies, and previous attempts. Lists are paginated: `offset` and `limit` (at most 100; a larger value is clamped), and `next_offset` is present only when another page exists. `list_brokers` returns `id`, `name`, `has_email`, `website`, `opt_out_url`, `region`, `category`, `countries` and `language` for each broker; the address itself and the research notes are not part of it. |
+| `get_overview`, `get_progress` | How things stand: setup steps left, every company by who acts next, and how the last approved send is going. |
+| `open_page` | Open one of Outis's own pages for what only you can do there, such as entering the passphrase. A browser opens only when Outis runs on this computer for it alone and there is a desktop; otherwise you get the address, which for a container is the one it knows itself by. |
 | `prepare_batch`, `begin_batch`, `end_batch` | Preview explicit work, start it once you said yes, and revoke authorization. |
 | `scan_inbox` | Read the configured inbox and classify replies for the selected owner; never archive or open links. |
 | `list_unmatched_replies` | Read-only: recent mail that looks like a reply but matched no broker, for the person to file under a broker on the Pipeline page. There is deliberately no attach tool: attaching vouches for a sender. |
@@ -258,8 +283,9 @@ This feature is experimental. Known limits:
   stays unknown for you to review.
 - **Approval has limits.** The agent can't approve its own batch through MCP
   tools, but one that can run commands or drive your browser could.
-- **One of everything:** one client session per server process, one batch at a
-  time, and at most five open tasks.
+- **One of each per chat:** one batch at a time, and at most five open tasks.
+- **Windows:** the connection to the running Outis builds there but was not tried.
+  The file's protection relies on your user folder's permissions.
 
 ## Feedback
 
