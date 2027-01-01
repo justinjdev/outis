@@ -41,9 +41,10 @@ type EveryoneView struct {
 	Letters              []SharedLetter // every different one, the most common first
 	Fields               []string
 	Limit, Days          int
-	Token                string // identifies every letter there is to send, for the approval
+	Token                string // identifies every letter there is to send and Also, for the approval
 	On, Automatic        bool
 	Next                 time.Time // zero when a run is due now
+	Also                 CycleWork // all that a start sets going, for every profile; zero if the runs are on already
 }
 
 // Everyone is nil when the list has no such broker.
@@ -61,8 +62,9 @@ func (e *Env) Everyone(p config.NamedProfile) (*EveryoneView, error) {
 	}
 	installed := e.OS.Installed()
 	v := &EveryoneView{Total: len(rows), Limit: e.Cfg.AutoDailyLimit(), On: e.Cfg.Schedule.SendsFor(p.ID), Automatic: e.Cfg.Schedule.Enabled || installed}
+	v.Also = e.alsoStarts(e.Cfg, p.ID)
 	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%q %q", p.ID, e.Cfg.EmailForProfile(p).From)
+	_, _ = fmt.Fprintf(h, "%q %q %+v", p.ID, e.Cfg.EmailForProfile(p).From, v.Also)
 	kinds, kindOf := map[string][]BrokerWithStatus{}, map[[2]string]int{}
 	for _, b := range rows {
 		kinds[b.Category] = append(kinds[b.Category], b)
@@ -156,7 +158,7 @@ func (e *Env) SetEveryone(p config.NamedProfile, on bool, token string) error {
 	if err != nil || on || e.Store == nil {
 		return err
 	}
-	return e.Store.DeclineOpen(p.ID, "everyone")
+	return e.Store.TakeBackOpen(p.ID, "everyone")
 }
 
 // StopEveryone ends what WithEveryone began, in c.
@@ -192,10 +194,19 @@ func writesTo(c *config.Config, runs bool, profileID string) whom {
 	return otherBrokers
 }
 
+// alsoStarts is what runs do that a start for the profile under c turns on.
+func (e *Env) alsoStarts(c *config.Config, profileID string) CycleWork {
+	if c.Schedule.Enabled || e.OS.Installed() {
+		return CycleWork{}
+	}
+	return WorkOf(WithEveryone(c, profileID))
+}
+
 // OnlyStarts refuses a start for the profile under c that would make the runs
-// write to anyone besides its other brokers. Turning the runs on does, when
-// they are to send for someone else as well.
-func (e *Env) OnlyStarts(c *config.Config, profileID string) error {
+// send requests to anyone besides its other brokers. Turning the runs on does,
+// when they are to send for someone else as well. What else the runs then do is
+// returned, for the question to name.
+func (e *Env) OnlyStarts(c *config.Config, profileID string) (CycleWork, error) {
 	runs, next := c.Schedule.Enabled || e.OS.Installed(), WithEveryone(c, profileID)
 	var also []string
 	for _, p := range c.GetProfiles() {
@@ -204,18 +215,18 @@ func (e *Env) OnlyStarts(c *config.Config, profileID string) error {
 			continue
 		}
 		if after == allBrokers {
-			return Refusal{Blocked, "Nothing was started. Automation is set to email the whole broker list, so turning it on would also write to the people-search sites, for every profile. In Settings, under Automation, choose “Check my mailbox only” first."}
+			return CycleWork{}, Refusal{Blocked, "Nothing was started. Automation is set to email the whole broker list, so turning it on would also write to the people-search sites, for every profile. In Settings, under Automation, choose “Check my mailbox only” first."}
 		}
 		also = append(also, fmt.Sprintf("%q", p.ID))
 	}
 	if len(also) > 0 {
-		return Refusal{Blocked, "Nothing was started. Automatic runs are off, and turning them on would also write to brokers again for " + strings.Join(also, ", ") + ". Switch to that profile and stop it on the Letters page first."}
+		return CycleWork{}, Refusal{Blocked, "Nothing was started. Automatic runs are off, and turning them on would also write to brokers again for " + strings.Join(also, ", ") + ". Switch to that profile and stop it on the Letters page first."}
 	}
-	return nil
+	return e.alsoStarts(c, profileID), nil
 }
 
 // checkEveryone refuses a start unless the letters as c has them, which may be
-// newer than e, are the ones token stands for.
+// newer than e, and what else starts are what token stands for.
 func (e *Env) checkEveryone(c *config.Config, profileID, token string) error {
 	p, err := c.GetProfile(profileID)
 	if err != nil {
@@ -224,7 +235,7 @@ func (e *Env) checkEveryone(c *config.Config, profileID, token string) error {
 	if LettersBlock(c, p) != "" {
 		return Refusal{Blocked, "Nothing was started, because Outis can’t send your letters yet."}
 	}
-	if err := e.OnlyStarts(c, profileID); err != nil {
+	if _, err := e.OnlyStarts(c, profileID); err != nil {
 		return err
 	}
 	now := *e

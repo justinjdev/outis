@@ -21,9 +21,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// closeWait is how long closing waits for the letter in hand, which has 30
-// seconds to go out. Most clients end the process after a few seconds anyway:
-// the letter then counts as one that may have gone.
+// closeWait is how long a service with sends of its own waits, when it closes,
+// for the letter in hand, which has 30 seconds to go out.
 const closeWait = 40 * time.Second
 
 // Replaced in tests: a test binary can't be scheduled.
@@ -53,7 +52,7 @@ type lettersOut struct {
 	Everyone   *everyoneOut  `json:"everyone,omitempty" jsonschema:"All other data brokers, which set_everyone writes to; absent when the list has none"`
 	DailyLimit int           `json:"daily_limit"`
 	SentToday  int           `json:"sent_today" jsonschema:"Emails sent from this account in the last 24 hours"`
-	Sending    *sendingOut   `json:"sending,omitempty" jsonschema:"The latest send_letters send since this server started"`
+	Sending    *sendingOut   `json:"sending,omitempty" jsonschema:"The latest send for this profile, running or not. The web page or another chat may have started it"`
 }
 
 type letterOut struct {
@@ -135,12 +134,12 @@ type sendLettersInput struct {
 
 type setEveryoneInput struct {
 	On           bool `json:"on" jsonschema:"true starts writing to them, false stops. Stopping needs no approval"`
-	UseScheduler bool `json:"use_scheduler,omitempty" jsonschema:"Also let this computer's own scheduler do the runs, so Outis need not stay open. Only when the user wants it"`
+	UseScheduler bool `json:"use_scheduler,omitempty" jsonschema:"Also let this computer's own scheduler do the runs, so Outis itself need not be running. Only when the user wants it"`
 }
 
 func registerLetters(s *Service) {
 	register(s, "get_letters", "Read the deletion letters to the companies behind the big people-search sites, in full, and where the letters to all other data brokers stand. Sends nothing.", true, false, s.getLetters)
-	registerAskOrStop(s, "send_letters", "Send the letters from get_letters. Outis asks the user first, in a box or on its Automation page. Sending then goes on in the background, one letter at a time within the daily limit, and stops when this app closes. With stop, ends it after the letter in hand and takes back an approval that was not used yet.", true,
+	registerAskOrStop(s, "send_letters", "Send the letters from get_letters. Outis asks the user first, in a box or on its Automation page. Sending then goes on in the background, one letter at a time within the daily limit, also when this app closes. With stop, ends the running send, whoever started it, after the letter in hand and takes back an approval that was not used yet.", true,
 		func(in sendLettersInput) bool { return in.Stop }, s.stopLetters, s.planLetters)
 	registerAskOrStop(s, "set_everyone", "Start or stop writing to all other data brokers, a few each day by automatic runs. Outis asks the user before a start, in a box or on its Automation page.", true,
 		func(in setEveryoneInput) bool { return !in.On }, s.stopEveryone, s.planEveryone)
@@ -314,16 +313,19 @@ func (s *Service) canSend(e *actions.Env, p config.NamedProfile, tool string) er
 
 func (s *Service) stopLetters() (map[string]any, error) {
 	id, err := s.askProfile()
-	running := err == nil && s.jobs.GetActive(id) != nil
-	s.jobs.Stop(0) // whatever the error
-	if err == nil {
-		err = s.store.DeclineOpen(id, "letters")
-	}
 	if err != nil {
+		s.jobs.Stop(0) // whose they are can't be told, and a stop must not fail
 		return nil, err
 	}
-	if !running {
-		return map[string]any{"started": false, "note": "No send that was started here is running. One started in Outis itself is stopped there."}, nil
+	job := s.jobs.GetActive(id) // maybe started on the web page or in another chat
+	if job != nil {
+		job.Cancel()
+	}
+	if err := s.store.TakeBackOpen(id, "letters"); err != nil {
+		return nil, err
+	}
+	if job == nil {
+		return map[string]any{"started": false, "note": "No send is running for this profile. This does not stop an automatic run."}, nil
 	}
 	return map[string]any{"started": false, "stopped": true, "note": "The letter being sent still goes out, and no other after it. What was sent cannot be recalled. Sending the rest needs send_letters and a new yes from the user."}, nil
 }
@@ -372,7 +374,7 @@ func (s *Service) planLetters(_ context.Context, in sendLettersInput) (ask, func
 	// one way to see its lock is to take it, which could make an automatic run
 	// starting just then give up.
 	if s.jobs.GetActive(p.ID) != nil {
-		return fail(refused(e, p, tool, actions.Refusal{Kind: actions.Busy, Text: "A send is running right now. Try again once it finishes."}))
+		return fail(refused(e, p, tool, actions.Refusal{Kind: actions.Busy, Text: "A send is already running, maybe started on the web page or in another chat. get_letters shows how far it is."}))
 	}
 
 	from := e.Cfg.EmailForProfile(p).From
@@ -398,7 +400,7 @@ func (s *Service) planLetters(_ context.Context, in sendLettersInput) (ask, func
 		}
 		return map[string]any{
 			"started": true, "total": job.Total, "daily_limit": limit, "sent_today": today,
-			"note": "Sending goes on in the background. get_letters shows how far it is. Sending stops when this app closes. The letter being sent then may or may not have gone, and get_letters or Outis will say which. The rest wait for a new yes.",
+			"note": "Sending goes on in the background, also when this app closes, as long as Outis itself is running. get_letters and the Letters page in Outis show how far it is.",
 		}, nil
 	}, nil
 }
@@ -415,7 +417,7 @@ func (s *Service) stopEveryone() (map[string]any, error) {
 	if err := config.Update(s.opts.ConfigPath, func(c *config.Config) error { actions.StopEveryone(c, id); return nil }); err != nil {
 		return nil, err
 	}
-	if err := s.store.DeclineOpen(id, "everyone"); err != nil {
+	if err := s.store.TakeBackOpen(id, "everyone"); err != nil {
 		return nil, err
 	}
 	return map[string]any{"on": false, "note": "No automatic run writes to them any more, except that one under way may finish. What was sent cannot be recalled."}, nil
@@ -450,15 +452,16 @@ func (s *Service) planEveryoneIn(e *actions.Env, p config.NamedProfile, in setEv
 	if v.On && v.Automatic && !schedules {
 		return blocked("Outis already writes to them by itself. Nothing was changed. get_letters shows how far it is.")
 	}
-	if err := e.OnlyStarts(e.Cfg, p.ID); err != nil {
+	also, err := e.OnlyStarts(e.Cfg, p.ID)
+	if err != nil {
 		return fail(err)
 	}
 	if schedules {
 		if !osSupported() {
-			return blocked("Outis can't use this computer's own scheduler here. Nothing was changed. Leave out use_scheduler: the runs then happen while Outis is open.")
+			return blocked("Outis can't use this computer's own scheduler here. Nothing was changed. Leave out use_scheduler: the runs then happen while Outis is running.")
 		}
 		if _, err := newOSJob(actions.WithEveryone(e.Cfg, p.ID), e.ConfigPath); err != nil {
-			return blocked(fmt.Sprintf("Nothing was changed. This computer's own scheduler can't be used: %v. Leave out use_scheduler: the runs then happen while Outis is open.", err))
+			return blocked(fmt.Sprintf("Nothing was changed. This computer's own scheduler can't be used: %v. Leave out use_scheduler: the runs then happen while Outis is running.", err))
 		}
 	}
 
@@ -480,6 +483,9 @@ func (s *Service) planEveryoneIn(e *actions.Env, p config.NamedProfile, in setEv
 		page:  map[string]any{"emails": emails},
 	}
 	a.Notes = append(a.Notes, whoGetsWhich(v.Letters)...)
+	if also.Mailbox {
+		a.Notes = append(a.Notes, "Starting turns on automatic runs for every profile. "+strings.Join(workNote(also), " "))
+	}
 	if schedules {
 		a.Notes = append(a.Notes, "This computer's own scheduler will start the runs, also when Outis is closed.")
 	}
@@ -494,19 +500,19 @@ func (s *Service) planEveryoneIn(e *actions.Env, p config.NamedProfile, in setEv
 				err = e.OS.Install(job)
 			}
 			if err != nil {
-				out["note"] = fmt.Sprintf("Writing to them is on, but this computer's own scheduler could not be set up: %v. Until it is, the runs only happen while the user has Outis itself open.", err)
+				out["note"] = fmt.Sprintf("Writing to them is on, but this computer's own scheduler could not be set up: %v. Until it is, the runs only happen while Outis is running.", err)
 				return out, nil
 			}
 			out["scheduled"] = true
 		}
 		switch {
 		case out["scheduled"] == true:
-			out["note"] = "This computer's own scheduler does the runs, also when Outis and this app are closed."
+			out["note"] = "This computer's own scheduler does the runs, also when Outis is closed."
 		case osSupported():
 			out["offer_scheduler"] = true
-			out["note"] = "The runs only happen while the user has Outis itself open; this app does not do them. Ask the user whether this computer's own scheduler should do them instead. If they want that, call set_everyone again with use_scheduler."
+			out["note"] = "The runs only happen while Outis itself is running. This app may be closed. Ask the user whether this computer's own scheduler should do them instead. If they want that, call set_everyone again with use_scheduler."
 		default:
-			out["note"] = "The runs only happen while the user has Outis itself open; this app does not do them."
+			out["note"] = "The runs only happen while Outis itself is running. This app may be closed."
 		}
 		return out, nil
 	}, nil

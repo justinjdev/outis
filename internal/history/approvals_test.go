@@ -142,8 +142,9 @@ func TestApprovedForAndDecline(t *testing.T) {
 	}
 }
 
-// A stop takes back what was approved and not used, of that kind and profile only.
-func TestDeclineOpen(t *testing.T) {
+// A stop takes back what was approved and not used, of that kind and profile
+// only, and is no answer: the same may be asked again at once.
+func TestTakeBackOpen(t *testing.T) {
 	s := newTestStore(t)
 	for id, row := range map[string][2]string{
 		"pending": {"a", "letters"}, "approved": {"a", "letters"}, "used": {"a", "letters"}, "other kind": {"a", "everyone"}, "other profile": {"b", "letters"},
@@ -160,7 +161,7 @@ func TestDeclineOpen(t *testing.T) {
 	}
 	if err := errors.Join(
 		s.CreateBatchApproval(BatchApproval{PlanID: "broken", ProfileID: "a", Digest: "broken", Preview: "{", ExpiresAt: time.Now().Add(time.Minute)}),
-		s.ConsumeBatchApproval("a", "used", "used"), s.DeclineOpen("a", "letters"),
+		s.ConsumeBatchApproval("a", "used", "used"), s.TakeBackOpen("a", "letters"),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +171,7 @@ func TestDeclineOpen(t *testing.T) {
 			t.Errorf("%s: %v", id, err)
 		}
 		declined, err := s.DeclinedSince(profile, id, time.Now().Add(-time.Minute))
-		if want := id == "pending" || id == "approved"; err != nil || declined != want {
+		if err != nil || declined {
 			t.Errorf("%s declined = %v, %v", id, declined, err)
 		}
 	}

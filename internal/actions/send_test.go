@@ -14,8 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justinjdev/outis/internal/aireply"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/formreply"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/schedule"
 	"github.com/justinjdev/outis/internal/smtptest"
@@ -709,6 +711,34 @@ func TestEveryoneStartsOnlyForThisPerson(t *testing.T) {
 		if c.want == "" && err != nil || c.want != "" && (refusal(err) != Blocked || !strings.Contains(err.Error(), c.want) || e.Cfg.Schedule.Enabled != was) {
 			t.Errorf("%s: %v", c.name, err)
 		}
+	}
+}
+
+// The runs do everything that is set up, for every profile.
+func TestEveryoneSaysWhatElseStarts(t *testing.T) {
+	e := sendEnv(t, smtptest.Start(t))
+	p := person(e)
+	before, err := e.Everyone(p)
+	if err != nil || before.Also != (CycleWork{Requests: true}) {
+		t.Fatalf("nothing else is set up: %+v, %v", before, err)
+	}
+	save(t, e, func(c *config.Config) {
+		c.Inbox = config.InboxConfig{Enabled: true, Email: "a@example.org", Password: "made-up", Server: "127.0.0.1", Port: 1}
+		c.AIReplies = config.AIReplies{On: true, APIKey: "made-up", Letters: []string{aireply.Digest("appeal")}}
+		c.Options.FormReplyApproved = formreply.Digest()
+	})
+	if err := e.SetEveryone(p, true, before.Token); refusal(err) != Changed || e.Cfg.Schedule.Enabled {
+		t.Errorf("a yes from before: %v", err)
+	}
+	want := CycleWork{Requests: true, Mailbox: true, AIReads: true, AILetters: true, FormReply: true, DailyEmail: true}
+	v, err := e.Everyone(p)
+	also, refused := e.OnlyStarts(e.Cfg, p.ID)
+	if err != nil || refused != nil || v.Also != want || also != want {
+		t.Errorf("also = %+v, %+v, %v %v", v.Also, also, err, refused)
+	}
+	e.OS.Installed = func() bool { return true }
+	if v, err := e.Everyone(p); err != nil || v.Also != (CycleWork{}) {
+		t.Errorf("with the runs on already: %+v, %v", v.Also, err)
 	}
 }
 

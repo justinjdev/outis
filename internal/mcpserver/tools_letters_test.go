@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"github.com/justinjdev/outis/internal/actions"
+	"github.com/justinjdev/outis/internal/aireply"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/formreply"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/schedule"
 	"github.com/justinjdev/outis/internal/smtptest"
@@ -259,8 +261,8 @@ func TestSendLettersChecksAgainWhenItActs(t *testing.T) {
 	}
 }
 
-// Claude closes while a letter is on its way: that one is sent and recorded,
-// and the rest wait for a new yes.
+// A service with sends of its own closes while a letter is on its way: that one
+// is sent and recorded, and the rest wait for a new yes.
 func TestCloseFinishesTheLetterInHand(t *testing.T) {
 	relay := smtptest.Start(t)
 	s := lettersService(t, relay)
@@ -595,6 +597,65 @@ func TestStopTakesBackAnUnusedYes(t *testing.T) {
 	}
 	if len(relay.Recipients()) != 0 {
 		t.Errorf("wrote to %v", relay.Recipients())
+	}
+}
+
+// Who stops a send has not said no to the next one.
+func TestAskingAgainAfterAStopShowsTheBox(t *testing.T) {
+	relay := smtptest.Start(t)
+	s := lettersService(t, relay)
+	changeConfig(t, s, func(c *config.Config) { c.Options.RateLimitMs = 60_000 })
+	if _, err := pageCall(s, "send_letters", sendLettersInput{}, s.planLetters); !waits(err) {
+		t.Fatalf("not asked: %v", err)
+	}
+	approveAllPending(t, s)
+	if _, err := s.stopLetters(); err != nil {
+		t.Fatal(err)
+	}
+	cs, shown := boxes(t, s, func() string { return "Send" })
+	if out, problem := callTool(t, cs, "send_letters", nil); problem != "" || out["started"] != true || out["declined"] != nil || len(*shown) != 1 {
+		t.Errorf("after the stop: %v %s, %d boxes", out, problem, len(*shown))
+	}
+}
+
+// The running Outis has one job manager for its pages and every chat.
+func TestStopLeavesOtherProfilesAlone(t *testing.T) {
+	s := lettersService(t, smtptest.Start(t))
+	mine, _ := s.jobs.CreateIfNoActive(1, "alice")
+	other, _ := s.jobs.CreateIfNoActive(1, "bob")
+	if out, err := s.stopLetters(); err != nil || out["stopped"] != true {
+		t.Errorf("stop: %v, %v", out, err)
+	}
+	if mine.GetStatus() != actions.JobStatusCancelled || other.GetStatus() != actions.JobStatusRunning {
+		t.Errorf("mine %s, the other %s", mine.GetStatus(), other.GetStatus())
+	}
+}
+
+func TestSetEveryoneNamesWhatElseStarts(t *testing.T) {
+	s := lettersService(t, smtptest.Start(t))
+	ask := func() []string {
+		a, _, err := s.planWithOS(t, noScheduler())(context.Background(), setEveryoneInput{On: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.Notes
+	}
+	const runs = "Starting turns on automatic runs for every profile. "
+	if notes := strings.Join(ask(), "\n"); strings.Contains(notes, runs) {
+		t.Errorf("nothing else to start: %s", notes)
+	}
+	changeConfig(t, s, func(c *config.Config) {
+		c.Inbox = config.InboxConfig{Enabled: true, Email: "a@example.org", Password: "made-up", Server: "127.0.0.1", Port: 1}
+		c.AIReplies = config.AIReplies{On: true, APIKey: "made-up", Letters: []string{aireply.Digest("appeal")}}
+		c.Options.FormReplyApproved = formreply.Digest()
+	})
+	want := runs + "They also check your mailbox, give the answers to Claude, send companies the letters you approved, send companies your approved reply about web forms and email you once a day about answers that need you."
+	if notes := ask(); !slices.Contains(notes, want) {
+		t.Errorf("notes = %q", notes)
+	}
+	changeConfig(t, s, func(c *config.Config) { c.Schedule.Enabled = true })
+	if notes := strings.Join(ask(), "\n"); strings.Contains(notes, runs) {
+		t.Errorf("the runs are on already: %s", notes)
 	}
 }
 

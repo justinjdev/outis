@@ -267,10 +267,12 @@ func (s *Server) startSend(start func(*actions.Env) (*Job, error)) (*Job, error)
 		switch {
 		case s.cycleRunning:
 			r.Text = "An automatic run is sending right now. Try again once it finishes."
+		case s.jobManager.AnyActive() && !s.jobManager.AnyStopping(): // maybe one Claude started
+			r.Text = "A send is running already. Try again once it finishes."
 		case s.jobManager.AnyActive():
 			r.Text = stillFinishing
 		default: // the lock doesn't say whose it is
-			r.Text = "Another send is running outside this page, started by Claude or by an automatic run. Try again once it finishes."
+			r.Text = "Another send is running outside this page, for example an automatic run. Try again once it finishes."
 		}
 	}
 	return nil, r

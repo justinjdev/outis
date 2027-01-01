@@ -105,7 +105,7 @@ func TestSendAllWhileSomethingElseSends(t *testing.T) {
 	defer release()
 
 	rec := post(t, s, "/api/send-all", nil)
-	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "started by Claude or by an automatic run") {
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "outside this page, for example an automatic run") {
 		t.Fatalf("lock held, no cycle: %d %s", rec.Code, rec.Body.String())
 	}
 

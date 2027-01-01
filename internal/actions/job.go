@@ -262,6 +262,16 @@ func (jm *JobManager) AnyActive() bool {
 	return jm.running("") != nil
 }
 
+// AnyStopping reports whether a cancelled job still has a letter in hand.
+func (jm *JobManager) AnyStopping() (stopping bool) {
+	jm.mu.RLock()
+	defer jm.mu.RUnlock()
+	for _, j := range jm.jobs {
+		j.Locked(func() { stopping = stopping || j.Stopping })
+	}
+	return stopping
+}
+
 // evict drops finished jobs older than maxAge. The caller holds jm.mu.
 func (jm *JobManager) evict(maxAge time.Duration) {
 	cutoff := time.Now().Add(-maxAge)

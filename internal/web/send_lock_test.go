@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"github.com/justinjdev/outis/internal/actions"
+	"github.com/justinjdev/outis/internal/aireply"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/formreply"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/schedule"
 	"github.com/justinjdev/outis/internal/smtptest"
@@ -63,7 +65,7 @@ func TestSendsWaitForAnotherProcess(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("lock: %v %v", ok, err)
 	}
-	const busy = "Another send is running outside this page, started by Claude or by an automatic run. Try again once it finishes."
+	const busy = "Another send is running outside this page, for example an automatic run. Try again once it finishes."
 	if rec := approve(t, s, page, broker.OperatorIDs[0]); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Nothing new was sent. "+busy) {
 		t.Errorf("letters: %d", rec.Code)
 	}
@@ -236,13 +238,51 @@ func TestStartingEveryoneForSomebodyElseTooIsRefused(t *testing.T) {
 	}
 }
 
+func TestLettersPageSaysWhatElseStarts(t *testing.T) {
+	s := allBrokersServer(t)
+	const runs, letters, reply = "turns on automatic runs for every profile", "send companies the letters you approved", "send companies your reply about web forms"
+	if strings.Contains(getLetters(t, s), runs) {
+		t.Error("nothing else is set up")
+	}
+	setOptions(s, func(c *config.Config) {
+		c.Inbox = config.InboxConfig{Enabled: true, Email: "a@example.org"}
+		c.Options.FormReplyApproved = formreply.Digest()
+	})
+	if page := getLetters(t, s); !strings.Contains(page, runs) || !strings.Contains(page, reply) || strings.Contains(page, letters) {
+		t.Error("with the form reply")
+	}
+	setOptions(s, func(c *config.Config) {
+		c.AIReplies = config.AIReplies{On: true, APIKey: "made-up", Letters: []string{aireply.Digest("appeal")}}
+	})
+	if page := getLetters(t, s); !strings.Contains(page, letters) {
+		t.Error("with AI letters")
+	}
+}
+
+// Claude's sends are jobs of this server too.
+func TestSendAllDuringAnotherSend(t *testing.T) {
+	s, _, held, job := sendingLetters(t, func(*config.Config) {})
+	setOptions(s, func(c *config.Config) { c.Options.NoticesSeen = []string{sendGateID("default")} })
+	_, err := s.startSend(func(e *actions.Env) (*Job, error) {
+		return e.StartJob(s.getConfig().GetProfiles()[1], nil, false, s.jobManager)
+	})
+	if err == nil || err.Error() != "A send is running already. Try again once it finishes." {
+		t.Errorf("err = %v", err)
+	}
+	held.Release()
+	waitForJob(t, job)
+}
+
 func TestLettersPageShowsEachDifferentLetter(t *testing.T) {
 	s := allBrokersServer(t)
 	s.brokers().Brokers = append(s.brokers().Brokers, broker.Broker{ID: "ai", Name: "Made-up AI", Email: "privacy@ai.example", Region: "us", Category: "ai-provider"})
-	if page := getLetters(t, s); strings.Contains(page, "Made-up AI") || !strings.Contains(page, "and the same to each company below</dd>") {
+	if page := getLetters(t, s); strings.Contains(page, "Made-up AI") || !strings.Contains(page, "and the same to each company below</dd>") || !strings.Contains(page, "each one gets the same short letter.") {
 		t.Error("with one letter")
 	}
 	setOptions(s, func(c *config.Config) { c.Options.AIProviders = true })
+	if strings.Contains(getLetters(t, s), "the same short letter") {
+		t.Error("the page says everyone gets the same letter")
+	}
 	for _, want := range []string{"and the same to each company below that is not named in another letter</dd>", "<dd>Made-up AI</dd>", "Personal Data in AI Services"} {
 		if !strings.Contains(getLetters(t, s), want) {
 			t.Errorf("the page lacks %q", want)
