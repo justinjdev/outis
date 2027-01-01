@@ -181,14 +181,20 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// formFor is the company id names, if it has a form for p.
+func (s *Server) formFor(p config.NamedProfile, id string) (BrokerWithStatus, bool) {
+	b, ok := s.brokerRow(p.ID, id)
+	return b, ok && (actions.TakesForm(b.Broker, inUS(p)) || actions.TakesAdIDForm(b.Broker, inUS(p)))
+}
+
 // formTarget is the company a form request is about. It answers 404 itself.
 func (s *Server) formTarget(w http.ResponseWriter, r *http.Request) (config.NamedProfile, BrokerWithStatus, bool) {
 	p, ok := s.formProfile(w, r)
 	if !ok {
 		return p, BrokerWithStatus{}, false
 	}
-	b, ok := s.brokerRow(p.ID, chi.URLParam(r, "brokerID"))
-	if !ok || !actions.TakesForm(b.Broker, inUS(p)) && !actions.TakesAdIDForm(b.Broker, inUS(p)) {
+	b, ok := s.formFor(p, chi.URLParam(r, "brokerID"))
+	if !ok {
 		http.Error(w, "No such form", http.StatusNotFound)
 		return p, b, false
 	}

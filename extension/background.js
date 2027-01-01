@@ -237,6 +237,13 @@
       await browser.tabs.remove(tab.id);
       return already(sheet.standing);
     }
+    // Loaded at the sheet's address, but no sheet: Outis has no such form for this
+    // person any more. A login page has another address.
+    const shows = await browser.tabs.get(tab.id).catch(() => ({}));
+    if (!sheet && shows.url === form.sheet && shows.status !== 'loading') {
+      await browser.tabs.remove(tab.id);
+      return { result: 'not-recorded' };
+    }
     await inTurn(async () => {
       const now = await get(session, `form:${formId}`);
       if (now) await session.set({ [`form:${formId}`]: { ...now, sheetTab: tab.id } });

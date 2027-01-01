@@ -963,6 +963,33 @@ func TestPanelReopensAClosedSheet(t *testing.T) {
 	}
 }
 
+// A reopened sheet that Outis no longer has for this person has no button to press.
+func TestPanelSaysWhenTheSheetIsGone(t *testing.T) {
+	p := newPlugin(t)
+	for login, want := range map[bool]string{false: "Not recorded.", true: "Press I sent it on the Outis page that just opened."} {
+		p.panel("required", "")
+		p.press()
+		p.eval(`window.setTimeout = ((real) => (f, ms) => real(f, ms / 20))(window.setTimeout.bind(window));
+			browser.open = browser.open.filter((t) => t.id !== 7);
+			browser.onTabMessage = () => { throw new Error('no such tab'); };
+			const create = browser.tabs.create;
+			browser.tabs.create = async (tab) => {
+				const t = await create(tab);
+				if (`+fmt.Sprint(login)+`) t.url = 'http://localhost:8080/login';
+				setTimeout(() => browser.tabs.onUpdated.fire(t.id, {status: 'complete'}), 10);
+				return t;
+			}; 0`, nil)
+		p.then("I sent it")
+		p.eval(`(async () => { for (let i = 0; i < 400 && browser.says().includes('Recording'); i++) await new Promise((done) => setTimeout(done, 200)); })()`, nil)
+		contains(t, p.then(), want)
+		var kept bool
+		p.eval(`Object.keys(browser.storage.session.data).some((k) => k.startsWith('form:'))`, &kept)
+		if !kept {
+			t.Errorf("login %v: the details are gone", login)
+		}
+	}
+}
+
 func TestPanelShowsPageTextAsText(t *testing.T) {
 	p := newPlugin(t)
 	p.panel("unmarked", "form.company = '<b>Spokeo</b>'")
