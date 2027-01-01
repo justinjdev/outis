@@ -32,8 +32,19 @@ for arch in amd64 arm64; do
 	# shellcheck disable=SC2086 # several options
 	COPYFILE_DISABLE=1 tar --no-xattrs $owner -czf "$out/outis_linux_$arch.tar.gz" -C "$work/$arch" outis
 done
+# The extension for the Claude desktop app, one per system. Nobody signs the
+# program in it: docs/outis-release.md says what that means.
+for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
+	os=${target%/*} arch=${target#*/}
+	program=$work/$arch/outis/outis
+	if [ "$os" != linux ]; then
+		program=$work/outis_${os}_$arch
+		CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$program" ./cmd/outis
+	fi
+	./scripts/mcpb.sh "$version" "$os" "$program" "$out/outis_${os}_$arch.mcpb"
+done
 cp scripts/proxmox.sh "$out/"
-(cd "$out" && shasum -a 256 -- *.tar.gz proxmox.sh > SHA256SUMS)
+(cd "$out" && shasum -a 256 -- *.tar.gz *.mcpb proxmox.sh > SHA256SUMS)
 echo "Built $out"
 
 if [ "${2:-}" = publish ]; then

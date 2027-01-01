@@ -35,13 +35,11 @@ type mcpProcess struct {
 
 func startMCP(t *testing.T, args ...string) *mcpProcess {
 	t.Helper()
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	home := t.TempDir()
-	cmd := exec.Command(exe, append([]string{"mcp", "--headless"}, args...)...) //nolint:gosec // our own test binary
-	cmd.Env = append(os.Environ(), reexecEnv+"=1", "HOME="+home, "USERPROFILE="+home, "OUTIS_NO_BROWSER=1")
+	return startMCPCommand(t, outisCommand(t, append([]string{"mcp", "--headless"}, args...)...))
+}
+
+func startMCPCommand(t *testing.T, cmd *exec.Cmd) *mcpProcess {
+	t.Helper()
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)

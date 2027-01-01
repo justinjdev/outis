@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strings"
 	"sync/atomic"
 	"syscall"
 
@@ -33,6 +34,11 @@ running Outis.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if chromePath != "" && !demo {
 				return errors.New("--chrome-path works only with --demo: the running Outis starts Chrome")
+			}
+			for _, v := range []*string{&cfgFile, &profile} {
+				if strings.HasPrefix(*v, "${user_config.") { // an extension setting the app left unfilled
+					*v = ""
+				}
 			}
 			mcpserver.Version = version
 			// stdout carries the protocol alone: anything else printed there would
