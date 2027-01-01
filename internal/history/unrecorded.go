@@ -46,7 +46,7 @@ type unrecordedEntry struct {
 	Minimal   bool      `json:"minimal,omitempty"` // written by versions before Details
 	Details   Details   `json:"details,omitempty"`
 	At        time.Time `json:"at"`
-	// Start is the broker id of a letter that was started and has no known end.
+	// Start is the broker or platform id of a letter that was started and has no known end.
 	// On disk it stands in place of target: versions that don't know it drop a
 	// line with no target, and would store any other as sent.
 	Start string `json:"start,omitempty"`
@@ -71,6 +71,11 @@ func (e unrecordedEntry) sameTarget(o unrecordedEntry) bool {
 func brokerEntry(r *Record) unrecordedEntry {
 	return unrecordedEntry{Kind: "broker", ProfileID: normalizeProfileID(r.ProfileID), TargetID: r.BrokerID,
 		Name: r.BrokerName, To: r.Email, Template: r.Template, MessageID: r.MessageID, Details: r.Details, At: r.SentAt}
+}
+
+func accountEntry(r *AccountRequest) unrecordedEntry {
+	return unrecordedEntry{Kind: "account", ProfileID: normalizeProfileID(r.ProfileID), TargetID: r.PlatformID,
+		To: r.To, Subject: r.Subject, MessageID: r.MessageID, At: r.SentAt}
 }
 
 func (e unrecordedEntry) details() Details {
@@ -134,8 +139,13 @@ func (s *Store) JournalUnrecordedSend(r *Record) error {
 // gone out, anything else if the note can't be written. Add ends it once the
 // row is stored; one that never ends counts as sent and, after startWait,
 // becomes an unconfirmed row.
-func (s *Store) StartSend(r *Record) error {
-	e := brokerEntry(r)
+func (s *Store) StartSend(r *Record) error { return s.start(brokerEntry(r)) }
+
+// StartAccountSend is StartSend for an account-deletion email, which
+// AddAccountRequest ends.
+func (s *Store) StartAccountSend(r *AccountRequest) error { return s.start(accountEntry(r)) }
+
+func (s *Store) start(e unrecordedEntry) error {
 	e.Start = e.TargetID
 	release, err := s.journalLock()
 	if err != nil {
@@ -148,12 +158,12 @@ func (s *Store) StartSend(r *Record) error {
 			return ErrMayHaveGone
 		}
 	}
-	// the caller may have chosen this broker just before its row was stored
-	interrupted, err := s.interruptedSend(e)
+	// the caller may have looked just before the row was stored
+	gone, err := s.storedSince(e)
 	if err != nil {
 		return fmt.Errorf("could not check for an earlier letter: %w", err)
 	}
-	if interrupted {
+	if gone {
 		return ErrMayHaveGone
 	}
 	if err := s.appendLocked(e); err != nil {
@@ -164,7 +174,12 @@ func (s *Store) StartSend(r *Record) error {
 
 // EndSend drops what StartSend noted: the row is stored, or the letter
 // certainly did not go out.
-func (s *Store) EndSend(r *Record) error {
+func (s *Store) EndSend(r *Record) error { return s.end(brokerEntry(r)) }
+
+// EndAccountSend is EndSend for an account-deletion email.
+func (s *Store) EndAccountSend(r *AccountRequest) error { return s.end(accountEntry(r)) }
+
+func (s *Store) end(e unrecordedEntry) error {
 	if _, err := os.Stat(s.journalPath); os.IsNotExist(err) {
 		return nil
 	}
@@ -173,7 +188,6 @@ func (s *Store) EndSend(r *Record) error {
 		return err
 	}
 	defer release()
-	e := brokerEntry(r)
 	all := s.readUnrecorded()
 	var left []unrecordedEntry
 	for _, o := range all {
@@ -199,8 +213,7 @@ func (s *Store) settleStarts() (seen, left []unrecordedEntry) {
 			if journaledAsSent(all, e) || s.recorded(e) {
 				continue
 			}
-			if !e.underway() && s.insert(&Record{ProfileID: e.ProfileID, BrokerID: e.TargetID, BrokerName: e.Name, Email: e.To,
-				Template: e.Template, Status: StatusUnconfirmed, Error: interruptedText, SentAt: e.At, Details: e.details()}) == nil {
+			if !e.underway() && s.store(e, StatusUnconfirmed, interruptedText) == nil {
 				seen = append(seen, e)
 				continue
 			}
@@ -213,6 +226,16 @@ func (s *Store) settleStarts() (seen, left []unrecordedEntry) {
 	return seen, left
 }
 
+// store writes the entry's history row.
+func (s *Store) store(e unrecordedEntry, status Status, errText string) error {
+	if e.Kind == "account" {
+		return s.insertAccountRequest(&AccountRequest{ProfileID: e.ProfileID, PlatformID: e.TargetID, To: e.To, Subject: e.Subject,
+			MessageID: e.MessageID, Method: AccountMailSMTP, Status: string(status), Error: errText, SentAt: e.At})
+	}
+	return s.insert(&Record{ProfileID: e.ProfileID, BrokerID: e.TargetID, BrokerName: e.Name, Email: e.To, Template: e.Template,
+		Status: status, MessageID: e.MessageID, Error: errText, SentAt: e.At, Details: e.details()})
+}
+
 // journaledAsSent reports whether the send that e started was journaled since.
 func journaledAsSent(all []unrecordedEntry, e unrecordedEntry) bool {
 	for _, o := range all {
@@ -223,10 +246,17 @@ func journaledAsSent(all []unrecordedEntry, e unrecordedEntry) bool {
 	return false
 }
 
-// interruptedSend reports whether settleStarts stored a row for this target
-// that nobody has corrected and no reply has answered.
-func (s *Store) interruptedSend(e unrecordedEntry) (bool, error) {
+// storedSince reports whether a row already rules this send out: for a broker,
+// one that settleStarts stored, that nobody has corrected and no reply has
+// answered; for an account, any email inside the cooldown, which has no
+// exceptions there.
+func (s *Store) storedSince(e unrecordedEntry) (bool, error) {
 	var n int
+	if e.Kind == "account" {
+		err := s.queryRow(`SELECT COUNT(*) FROM account_requests WHERE profile_id = ? AND platform_id = ?
+			AND status IN ('sent', 'unconfirmed') AND sent_at >= ?`, e.ProfileID, e.TargetID, time.Now().Add(-ResendCooldown)).Scan(&n)
+		return n > 0, err
+	}
 	err := s.queryRow(`SELECT COUNT(*) FROM removal_requests WHERE profile_id = ? AND broker_id = ? AND status = ? AND error = ?
 		AND COALESCE(pipeline_status, '') IN ('', ?) AND sent_at >= ?`, e.ProfileID, e.TargetID, string(StatusUnconfirmed),
 		interruptedText, string(PipelineEmailSent), time.Now().Add(-ResendCooldown)).Scan(&n)
@@ -250,8 +280,7 @@ func (s *Store) rewriteJournal(entries []unrecordedEntry) error {
 
 // JournalUnrecordedAccount is JournalUnrecordedSend for an account-deletion email.
 func (s *Store) JournalUnrecordedAccount(r *AccountRequest) error {
-	return s.appendUnrecorded(unrecordedEntry{Kind: "account", ProfileID: normalizeProfileID(r.ProfileID), TargetID: r.PlatformID,
-		To: r.To, Subject: r.Subject, MessageID: r.MessageID, At: r.SentAt})
+	return s.appendUnrecorded(accountEntry(r))
 }
 
 func (s *Store) readUnrecorded() []unrecordedEntry {
@@ -306,14 +335,14 @@ func (s *Store) unrecordedSentSince(profileIDs []string, since time.Time) int {
 // profile and target, and the same message id (or send time without one). A
 // start has neither: any email stored since then is its outcome.
 func (s *Store) recorded(e unrecordedEntry) bool {
-	table, col := "removal_requests", "broker_id"
+	table, col, method := "removal_requests", "broker_id", "sent_method"
 	if e.Kind == "account" {
-		table, col = "account_requests", "platform_id"
+		table, col, method = "account_requests", "platform_id", "method"
 	}
 	q := `SELECT COUNT(*) FROM ` + table + ` WHERE profile_id = ? AND ` + col + ` = ? AND `
 	args := []any{e.ProfileID, e.TargetID}
 	if e.Start != "" {
-		q += `sent_method = 'smtp' AND sent_at >= ?`
+		q += method + ` = 'smtp' AND sent_at >= ?`
 		args = append(args, e.At)
 	} else if e.MessageID != "" {
 		q += `message_id = ?`
@@ -371,16 +400,7 @@ func (s *Store) replayUnrecorded() {
 		if s.recorded(e) {
 			continue
 		}
-		var err error
-		switch e.Kind {
-		case "account":
-			err = s.AddAccountRequest(&AccountRequest{ProfileID: e.ProfileID, PlatformID: e.TargetID, To: e.To, Subject: e.Subject,
-				MessageID: e.MessageID, Method: AccountMailSMTP, Status: "sent", SentAt: e.At})
-		default:
-			err = s.insert(&Record{ProfileID: e.ProfileID, BrokerID: e.TargetID, BrokerName: e.Name, Email: e.To, Template: e.Template,
-				Status: StatusSent, MessageID: e.MessageID, SentAt: e.At, Details: e.details()})
-		}
-		if err != nil && time.Since(e.At) < ResendCooldown {
+		if err := s.store(e, StatusSent, ""); err != nil && time.Since(e.At) < ResendCooldown {
 			left = append(left, e)
 		}
 	}

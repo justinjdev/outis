@@ -6,6 +6,7 @@ package history
 import (
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 )
@@ -108,8 +109,20 @@ func (s *Store) AccountLogins(profileID string) (map[string]string, error) {
 	return out, rows.Err()
 }
 
-// AddAccountRequest stores a request and sets r.ID.
+// AddAccountRequest stores a request, sets r.ID and ends its StartAccountSend.
 func (s *Store) AddAccountRequest(r *AccountRequest) error {
+	if err := s.insertAccountRequest(r); err != nil {
+		return err
+	}
+	if r.Method == AccountMailSMTP {
+		if err := s.EndAccountSend(r); err != nil { // the stored row outweighs it
+			log.Printf("could not clear the started send to %s: %v", r.PlatformID, err)
+		}
+	}
+	return nil
+}
+
+func (s *Store) insertAccountRequest(r *AccountRequest) error {
 	r.ProfileID = normalizeProfileID(r.ProfileID)
 	res, err := s.exec(`INSERT INTO account_requests (profile_id, platform_id, to_addr, subject, body, message_id, method, status, error, sent_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
