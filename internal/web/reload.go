@@ -4,7 +4,9 @@
 package web
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -76,10 +78,14 @@ func (s *Server) useConfig(cfg *config.Config) {
 }
 
 // saveConfig writes cfg and remembers the resulting file version, so the web
-// UI's own saves aren't mistaken for outside edits.
+// UI's own saves aren't mistaken for outside edits. It never writes over a file
+// that can't be read: what is in it would be lost.
 func (s *Server) saveConfig(cfg *config.Config) error {
 	s.reloadMu.Lock()
 	defer s.reloadMu.Unlock()
+	if _, err := config.LoadWithoutPasswords(s.configPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
 	if err := config.Save(s.configPath, cfg); err != nil {
 		return err
 	}

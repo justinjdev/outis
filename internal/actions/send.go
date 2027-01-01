@@ -175,9 +175,9 @@ func (e *Env) runSend(job *Job, toSend []BrokerWithStatus) {
 	for i, b := range toSend {
 		brokers[i] = b.Broker
 	}
-	rateLimitMs := cfg.Options.RateLimitMs
-	if rateLimitMs == 0 {
-		rateLimitMs = config.DefaultRateLimitMs
+	pause := cfg.Options.RatePause()
+	if pause == 0 {
+		pause = config.DefaultRateLimitMs * time.Millisecond
 	}
 	ctx, stop := context.WithCancel(job.Context())
 	defer stop()
@@ -185,7 +185,7 @@ func (e *Env) runSend(job *Job, toSend []BrokerWithStatus) {
 	batch := &email.Batch{
 		Sender: email.NewSMTPSender(account.SMTP, account.From), Engine: e.Engine, Template: cfg.RequestTemplate(p.Profile), FollowUp: cfg.Options.FollowUp, Profile: p, Store: e.Store,
 		From:      account.From,
-		RateLimit: time.Duration(rateLimitMs) * time.Millisecond,
+		RateLimit: pause,
 		Budget:    budget,
 		// Batch retries and journals a lost record itself
 		Record: func(r *history.Record) error {

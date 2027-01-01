@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/formreply"
 )
 
 // A config.yaml with a typo still holds the person's details: no form may
@@ -33,6 +34,9 @@ func TestFormsKeepABrokenConfigFile(t *testing.T) {
 		"edit profile":   {"/settings/profiles/spouse/edit", person},
 		"delete profile": {"/settings/profiles/spouse/delete", nil},
 		"setup":          {"/setup/complete", nil},
+		"form reply":     {"/letters/form-reply", url.Values{"action": {"approve"}, "wording": {formreply.Digest()}}},
+		"exclude":        {"/api/brokers/spokeo/exclude", nil},
+		"first send":     {"/api/send-gate", url.Values{"scope": {"all"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := smokeServer(t)
