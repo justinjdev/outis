@@ -51,12 +51,6 @@ browser actions. Use --demo to try it on made-up local forms.`,
 				defer cleanup()
 			}
 			defer func() { _ = s.Close() }()
-			var web *pages
-			s.ConnectPages(func(configPath, brokerPath string) func(string) (string, bool, error) {
-				web = newPages(configPath, brokerPath, demo)
-				return web.open
-			})
-			defer web.close()
 			fmt.Fprintln(os.Stderr, "Outis MCP (experimental) ready. Waiting for a local client; logs use stderr.")
 			err = s.MCP.Run(ctx, &mcp.IOTransport{Reader: os.Stdin, Writer: keepOpen{protocol}})
 			if ctx.Err() != nil {

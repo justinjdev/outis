@@ -7,10 +7,8 @@ import (
 	"bufio"
 	"encoding/json"
 	"io"
-	"net/http"
 	"os"
 	"os/exec"
-	"strings"
 	"testing"
 	"time"
 )
@@ -148,28 +146,7 @@ func TestMCPStdioProcess(t *testing.T) {
 		t.Errorf("get_status did not report demo mode: %v", call["structuredContent"])
 	}
 
-	// the page it starts shows the demo's people, and serving it prints nothing to stdout
-	call = p.call(t, "open_page", map[string]any{"page": "settings"})
-	page, _ := call["structuredContent"].(map[string]any)
-	address, _ := page["url"].(string)
-	if call["isError"] == true || page["opened"] != false || !strings.HasPrefix(address, "http://127.0.0.1:") {
-		t.Fatalf("open_page: %v", call)
-	}
-	for range 3 {
-		resp, err := http.Get(address) //nolint:gosec // the server just started
-		if err != nil {
-			t.Fatal(err)
-		}
-		body, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "demo@example.invalid") {
-			t.Errorf("the started page: %d, without the demo's person", resp.StatusCode)
-		}
-	}
 	p.call(t, "get_overview", nil)
 
 	p.disconnect(t)
-	if answers(strings.TrimSuffix(address, "/settings")) {
-		t.Error("the page outlived the server")
-	}
 }

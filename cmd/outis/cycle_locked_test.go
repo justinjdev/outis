@@ -4,13 +4,9 @@
 package main
 
 import (
-	"net/http"
-	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/history"
@@ -76,59 +72,5 @@ func TestCycleWithNothingToUnlockIsNotStopped(t *testing.T) {
 	protect(t, e, relay, "made-up passphrase", "made-up-password")
 	if out, err := e.run(t, "", "auto", "--once"); err != nil {
 		t.Errorf("%v\n%s", err, out)
-	}
-}
-
-// "Run now" on the page Claude started is the person's: it finishes although
-// Claude, and the page with it, closes at once. The passphrase typed there
-// reaches the run without being written down.
-func TestRunNowOutlivesClaude(t *testing.T) {
-	const passphrase, password = "made-up passphrase", "made-up-password"
-	relay := smtptest.Start(t)
-	e := newCLIEnv(t, "")
-	yaml := strings.Replace(relayConfig(relay, "  notices_seen: [first-send-default]\n  broker_file: "+e.brokersPath+"\n"+sendingCycles), "rate_limit_ms: 1\n", "rate_limit_ms: 1500\n", 1)
-	if err := os.WriteFile(e.cfgPath, []byte(yaml), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	protect(t, e, relay, passphrase, password)
-
-	p := startMCP(t, "--config", e.cfgPath)
-	page, _ := p.call(t, "open_page", map[string]any{"page": "unlock"})["structuredContent"].(map[string]any)
-	address, _ := page["url"].(string)
-	if address == "" {
-		t.Fatalf("open_page: %v", page)
-	}
-	post := func(path string, form url.Values) {
-		t.Helper()
-		resp, err := http.PostForm(strings.TrimSuffix(address, "/unlock")+path, form)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = resp.Body.Close()
-	}
-	post("/unlock", url.Values{"passphrase": {passphrase}})
-	post("/settings/automation", url.Values{"action": {"run"}})
-	dir := filepath.Dir(e.cfgPath)
-	for deadline := time.Now().Add(20 * time.Second); len(relay.Recipients()) == 0; time.Sleep(20 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			log, _ := os.ReadFile(filepath.Join(dir, schedule.LogFile))
-			t.Fatalf("nothing was sent: %s", log)
-		}
-	}
-	p.disconnect(t)
-	if n := len(relay.Recipients()); n != 1 {
-		t.Fatalf("%d letters before Claude closed, so this shows nothing", n)
-	}
-
-	var st *schedule.State
-	for deadline := time.Now().Add(20 * time.Second); st == nil && time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
-		st, _ = schedule.LoadState(dir)
-	}
-	if st == nil || st.Mode != "serve" || st.Error != "" || st.Sent != 2 || len(relay.Recipients()) != 2 {
-		t.Errorf("state %+v, %d letters", st, len(relay.Recipients()))
-	}
-	log, err := os.ReadFile(filepath.Join(dir, schedule.LogFile))
-	if err != nil || !strings.Contains(string(log), "Complete: 2 sent") || strings.Contains(string(log), passphrase) {
-		t.Errorf("log: %v\n%s", err, log)
 	}
 }

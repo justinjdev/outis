@@ -157,7 +157,15 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 		}
 		return map[string]any{"sent": false, "outcome": "needs_user", "problem": err.Error(), "attempts": attempts}, nil
 	}
-	record, err := email.SendRemoval(ctx, sender, engine, email.ChooseLetter(s.store, p.Config.Options.FollowUp, p.Config.RequestTemplate(p.Profile.Profile), p.Profile.ID, b, time.Now()), p.Profile, ec.From, b)
+	// The letter in hand is finished even when the client closes: cut off halfway,
+	// nobody could tell whether it went out.
+	until := time.Now().Add(30 * time.Second)
+	if end, ok := ctx.Deadline(); ok && end.Before(until) {
+		until = end
+	}
+	letter, cancel := context.WithDeadline(context.WithoutCancel(ctx), until)
+	defer cancel()
+	record, err := email.SendRemoval(letter, sender, engine, email.ChooseLetter(s.store, p.Config.Options.FollowUp, p.Config.RequestTemplate(p.Profile.Profile), p.Profile.ID, b, time.Now()), p.Profile, ec.From, b)
 	if err != nil {
 		// no record, so nothing was attempted and the claim needs no review
 		if releaseErr := s.store.RetryAutomationAction(p.Profile.ID, key); releaseErr != nil {

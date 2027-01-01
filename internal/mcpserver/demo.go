@@ -17,7 +17,12 @@ import (
 	"github.com/justinjdev/outis/internal/history"
 )
 
-type demoState struct{ origin string }
+type demoState struct{ origin, configPath string }
+
+// review is how the person gets to see the demo's pages.
+func (d *demoState) review() string {
+	return fmt.Sprintf("The user can open them with: outis --config %s serve --port 8081", d.configPath)
+}
 
 // NewDemo builds an isolated config and fake broker site. The loopback exception
 // is tied to this listener, never a tool argument.
@@ -66,7 +71,7 @@ func NewDemo(headless bool, chromePath string) (*Service, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	s.demo = &demoState{origin: origin}
+	s.demo = &demoState{origin: origin, configPath: configPath}
 	for _, b := range bs {
 		kind := history.TaskManualForm
 		if b.ID == "demo-confirm" {
@@ -78,7 +83,7 @@ func NewDemo(headless bool, chromePath string) (*Service, func(), error) {
 			return nil, nil, err
 		}
 	}
-	fmt.Fprintf(os.Stderr, "Isolated demo data: %s\nReview with: outis --config %s serve\n", dir, configPath)
+	fmt.Fprintf(os.Stderr, "Isolated demo data: %s\n%s\n", dir, s.demo.review())
 	return s, cleanup, nil
 }
 

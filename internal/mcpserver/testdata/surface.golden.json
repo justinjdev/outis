@@ -620,7 +620,7 @@
         },
         "sending": {
           "additionalProperties": false,
-          "description": "The latest send_letters send since this server started",
+          "description": "The latest send since Outis started, also one the user started there",
           "properties": {
             "failed": {
               "type": "integer"
@@ -2843,7 +2843,7 @@
   },
   {
     "name": "send_letters",
-    "description": "Send the letters from get_letters. Outis asks the user first, in a box or on its Automation page. Sending then goes on in the background, one letter at a time within the daily limit, while this server runs. With stop, ends it after the letter in hand.",
+    "description": "Send the letters from get_letters. Outis asks the user first, in a box or on its Automation page. Sending then goes on in the background, one letter at a time within the daily limit, for as long as Outis runs, also when this app closes. With stop, ends it after the letter in hand.",
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": false,

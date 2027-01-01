@@ -48,7 +48,7 @@ type lettersOut struct {
 	Everyone   *everyoneOut  `json:"everyone,omitempty" jsonschema:"All other data brokers, which set_everyone writes to; absent when the list has none"`
 	DailyLimit int           `json:"daily_limit"`
 	SentToday  int           `json:"sent_today" jsonschema:"Emails sent from this account in the last 24 hours"`
-	Sending    *sendingOut   `json:"sending,omitempty" jsonschema:"The latest send_letters send since this server started"`
+	Sending    *sendingOut   `json:"sending,omitempty" jsonschema:"The latest send since Outis started, also one the user started there"`
 }
 
 type letterOut struct {
@@ -130,7 +130,7 @@ type setEveryoneInput struct {
 
 func registerLetters(s *Service) {
 	register(s, "get_letters", "Read the deletion letters to the companies behind the big people-search sites, in full, and where the letters to all other data brokers stand. Sends nothing.", true, false, s.getLetters)
-	registerAskOrStop(s, "send_letters", "Send the letters from get_letters. Outis asks the user first, in a box or on its Automation page. Sending then goes on in the background, one letter at a time within the daily limit, while this server runs. With stop, ends it after the letter in hand.", true,
+	registerAskOrStop(s, "send_letters", "Send the letters from get_letters. Outis asks the user first, in a box or on its Automation page. Sending then goes on in the background, one letter at a time within the daily limit, for as long as Outis runs, also when this app closes. With stop, ends it after the letter in hand.", true,
 		func(in sendLettersInput) bool { return in.Stop }, s.stopLetters, s.planLetters)
 	registerAskOrStop(s, "set_everyone", "Start or stop writing to all other data brokers, a few each day by automatic runs. Outis asks the user before a start, in a box or on its Automation page.", true,
 		func(in setEveryoneInput) bool { return !in.On }, s.stopEveryone, s.planEveryone)
@@ -167,7 +167,7 @@ func refused(e *actions.Env, p config.NamedProfile, tool string, err error) erro
 	case r.Kind == actions.Changed:
 		r.Text, next = "Nothing was done. The letters changed since the user saw them.", fmt.Sprintf("Call %s again so Outis can ask about them as they are now.", tool)
 	case r.Kind == actions.Busy:
-		r.Text, next = strings.TrimSuffix(r.Text, ".")+".", "Nothing was done. get_letters shows a send started from here."
+		r.Text, next = strings.TrimSuffix(r.Text, ".")+".", "Nothing was done. get_letters shows how far a send is."
 	case r.Kind == actions.Locked:
 		next = `Nothing was done. Call open_page with page "unlock", and try again once the user has entered it.`
 	case r.Kind != actions.Blocked:
@@ -277,14 +277,16 @@ func (s *Service) canSend(e *actions.Env, p config.NamedProfile, tool string) er
 }
 
 func (s *Service) stopLetters() (map[string]any, error) {
-	var running bool
-	if id, err := s.askProfile(); err == nil {
-		running = s.jobs.GetActive(id) != nil
+	id, err := s.askProfile()
+	if err != nil { // no telling whose is meant: stopping too much harms nobody
+		s.jobs.Stop(0)
+		return nil, fmt.Errorf("outis can't read its settings, so it stopped every send: %w", err)
 	}
-	s.jobs.Stop(0)
-	if !running {
-		return map[string]any{"started": false, "note": "No send that was started here is running. One started in Outis itself is stopped there."}, nil
+	job := s.jobs.GetActive(id)
+	if job == nil {
+		return map[string]any{"started": false, "note": "No send is running."}, nil
 	}
+	job.Cancel()
 	return map[string]any{"started": false, "stopped": true, "note": "The letter being sent still goes out, and no other after it. What was sent cannot be recalled. Sending the rest needs send_letters and a new yes from the user."}, nil
 }
 
@@ -358,7 +360,7 @@ func (s *Service) planLetters(_ context.Context, in sendLettersInput) (ask, func
 		}
 		return map[string]any{
 			"started": true, "total": job.Total, "daily_limit": limit, "sent_today": today,
-			"note": "Sending goes on in the background. get_letters shows how far it is. When this app closes, the letter being sent still goes out and the rest wait for a new yes.",
+			"note": "Sending goes on in the background. get_letters shows how far it is. It goes on when this app closes. When Outis itself closes, the letter being sent still goes out and the rest wait for a new yes.",
 		}, nil
 	}, nil
 }

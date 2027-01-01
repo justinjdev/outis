@@ -237,15 +237,10 @@ func TestOpenPage(t *testing.T) {
 	}
 	var asked []string
 	opened, fail := true, error(nil)
-	s.ConnectPages(func(configPath, _ string) func(string) (string, bool, error) {
-		if configPath != s.opts.ConfigPath {
-			t.Errorf("connected to %q", configPath)
-		}
-		return func(page string) (string, bool, error) {
-			asked = append(asked, page)
-			return "http://127.0.0.1:1/" + page, opened, fail
-		}
-	})
+	s.opts.OpenPage = func(page string) (string, bool, error) {
+		asked = append(asked, page)
+		return "http://127.0.0.1:1/" + page, opened, fail
+	}
 	got := callOverview[openPageOut](t, "open_page", pageInput{Page: "mail"}, s.openPage)
 	if !got.Opened || got.URL != "http://127.0.0.1:1/mail" || !strings.Contains(got.Note, "Several people") {
 		t.Errorf("opened: %+v", got)

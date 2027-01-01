@@ -121,12 +121,6 @@ func registerOverview(s *Service) {
 	register(s, "open_page", "Open one of Outis's own pages in the user's browser, for what only they can do there: connect the email account (mail), enter the passphrase (unlock), answer a waiting request (approvals). Never ask for a password in the chat. You don't see the page.", true, false, s.openPage)
 }
 
-// ConnectPages sets Options.OpenPage once the server knows its data folder,
-// which for the demo is a new one.
-func (s *Service) ConnectPages(connect func(configPath, brokerPath string) func(page string) (string, bool, error)) {
-	s.opts.OpenPage = connect(s.opts.ConfigPath, s.opts.BrokerPath)
-}
-
 func (s *Service) overview(_ context.Context, in overviewInput) (map[string]any, error) {
 	e, p, err := s.env()
 	if err != nil {
@@ -298,6 +292,9 @@ func progressNote(e *actions.Env, g actions.Progress) string {
 }
 
 func (s *Service) openPage(_ context.Context, in pageInput) (map[string]any, error) {
+	if s.demo != nil {
+		return nil, errors.New("the demo has no pages open. " + s.demo.review())
+	}
 	if s.opts.OpenPage == nil {
 		return nil, errors.New("outis can't open a page from here; ask the user to open Outis themselves")
 	}
