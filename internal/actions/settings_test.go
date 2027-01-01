@@ -101,6 +101,60 @@ func TestExcludedCompaniesAreSavedByID(t *testing.T) {
 	}
 }
 
+func TestExcludedKindsMustExist(t *testing.T) {
+	e := testEnv(t)
+	e.BrokerOverride = "" // the built-in list
+	e.Update = e.updateFile
+	if err := e.Update(func(c *config.Config) error { c.Options.ExcludedCategories = []string{"an-old-kind"}; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.ChangeSettings([]Setting{{"options.excluded_categories", "an-old-kind, requires-idd"}}); refusal(err) != Invalid || !strings.Contains(err.Error(), `"requires-idd"`) || !strings.Contains(err.Error(), "people-search") {
+		t.Errorf("misspelled: %v", err)
+	}
+	if err := e.ChangeSettings([]Setting{{"options.excluded_categories", "an-old-kind, People-Search"}}); err != nil || strings.Join(e.Cfg.Options.ExcludedCategories, ",") != "an-old-kind,people-search" {
+		t.Errorf("%v %v", e.Cfg.Options.ExcludedCategories, err)
+	}
+}
+
+// A new company list decides which companies can be excluded, whichever of the
+// two is given first.
+func TestBrokerListIsSetFirst(t *testing.T) {
+	e := testEnv(t)
+	e.BrokerOverride = ""
+	plan, err := e.PlanSettings([]Setting{{"options.excluded_brokers", "spokeo"}, {"options.broker_list", "verified"}})
+	if err != nil || len(plan.Changes) != 2 || plan.Changes[0].Name != "options.broker_list" {
+		t.Errorf("%+v %v", plan.Changes, err)
+	}
+}
+
+func TestSettingsArePlainText(t *testing.T) {
+	e := testEnv(t)
+	for name, value := range map[string]string{
+		"options.excluded_brokers": "ac\u200bme", "inbox.archive_folder": "Done\u202e", "inbox.folder": "IN\nBOX", "options.custom_template": "Hello\u2028{{.BrokerName}}",
+		"options.daily_send_limit": "5\u00a0\u200b",
+	} {
+		if err := e.ChangeSettings([]Setting{{name, value}}); refusal(err) != Invalid || !strings.Contains(err.Error(), "can't") {
+			t.Errorf("%s = %q: %v", name, value, err)
+		}
+	}
+	if err := e.ChangeSettings([]Setting{{"options.custom_template", "Hello\r\n\r\n{{.BrokerName}}"}}); err != nil {
+		t.Errorf("a letter with lines: %v", err)
+	}
+}
+
+func TestAValueAboveTheMaximumCanStay(t *testing.T) {
+	e := testEnv(t)
+	if err := e.Update(func(c *config.Config) error { c.Options.DailySendLimit = 20000; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.ChangeSettings([]Setting{{"options.daily_send_limit", "20000"}, {"options.followup", "true"}}); err != nil || !e.Cfg.Options.FollowUp {
+		t.Errorf("left as it is: %v", err)
+	}
+	if err := e.ChangeSettings([]Setting{{"options.daily_send_limit", "19999"}}); refusal(err) != Invalid {
+		t.Errorf("changed: %v", err)
+	}
+}
+
 func TestApprovedLettersGoByName(t *testing.T) {
 	e := testEnv(t)
 	plan, err := e.PlanSettings([]Setting{{"ai_replies.letters", "appeal"}, {"options.form_reply_approved", "true"}})

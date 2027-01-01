@@ -68,6 +68,24 @@ func TestSaveFirstProfileRefusesAnIDThatBreaksTheCookie(t *testing.T) {
 	}
 }
 
+// The mail account can be connected before anyone's details are saved.
+func TestSaveFirstProfileKeepsItsMailAccount(t *testing.T) {
+	dir := t.TempDir()
+	testenv.SetHome(t, dir)
+	path := filepath.Join(dir, "config.yaml")
+	own := &config.MailConfig{Email: &config.EmailConfig{From: "own@example.org", SMTP: config.SMTPConfig{Host: "mail.example", Port: 587, Password: "made-up"}}}
+	if err := config.Save(path, &config.Config{Profiles: []config.NamedProfile{{ID: "default", Mail: own}}}); err != nil {
+		t.Fatal(err)
+	}
+	e := load(t, path)
+	if err := e.SaveProfile("default", pat()); err != nil {
+		t.Fatal(err)
+	}
+	if p := e.Cfg.Profiles[0]; p.FirstName != "Pat" || !reflect.DeepEqual(p.Mail, own) {
+		t.Errorf("profile = %+v", p)
+	}
+}
+
 func TestSaveProfileKeepsTheRest(t *testing.T) {
 	e := testEnv(t)
 	own := &config.MailConfig{Email: &config.EmailConfig{From: "own@example.org", SMTP: config.SMTPConfig{Host: "mail.example", Port: 587, Password: "made-up"}}}
