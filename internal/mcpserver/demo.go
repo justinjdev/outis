@@ -111,7 +111,7 @@ func demoHandler(other string) http.Handler {
 	mux := http.NewServeMux()
 	write := func(w http.ResponseWriter, body string) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = fmt.Fprint(w, `<!doctype html><html><head><title>Outis local demo</title></head><body><h1>Fictional data broker</h1><p>This is a local test. No request reaches a real broker.</p>`+body+`</body></html>`)
+		_, _ = fmt.Fprint(w, `<!doctype html><html><head><title>Outis local demo</title></head><body><h1>Fictional data broker</h1><p>This is a local test. No request reaches a real broker.</p>`+body+`</body></html>`) //nolint:gosec // body is a page built in here, never text from the request
 	}
 	mux.HandleFunc("/forms/{name}", handleDemoForm(write, other))
 	mux.HandleFunc("/form", func(w http.ResponseWriter, r *http.Request) {

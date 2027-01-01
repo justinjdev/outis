@@ -21,7 +21,7 @@
 - HTTPS forms only, except when Outis and the form are both on loopback.
 - No test opens a real company's page. Use the local demo and made-up people. Never read a real `config.yaml` or `history.db`.
 - New Outis text is English only (`translate="no" lang="en"`). No em-dashes. Conventional Commits with a scope, no trailers.
-- Build on the latest `origin/outis`, on a new branch. Run tests with `nice` and `-p 2`. Don't push or merge without the user's OK.
+- Build on the latest `origin/main`, on a new branch. Run tests with `nice` and `-p 2`. Don't push or merge without the user's OK.
 
 ## Review Focus
 
@@ -303,7 +303,7 @@ globalThis.outisPlace = (url, expected, outisOrigin) => "expected" | "other" | "
 
 Storage: `local.outis` is the origin. `session` has `form:<id>` and `tab:<tabId>` (a form ID).
 
-Manifest values: `manifest_version` 3; `name` "Outis form helper"; `version` "0.1.0"; `permissions` `["activeTab","scripting","storage","alarms"]`; `optional_host_permissions` `["http://*/*","https://*/*"]`; `background.scripts` `["places.js","background.js"]`; `action.default_popup` `panel.html`; `browser_specific_settings.gecko` with `id` `forms@outis.justinjdev.github.io`, `strict_min_version` `140.0`, `update_url` `https://raw.githubusercontent.com/justinjdev/outis/outis/extension/updates.json`, `data_collection_permissions.required` `["personallyIdentifyingInfo"]`. The ID and update address can't change after the first signed version.
+Manifest values: `manifest_version` 3; `name` "Outis form helper"; `version` "0.1.0"; `permissions` `["activeTab","scripting","storage","alarms"]`; `optional_host_permissions` `["http://*/*","https://*/*"]`; `background.scripts` `["places.js","background.js"]`; `action.default_popup` `panel.html`; `browser_specific_settings.gecko` with `id` `forms@outis.justinjdev.github.io`, `strict_min_version` `140.0`, `update_url` `https://raw.githubusercontent.com/justinjdev/outis/main/extension/updates.json`, `data_collection_permissions.required` `["personallyIdentifyingInfo"]`. The ID and update address can't change after the first signed version.
 
 - [ ] **Step 1: Write the failing tests.** They load the scripts in Chrome with a small stand-in for `browser` (storage, tabs, alarms, permissions, scripting, runtime) that records calls.
 

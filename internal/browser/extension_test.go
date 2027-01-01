@@ -90,7 +90,7 @@ func newPlugin(t *testing.T) *plugin {
 			if name == "panel.html" { // Firefox gives the panel its `browser`
 				page, _ := os.ReadFile(filepath.Join(extensionDir, name))
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				_, _ = fmt.Fprint(w, strings.Replace(string(page), "<head>", "<head><script>globalThis.browser = parent.browser</script>", 1))
+				_, _ = fmt.Fprint(w, strings.Replace(string(page), "<head>", "<head><script>globalThis.browser = parent.browser</script>", 1)) //nolint:gosec // our own page
 				return
 			}
 			http.ServeFile(w, r, filepath.Join(extensionDir, filepath.Base(name)))
@@ -101,7 +101,7 @@ func newPlugin(t *testing.T) *plugin {
 		if err != nil {
 			page = []byte(r.URL.Query().Get("html"))
 		}
-		_, _ = fmt.Fprint(w, "<!doctype html><title>Form</title>", strings.ReplaceAll(string(page), "{{other}}", other.URL))
+		_, _ = fmt.Fprint(w, "<!doctype html><title>Form</title>", strings.ReplaceAll(string(page), "{{other}}", other.URL)) //nolint:gosec // the test asks for the page it wants
 	}))
 	t.Cleanup(web.Close)
 	return &plugin{t, b, web.URL}
@@ -1012,9 +1012,18 @@ func TestPluginPackage(t *testing.T) {
 		OptionalPermissions []string `json:"optional_permissions"`
 		HostPermissions     []string `json:"host_permissions"`
 		ContentScripts      []any    `json:"content_scripts"`
+		Settings            struct {
+			Gecko struct {
+				UpdateURL string `json:"update_url"`
+			}
+		} `json:"browser_specific_settings"`
 	}
 	if err := json.Unmarshal([]byte(files["manifest.json"]), &m); err != nil {
 		t.Fatal(err)
+	}
+	// An installed plugin looks for updates here for good, so it has to be the branch that gets them.
+	if want := "https://raw.githubusercontent.com/justinjdev/outis/main/extension/updates.json"; m.Settings.Gecko.UpdateURL != want {
+		t.Errorf("updates come from %q, want %q", m.Settings.Gecko.UpdateURL, want)
 	}
 	if !slices.Equal(m.Permissions, []string{"activeTab", "scripting", "storage", "alarms"}) || len(m.OptionalPermissions)+len(m.HostPermissions)+len(m.ContentScripts) > 0 {
 		t.Errorf("the plugin asks for %+v", m)
