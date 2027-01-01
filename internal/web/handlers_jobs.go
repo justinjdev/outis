@@ -6,6 +6,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -100,6 +101,10 @@ func (s *Server) handleAPISendOne(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	record, err := email.SendRemoval(ctx, sender, s.tmplEngine, email.ChooseLetter(s.historyStore, cfg.Options.FollowUp, cfg.RequestTemplate(activeProfile.Profile), activeProfile.ID, *br, time.Now()), activeProfile, emailCfg.From, *br)
+	if errors.Is(err, email.ErrNotStarted) {
+		writeFragment(w, http.StatusConflict, `<span class="text-warning">Not sent: `+template.HTMLEscapeString(strings.TrimPrefix(err.Error(), "not sent: "))+`</span>`)
+		return
+	}
 	if err != nil {
 		_, _ = fmt.Fprintf(w, `<span class="text-error">Template error: %s</span>`, template.HTMLEscapeString(err.Error()))
 		return
@@ -461,6 +466,8 @@ func (s *Server) processSendJob(job *Job, toSend []BrokerWithStatus, sender *ema
 	case email.StopAuth:
 		job.StopWithError("auth", "Stopped due to repeated authentication failures. Your email provider may have rate-limited or blocked your account. Please check your email settings and try again later.")
 		log.Printf("Job stopped: repeated auth failures after %d sent, %d failed", res.Sent, res.Failed)
+	case email.StopNotNoted:
+		job.StopWithError("history", fmt.Sprintf("Stopped: %v", res.Err))
 	case email.StopCancelled:
 		// whoever cancelled the job already set its status
 	default:

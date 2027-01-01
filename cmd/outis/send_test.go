@@ -15,6 +15,7 @@ import (
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/schedule"
 	"github.com/justinjdev/outis/internal/smtptest"
 )
 
@@ -263,5 +264,27 @@ func TestCycleStopsOnRepeatedAuthFailures(t *testing.T) {
 	}
 	if total, _, _ := stats(t, e, "default"); total != 3 {
 		t.Errorf("attempts = %d, want the 4th broker untouched", total)
+	}
+}
+
+// If a letter can't be noted first, none goes out, and the saved state says so
+// for the Settings page.
+func TestCycleStopsWhenLettersCannotBeNoted(t *testing.T) {
+	rl := smtptest.Start(t)
+	e := sendingEnv(t, rl, "")
+	dir := filepath.Dir(e.cfgPath)
+	if err := os.Mkdir(filepath.Join(dir, "unrecorded-sends.jsonl"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out, err := e.run(t, "", "auto", "--once")
+	if err == nil || !strings.Contains(err.Error(), "could not note the letter before sending it") {
+		t.Fatalf("err = %v\n%s", err, out)
+	}
+	if strings.Contains(out, "[2/2]") || len(rl.Recipients()) != 0 {
+		t.Errorf("went on to the next company; sent %v\n%s", rl.Recipients(), out)
+	}
+	st, err := schedule.LoadState(dir)
+	if err != nil || st == nil || st.Sent != 0 || !strings.Contains(st.Error, "could not note the letter before sending it") {
+		t.Errorf("state = %+v, %v", st, err)
 	}
 }

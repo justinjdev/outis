@@ -63,7 +63,7 @@ func Check(cfg *config.Config, store *history.Store, np config.NamedProfile, pla
 		return zero, fmt.Errorf("%s was emailed on %s but the record could not be saved; wait for a reply or 25 days", p.Name, at.Format("2006-01-02"))
 	}
 	if at, ok := store.UnrecordedSendSince("account", np.ID, p.ID); ok {
-		return zero, fmt.Errorf("%s was emailed on %s but the record could not be saved; wait for a reply or 25 days", p.Name, at.Format("2006-01-02"))
+		return zero, fmt.Errorf("%s was or may have been emailed on %s, but there is no record of it; check your Sent folder, and wait for a reply or 25 days", p.Name, at.Format("2006-01-02"))
 	}
 	marks, err := store.AccountMarks(np.ID)
 	if err != nil {
@@ -77,7 +77,7 @@ func Check(cfg *config.Config, store *history.Store, np config.NamedProfile, pla
 		return zero, err
 	}
 	if last, ok := reqs[p.ID]; ok && time.Since(last.SentAt) < Cooldown {
-		return zero, fmt.Errorf("%s was emailed on %s; wait for a reply or 25 days", p.Name, last.SentAt.Format("2006-01-02"))
+		return zero, fmt.Errorf("%s %s emailed on %s; wait for a reply or 25 days", p.Name, map[bool]string{true: "may have been", false: "was"}[last.Status == string(history.StatusUnconfirmed)], last.SentAt.Local().Format("2006-01-02"))
 	}
 	return p, nil
 }
@@ -94,7 +94,9 @@ func Person(np config.NamedProfile, login string) social.Person {
 
 // Send mails subject and body to the entry's verified address (the
 // recipient can't be changed) and records the request: sent, failed or
-// unconfirmed. The last two are returned as errors and also stored. A send that
+// unconfirmed. The last two are returned as errors and also stored. The start is
+// noted first, as for a removal letter; email.ErrNotStarted means it could not
+// be, or an earlier email may have gone out, and nothing was sent. A send that
 // went out, or may have, but could not be recorded returns the record and
 // email.ErrSentNotRecorded.
 func Send(ctx context.Context, cfg *config.Config, store *history.Store, sender email.Sender, np config.NamedProfile, p social.Platform, subject, body string) (*history.AccountRequest, error) {
@@ -119,9 +121,13 @@ func Send(ctx context.Context, cfg *config.Config, store *history.Store, sender 
 			return nil, fmt.Errorf("daily limit of %d emails reached; try again later", limit)
 		}
 	}
-	res := sender.Send(ctx, email.Message{To: p.Email.Address, From: from.From, Subject: subject, Body: body})
 	rec := &history.AccountRequest{ProfileID: np.ID, PlatformID: p.ID, To: p.Email.Address, Subject: subject, Body: body,
-		MessageID: res.MessageID, Method: history.AccountMailSMTP, Status: "sent", SentAt: time.Now()}
+		Method: history.AccountMailSMTP, Status: "sent", SentAt: time.Now()}
+	if err := store.StartAccountSend(rec); err != nil {
+		return nil, fmt.Errorf("%w: %w", email.ErrNotStarted, err)
+	}
+	res := sender.Send(ctx, email.Message{To: p.Email.Address, From: from.From, Subject: subject, Body: body})
+	rec.MessageID, rec.SentAt = res.MessageID, time.Now()
 	if !res.Success {
 		rec.Status, rec.Error = "failed", "unknown error"
 		if res.Uncertain {
@@ -131,9 +137,13 @@ func Send(ctx context.Context, cfg *config.Config, store *history.Store, sender 
 			rec.Error = res.Error.Error()
 		}
 	}
-	err := addWithRetry(store, rec)
-	// ponytail: an unconfirmed send that cannot be stored is held in memory only
 	definitelyNotSent := !res.Success && !res.Uncertain
+	if definitelyNotSent {
+		if err := store.EndAccountSend(rec); err != nil { // storing the failed row clears it too
+			log.Printf("could not clear the started send to %s: %v", p.ID, err)
+		}
+	}
+	err := addWithRetry(store, rec)
 	// an unconfirmed send that was stored is still an error to the caller
 	if definitelyNotSent || (!res.Success && err == nil) {
 		return rec, errors.New(rec.Error) // the send failure matters more than a lost failure row
@@ -144,7 +154,7 @@ func Send(ctx context.Context, cfg *config.Config, store *history.Store, sender 
 		unrecordedMu.Lock()
 		unrecorded[np.ID+"\x00"+p.ID] = rec.SentAt
 		unrecordedMu.Unlock()
-		if res.Success {
+		if res.Success { // an unconfirmed one is covered by its start
 			if jerr := store.JournalUnrecordedAccount(rec); jerr != nil {
 				log.Printf("could not journal the unrecorded send to %s: %v", p.ID, jerr)
 			}

@@ -38,3 +38,16 @@ func TestJournalFailsWhenTheLockCannotBeTaken(t *testing.T) {
 		t.Error("reported a send from an unreadable journal")
 	}
 }
+
+// A journal that can't be read may still hold sends: opening the store must
+// not remove it as empty.
+func TestReplayKeepsAJournalItCannotRead(t *testing.T) {
+	s := newTestStore(t)
+	if err := os.Mkdir(s.journalPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s.replayUnrecorded()
+	if _, err := os.Stat(s.journalPath); err != nil {
+		t.Errorf("removed: %v", err)
+	}
+}

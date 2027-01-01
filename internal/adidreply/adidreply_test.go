@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
@@ -231,5 +232,41 @@ func TestPlanAndSendEdgeCases(t *testing.T) {
 	cancel()
 	if _, err := Send(ctx, cfg2, store2, &fakeSender{err: errors.New("boom")}, np2, d2); err == nil || !strings.Contains(err.Error(), "check your Sent folder") {
 		t.Errorf("cancelled send: %v", err)
+	}
+}
+
+func TestSendKeepsToTheDailyLimit(t *testing.T) {
+	cfg, store, np, b := setup(t)
+	cfg.Options.DailySendLimit = 1
+	np.AdvertisingIDs = append(np.AdvertisingIDs, config.AdvertisingID{Label: "tablet", ID: "11111111-2222-3333-4444-555555555555"})
+	fs := &fakeSender{err: errors.New("smtp down")}
+	phone, err := Plan(store, np, asking(), b, "phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := func() int {
+		n, err := store.CountSentSinceProfiles([]string{"default"}, time.Now().Add(-24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if _, err := Send(context.Background(), cfg, store, fs, np, phone); err == nil || count() != 0 {
+		t.Errorf("failed send: %v, counted %d", err, count())
+	}
+	fs.err = nil
+	if _, err := Send(context.Background(), cfg, store, fs, np, phone); err != nil || count() != 1 {
+		t.Fatalf("send: %v, counted %d", err, count())
+	}
+	tablet, err := Plan(store, np, asking(), b, "tablet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Send(context.Background(), cfg, store, fs, np, tablet); err == nil || !strings.Contains(err.Error(), "daily limit of 1") || len(fs.got) != 2 {
+		t.Errorf("over the limit: %v, %d attempts", err, len(fs.got))
+	}
+	cfg.Options.DailySendLimit = 2
+	if _, err := Send(context.Background(), cfg, store, fs, np, tablet); err != nil {
+		t.Errorf("the refusal kept the slot: %v", err)
 	}
 }

@@ -80,6 +80,8 @@ type Record struct {
 	PipelineActor  string         // "human", "mcp:<client>", or empty when automatic
 	SentMethod     string         // "smtp" when Outis sent it, "manual" when the user did, MethodForm for a web form
 	Details        Details        // how much of the profile the letter carried
+
+	startedAt time.Time // set by StartSend, so the outcome finds the row a late settling left
 }
 
 type BrokerResponse struct {

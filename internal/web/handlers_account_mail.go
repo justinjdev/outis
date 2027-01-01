@@ -111,13 +111,12 @@ func (s *Server) handleAccountEmailSend(w http.ResponseWriter, r *http.Request) 
 		_, err = accountmail.MarkSent(cfg, store, np, p, subject, body)
 	} else {
 		// held like the broker send, so a running send can't share the mailbox limit mid-count
-		s.cycleMu.Lock()
-		busy := s.cycleRunning || s.jobManager.GetActive(np.ID) != nil
-		s.cycleMu.Unlock()
-		if busy {
+		release, ok := s.holdMail(np.ID)
+		if !ok {
 			s.accountMailPage(w, r, id, subject, body, "A send is running right now. Try again once it finishes.")
 			return
 		}
+		defer release()
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
 		rec, err = accountmail.Send(ctx, cfg, store, email.NewSMTPSender(cfg.EmailForProfile(np).SMTP, cfg.EmailForProfile(np).From), np, p, subject, body)

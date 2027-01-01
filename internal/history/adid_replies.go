@@ -81,3 +81,11 @@ func (s *Store) AdIDReplies(profileID, brokerID string) ([]AdIDReply, error) {
 	}
 	return out, rows.Err()
 }
+
+// countAdIDRepliesSince counts every claim: one whose send failed is released,
+// so what is left went out or may have.
+func (s *Store) countAdIDRepliesSince(profileID string, since time.Time) (int, error) {
+	var n int
+	err := s.queryRow(`SELECT COUNT(*) FROM adid_replies WHERE profile_id = ? AND sent_at >= ?`, normalizeProfileID(profileID), since).Scan(&n)
+	return n, err
+}
