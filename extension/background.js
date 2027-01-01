@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 // Which Outis the plugin is connected to, and which tab belongs to which form.
-// Firefox stops this script when it is idle, so nothing is kept in variables:
+// Firefox stops this script when it is idle, so what must last is not kept in
+// variables:
 //   storage.local    outis: the address of the connected Outis, nothing else
 //   storage.session  form:ID: a company's form with the person's details
 //                    tab:ID: the form a tab belongs to
@@ -24,13 +25,9 @@
 
   // Connecting. Firefox can't name a port in a permission, so it allows the
   // whole host, and the full address is compared on every message instead.
-  const hostOf = (origin) => {
-    const { protocol, hostname } = new URL(origin);
-    return `${protocol}//${hostname}/*`;
-  };
   const connected = async () => {
     const outis = await get(local, 'outis');
-    return outis && await browser.permissions.contains({ origins: [hostOf(outis)] }) ? outis : null;
+    return outis && await browser.permissions.contains({ origins: [outisHost(outis)] }) ? outis : null;
   };
   const register = async () => {
     const outis = await connected();
@@ -38,17 +35,17 @@
       await browser.scripting.unregisterContentScripts({ ids: ['outis'] });
     }
     if (outis) {
-      await browser.scripting.registerContentScripts([{ id: 'outis', matches: [hostOf(outis)], js: ['outis-page.js'], runAt: 'document_idle' }]);
+      await browser.scripting.registerContentScripts([{ id: 'outis', matches: [outisHost(outis)], js: ['outis-page.js'], runAt: 'document_idle' }]);
     }
     return outis;
   };
   const connect = async (origin) => {
-    const host = hostOf(origin);
+    const host = outisHost(origin);
     if (!await browser.permissions.contains({ origins: [host] })) return false;
     const before = await get(local, 'outis');
     await local.set({ outis: origin });
     await session.remove('connecting');
-    if (before && hostOf(before) !== host) await browser.permissions.remove({ origins: [hostOf(before)] });
+    if (before && outisHost(before) !== host) await browser.permissions.remove({ origins: [outisHost(before)] });
     await register();
     for (const tab of await browser.tabs.query({ url: host })) {
       if (!tab.url || new URL(tab.url).origin !== origin) continue;
@@ -84,7 +81,69 @@
     return { ok: true };
   };
 
+  // Recording. The sheet sends its own "I sent it", and the form counts as
+  // recorded only once the sheet, loaded again, says so. watch resolves to what
+  // the sheet says, or to null if none shows up, as on a login page.
+  const sheets = new Map(); // tab ID -> who waits for its sheet
+  const watch = (form, tabId, loads) => new Promise((resolve) => {
+    let timer = setTimeout(() => finish(null), 15000);
+    const finish = (sent) => {
+      clearTimeout(timer);
+      browser.tabs.onUpdated.removeListener(updated);
+      sheets.delete(tabId);
+      resolve(sent);
+    };
+    const updated = (id, { status }) => {
+      if (id !== tabId || status !== 'complete') return;
+      loads -= 1;
+      if (loads === 1) browser.tabs.update(tabId, { url: form.sheet }).catch(() => finish(null));
+      if (loads > 0) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => finish(null), 2000);
+    };
+    browser.tabs.onUpdated.addListener(updated);
+    sheets.set(tabId, (msg) => { // null: no need to wait any more
+      if (!msg) finish(null);
+      else if (msg.broker === form.broker && msg.profile === form.profile) finish(msg.sent === true);
+    });
+  });
+  const record = async (formId) => {
+    const form = await get(session, `form:${formId}`);
+    if (!form) return { result: 'not-recorded' };
+    const recorded = async () => {
+      await inTurn(() => forget(formId));
+      return { result: 'recorded' };
+    };
+
+    // Two pages load: the one Outis answers with, then the sheet.
+    const shown = watch(form, form.sheetTab, 2);
+    const answer = await browser.tabs.sendMessage(form.sheetTab, { type: 'record', broker: form.broker, profile: form.profile }).catch(() => null);
+    if (answer?.submitting) return await shown ? recorded() : { result: 'not-recorded' };
+    sheets.get(form.sheetTab)?.(null); // or it would load the sheet into a tab used for something else
+    if (answer?.sent) return recorded();
+
+    // The sheet was closed or shows something else. A new one opens behind the
+    // form, because it may turn out to be recorded already.
+    const tab = await browser.tabs.create({ url: form.sheet, active: false });
+    if (await watch(form, tab.id, 1)) {
+      await browser.tabs.remove(tab.id);
+      return recorded();
+    }
+    await inTurn(async () => {
+      const now = await get(session, `form:${formId}`);
+      if (now) await session.set({ [`form:${formId}`]: { ...now, sheetTab: tab.id } });
+    });
+    await browser.tabs.update(tab.id, { active: true });
+    return { result: 'sheet-reopened' };
+  };
+  const recording = new Map(); // a second press joins the first
+  const recordOnce = (formId) => {
+    if (!recording.has(formId)) recording.set(formId, record(formId).finally(() => recording.delete(formId)));
+    return recording.get(formId);
+  };
+
   const fromOutis = {
+    sheet: (msg, outis, tabId) => { sheets.get(tabId)?.(msg); },
     open: (msg, outis, tabId) => inTurn(() => open(msg.form, outis, tabId)),
   };
   const fromPanel = {
@@ -92,8 +151,9 @@
     state: (msg) => inTurn(async () => ({ outis: await connected(), form: await formOf(msg.tabId) })),
     filled: (msg) => inTurn(async () => {
       const form = await get(session, `form:${msg.formId}`);
-      if (form) await session.set({ [`form:${msg.formId}`]: { ...form, filled: true } });
+      if (form) await session.set({ [`form:${msg.formId}`]: { ...form, filled: true, report: msg.report } });
     }),
+    sent: (msg) => recordOnce(msg.formId),
   };
 
   // Only the plugin's own panel has no tab. Anything else is a page, and a page
@@ -109,7 +169,7 @@
 
   browser.permissions.onAdded.addListener(({ origins = [] }) => inTurn(async () => {
     const origin = await get(session, 'connecting');
-    if (origin && origins.includes(hostOf(origin))) await connect(origin);
+    if (origin && origins.includes(outisHost(origin))) await connect(origin);
   }));
   browser.runtime.onStartup.addListener(() => inTurn(register));
   browser.runtime.onInstalled.addListener(() => inTurn(register));

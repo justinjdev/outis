@@ -82,6 +82,16 @@ func newPlugin(t *testing.T) *plugin {
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, "<p>elsewhere") }))
 	t.Cleanup(other.Close)
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if name, ok := strings.CutPrefix(r.URL.Path, "/extension/"); ok {
+			if name == "panel.html" { // Firefox gives the panel its `browser`
+				page, _ := os.ReadFile(filepath.Join(extensionDir, name))
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				_, _ = fmt.Fprint(w, strings.Replace(string(page), "<head>", "<head><script>globalThis.browser = parent.browser</script>", 1))
+				return
+			}
+			http.ServeFile(w, r, filepath.Join(extensionDir, filepath.Base(name)))
+			return
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		page, err := os.ReadFile(filepath.Join("../mcpserver/demoforms", filepath.Base(r.URL.Path)+".html"))
 		if err != nil {
@@ -334,6 +344,12 @@ func TestPluginRefusesTheSameFieldsAsTheAssistant(t *testing.T) {
 func (p *plugin) background(outis string) {
 	p.t.Helper()
 	p.open(p.url + "/page?html=background")
+	p.start(outis)
+}
+
+// start is background on the page that is open.
+func (p *plugin) start(outis string) {
+	p.t.Helper()
 	js, err := os.ReadFile("testdata/plugin-browser.js")
 	if err != nil {
 		p.t.Fatal(err)
@@ -664,5 +680,276 @@ func TestPluginSheetNeedsARealClick(t *testing.T) {
 	p.eval(`document.getElementById('outis-fill').hidden && sent.length === 0`, &hidden)
 	if !hidden {
 		t.Error("the script works on a page that is not Outis")
+	}
+}
+
+// panel opens the named form from a sheet, for the plugin connected to an Outis
+// on this computer. change edits the handover.
+func (p *plugin) panel(form, change string) {
+	p.t.Helper()
+	p.form(form)
+	p.start("http://localhost:8080")
+	p.eval(`(async () => {
+		const {form} = `+handover("form.sheet = 'http://localhost:8080/forms/spokeo?profile=sam'; form.url = location.href; form.expected = [{origin: location.origin}]; "+change)+`;
+		browser.open.push({id: 7, url: form.sheet});
+		const answer = await browser.send({type: 'open', form}, form.sheet, 7);
+		browser.active = 100;
+		if (!answer.ok) throw new Error(answer.problem);
+	})()`, nil)
+}
+
+// press presses the toolbar button and then the panel's buttons, and returns
+// what the panel says in the end.
+func (p *plugin) press(buttons ...string) (says string) {
+	p.t.Helper()
+	p.eval(`browser.press()`, nil)
+	return p.then(buttons...)
+}
+
+func (p *plugin) then(buttons ...string) (says string) {
+	p.t.Helper()
+	for _, b := range buttons {
+		p.eval(`browser.settle(`+quote(b)+`)`, nil)
+	}
+	p.eval(`browser.says()`, &says)
+	return says
+}
+
+func contains(t *testing.T, says string, want ...string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(says, w) {
+			t.Errorf("the panel does not say %q:\n%s", w, says)
+		}
+	}
+}
+
+func TestPanelConnects(t *testing.T) {
+	p := newPlugin(t)
+	p.open(p.url + "/page?html=" + url.QueryEscape(`<meta name="outis" content="1">`))
+	p.start("")
+	contains(t, p.press(), "Connect to the Outis at "+p.url+"?")
+	contains(t, p.then("Connect"), "Connected.", "Open and fill")
+	contains(t, p.press(), "Connected.")
+	var outis string
+	p.eval(`browser.storage.local.data.outis`, &outis)
+	if outis != p.url {
+		t.Errorf("connected to %q", outis)
+	}
+	p.form("required")
+	p.start("http://localhost:8080")
+	contains(t, p.press(), "Start from a company's page in Outis")
+	if len(p.values()) != 0 {
+		t.Error("fills in a page nobody opened from Outis")
+	}
+}
+
+func TestPanelFillsOnTheFirstPressOnly(t *testing.T) {
+	p := newPlugin(t)
+	const clear = `document.querySelectorAll('input').forEach((e) => { e.value = ''; })`
+	p.panel("required", "")
+	says := p.press()
+	contains(t, says, "Spokeo", "For: Sam", "Filled in", "Email", "City", "You do", "Request type", "It also has room for", "Phone", "Check it, then press the site's own send button.")
+	if len(p.values()) != 4 {
+		t.Errorf("first press: %v", p.values())
+	}
+	p.eval(clear, nil)
+	if again := p.press(); len(p.values()) != 0 || again != says {
+		t.Errorf("second press filled in %v and says\n%s", p.values(), again)
+	}
+	if p.then("Fill this page"); len(p.values()) != 4 {
+		t.Errorf("Fill this page: %v", p.values())
+	}
+	if p.then("Fill in Phone"); p.values()["phone"] == "" || p.values()["address"] != "" {
+		t.Errorf("Fill in Phone: %v", p.values())
+	}
+
+	// A page that only leads to the form does not use up the first press.
+	p.panel("required", "")
+	p.eval(`window.kept = document.querySelector('form'); kept.replaceWith('Our privacy policy'); 0`, nil)
+	contains(t, p.press(), "No fields found here.")
+	p.eval(`document.body.append(kept)`, nil)
+	if p.press(); len(p.values()) != 4 {
+		t.Errorf("the form after a page without one: %v", p.values())
+	}
+
+	p.panel("frame", "")
+	contains(t, p.press(), "frame that Firefox keeps closed")
+	p.panel("required", "")
+	p.eval(`browser.closed = true; 0`, nil)
+	contains(t, p.press(), "Firefox does not let plugins")
+}
+
+func TestPanelLeavesAnInPlaceThankYouAlone(t *testing.T) {
+	p := newPlugin(t)
+	p.panel("in-place", "")
+	p.press()
+	if p.values()["email"] == "" {
+		t.Fatal("the form was not filled in")
+	}
+	p.eval(`document.querySelector('form').requestSubmit()`, nil)
+	contains(t, p.press(), "I sent it")
+	if got := p.values(); len(got) != 0 {
+		t.Errorf("filled in on the thank-you page: %v", got)
+	}
+}
+
+func TestPanelAsksOnAnotherAddress(t *testing.T) {
+	p := newPlugin(t)
+	p.panel("required", `form.expected = [{origin: 'https://spokeo.example'}, {origin: 'https://www.spokeo.example'}]`)
+	for range 2 { // the yes is for one page only, so the next one asks again
+		contains(t, p.press(), "This page is on 127.0.0.1:", "Outis expected spokeo.example.")
+		if got := p.values(); len(got) != 0 {
+			t.Errorf("filled in before the yes: %v", got)
+		}
+		if p.then("Fill in here anyway"); len(p.values()) != 4 {
+			t.Errorf("after the yes: %v", p.values())
+		}
+		p.eval(`document.querySelectorAll('input').forEach((e) => { e.value = ''; })`, nil)
+	}
+
+	p.panel("required", "")
+	p.eval(`browser.activeURL = 'http://spokeo.example/optout'; 0`, nil)
+	contains(t, p.press(), "This page is not encrypted")
+	if got := p.values(); len(got) != 0 {
+		t.Errorf("filled in without encryption: %v", got)
+	}
+
+	// The page changed between the look at its address and the filling in.
+	p.panel("required", "form.expected = [{origin: 'https://spokeo.example'}]")
+	p.eval(`browser.activeURL = 'https://spokeo.example/optout'; 0`, nil)
+	p.press()
+	if got := p.values(); len(got) != 0 {
+		t.Errorf("filled in on a page other than the one it checked: %v", got)
+	}
+}
+
+func TestPanelRecordsOnlyWhatOutisShows(t *testing.T) {
+	p := newPlugin(t)
+	for _, c := range []struct{ name, answer, sheet, want string }{
+		{"recorded", "{submitting: true}", "{type: 'sheet', broker: 'spokeo', profile: 'sam', sent: true}", "Recorded in Outis."},
+		{"already recorded", "{sent: true}", "", "Recorded in Outis."},
+		{"Outis says no", "{submitting: true}", "{type: 'sheet', broker: 'spokeo', profile: 'sam', sent: false}", "Not recorded."},
+		{"another person's sheet", "{submitting: true}", "{type: 'sheet', broker: 'spokeo', profile: 'pat', sent: true}", "Not recorded."},
+		{"login page", "{submitting: true}", "", "Not recorded."},
+	} {
+		p.panel("required", "")
+		p.press()
+		p.eval(`browser.asked = []; browser.onTabMessage = (id, msg) => {
+				browser.asked.push([id, msg]);
+				const loaded = () => browser.tabs.onUpdated.fire(7, {status: 'complete'}, {id: 7});
+				const update = browser.tabs.update;
+				browser.tabs.update = async (id, change) => { // the sheet loads again
+					browser.loaded = change.url;
+					const sheet = `+orNull(c.sheet)+`;
+					if (sheet) setTimeout(() => browser.send(sheet, 'http://localhost:8080/forms/spokeo?profile=sam', 7), 10);
+					setTimeout(loaded, 20);
+					browser.tabs.update = update;
+				};
+				setTimeout(loaded, 10);
+				return `+c.answer+`;
+			}; 0`, nil)
+		p.then("I sent it")
+		p.eval(`(async () => { for (let i = 0; i < 40 && browser.says().includes('Recording'); i++) await new Promise((done) => setTimeout(done, 100)); })()`, nil)
+		contains(t, p.then(), c.want)
+		var got struct {
+			Kept   bool
+			Asked  [][]any
+			Loaded string
+		}
+		p.eval(`({kept: Object.keys(browser.storage.session.data).some((k) => k.startsWith('form:')), asked: browser.asked, loaded: browser.loaded ?? ''})`, &got)
+		if got.Kept != (c.want == "Not recorded.") {
+			t.Errorf("%s: details kept: %v", c.name, got.Kept)
+		}
+		if len(got.Asked) != 1 || fmt.Sprint(got.Asked[0]) != "[7 map[broker:spokeo profile:sam type:record]]" {
+			t.Errorf("%s: asked the sheet %v", c.name, got.Asked)
+		}
+		if c.name != "already recorded" && got.Loaded != "http://localhost:8080/forms/spokeo?profile=sam" {
+			t.Errorf("%s: loaded %q", c.name, got.Loaded)
+		}
+	}
+}
+
+func orNull(js string) string {
+	if js == "" {
+		return "null"
+	}
+	return js
+}
+
+func TestPanelReopensAClosedSheet(t *testing.T) {
+	p := newPlugin(t)
+	for sent, want := range map[string]string{"false": "Press I sent it on the Outis page that just opened.", "true": "Recorded in Outis."} {
+		p.panel("required", "")
+		p.press()
+		p.eval(`browser.open = browser.open.filter((t) => t.id !== 7);
+			browser.onTabMessage = (id) => { if (id === 7) throw new Error('no such tab'); };
+			const create = browser.tabs.create;
+			browser.tabs.create = async (tab) => {
+				const t = await create(tab);
+				setTimeout(() => browser.send({type: 'sheet', broker: 'spokeo', profile: 'sam', sent: `+sent+`}, t.url, t.id), 10);
+				return t;
+			}; 0`, nil)
+		contains(t, p.then("I sent it"), want)
+		// The tab the sheet was in may show something else by now. It stays as it is.
+		var changed bool
+		p.eval(`(async () => { const update = browser.tabs.update; let changed = false;
+			browser.tabs.update = async (...args) => { changed = true; return update(...args); };
+			await browser.tabs.onUpdated.fire(7, {status: 'complete'}, {id: 7});
+			browser.tabs.update = update;
+			return changed; })()`, &changed)
+		if changed {
+			t.Error("the tab that had the sheet was sent elsewhere")
+		}
+		var tabs []struct {
+			URL    string
+			Active bool
+		}
+		p.eval(`browser.open.filter((t) => t.id !== 100)`, &tabs)
+		if sent == "true" && len(tabs) != 0 {
+			t.Errorf("it was recorded already, and left open %v", tabs)
+		}
+		if sent == "false" && (len(tabs) != 1 || tabs[0].URL != "http://localhost:8080/forms/spokeo?profile=sam" || !tabs[0].Active) {
+			t.Errorf("opened %v", tabs)
+		}
+	}
+}
+
+func TestPanelShowsPageTextAsText(t *testing.T) {
+	p := newPlugin(t)
+	p.panel("unmarked", "form.company = '<b>Spokeo</b>'")
+	p.eval(`document.querySelector('form').insertAdjacentHTML('beforeend', '<label>Phone &lt;img src=x onerror=parent.hacked=1&gt;<input name=x></label><label>Request &lt;img src=x&gt;<select required name=y><option>a<option>b</select></label>')`, nil)
+	contains(t, p.press(), "<img src=x onerror=parent.hacked=1>", "<img src=x>", "<b>Spokeo</b>")
+	var added int
+	p.eval(`browser.panel.contentDocument.querySelectorAll('main img, main b').length + (window.hacked ?? 0)`, &added)
+	if added != 0 {
+		t.Error("text from a page became part of the panel")
+	}
+}
+
+// The sheet records with its own button, for its own company and person only.
+func TestPluginSheetRecords(t *testing.T) {
+	p := newPlugin(t)
+	const submits = `window.posted = []; document.addEventListener('submit', (e) => { e.preventDefault(); posted.push(e.target.id + ' ' + new FormData(e.target).get('profile')); }); 0`
+	for msg, want := range map[string]string{
+		`{type: 'record', broker: 'spokeo', profile: 'sam'}`: `{"submitting":true} ["outis-sent sam"]`,
+		`{type: 'record', broker: 'spokeo', profile: 'pat'}`: `null []`,
+		`{type: 'record', broker: 'other', profile: 'sam'}`:  `null []`,
+		`{type: 'else', broker: 'spokeo', profile: 'sam'}`:   `null []`,
+	} {
+		p.sheet(sheetPage, true)
+		p.eval(submits, nil)
+		var got string
+		p.eval(`(async () => { const a = await listener(`+msg+`); await new Promise((done) => setTimeout(done, 50)); return JSON.stringify(a ?? null) + ' ' + JSON.stringify(posted); })()`, &got)
+		if got != want {
+			t.Errorf("%s: %s, want %s", msg, got, want)
+		}
+	}
+	page, _, _ := strings.Cut(strings.Replace(sheetPage, `data-sent="false"`, `data-sent="true"`, 1), `<form`)
+	p.sheet(page, true)
+	var got map[string]bool
+	p.eval(`listener({type: 'record', broker: 'spokeo', profile: 'sam'})`, &got)
+	if !got["sent"] {
+		t.Errorf("a sheet that is done: %v", got)
 	}
 }

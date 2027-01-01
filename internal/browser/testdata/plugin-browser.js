@@ -8,7 +8,7 @@ globalThis.standIn = () => {
   const event = () => {
     const fns = [];
     events.push(fns);
-    return { addListener: (f) => fns.push(f), fire: (...args) => Promise.all(fns.map((f) => f(...args))) };
+    return { addListener: (f) => fns.push(f), removeListener: (f) => fns.splice(fns.indexOf(f) >>> 0, 1), fire: (...args) => Promise.all(fns.map((f) => f(...args))) };
   };
   const store = () => {
     const data = {};
@@ -36,7 +36,13 @@ globalThis.standIn = () => {
         b.scripts.push(...s);
       },
       unregisterContentScripts: async ({ ids }) => { b.scripts = b.scripts.filter((s) => !ids.includes(s.id)); },
-      executeScript: async (what) => { b.ran.push(what); return [{}]; },
+      executeScript: async (what) => {
+        b.ran.push(what);
+        if (b.closed) throw new Error('Missing host permission for the tab');
+        // With a panel open, the tab is this page and the scripts really run in it.
+        if (b.panel && what.files) for (const f of what.files) (0, eval)(await (await fetch(`/extension/${f}`)).text());
+        return [{ result: b.panel && what.func ? await (0, eval)(`(${what.func})`)(...structuredClone(what.args ?? [])) : undefined }];
+      },
     },
     alarms: {
       onAlarm: event(),
@@ -44,10 +50,11 @@ globalThis.standIn = () => {
       clear: async (name) => delete b.alarmsSet[name],
     },
     tabs: {
-      onCreated: event(), onRemoved: event(),
+      onCreated: event(), onRemoved: event(), onUpdated: event(),
       create: async (tab) => { const t = { id: b.nextTab++, ...tab }; b.open.push(t); return t; },
       get: async (id) => { const t = b.open.find((t) => t.id === id); if (!t) throw new Error('no such tab'); return t; },
-      query: async () => b.open,
+      query: async ({ active }) => (active ? [{ id: b.active, url: b.activeURL ?? location.href }] : b.open),
+      remove: async (id) => { b.open = b.open.filter((t) => t.id !== id); },
       update: async (id, change) => Object.assign(await b.tabs.get(id), change),
       sendMessage: async (id, msg) => b.onTabMessage?.(id, msg),
     },
@@ -58,6 +65,23 @@ globalThis.standIn = () => {
     // stop is Firefox ending the background script; what it kept in variables is gone.
     stop: () => { for (const fns of events) fns.length = 0; },
   };
+  // press is the toolbar button: the panel opens in a frame, over this page.
+  b.press = async () => {
+    b.panel?.remove();
+    b.panel = document.createElement('iframe');
+    b.panel.src = '/extension/panel.html';
+    document.documentElement.append(b.panel);
+    await b.settle();
+  };
+  b.settle = async (button) => {
+    if (button) [...b.panel.contentDocument.querySelectorAll('button')].find((e) => (e.getAttribute('aria-label') ?? e.textContent) === button).click();
+    for (let quiet = 0, before, tries = 0; quiet < 3; before = b.says()) {
+      if (++tries > 40) throw new Error('the panel says nothing');
+      await new Promise((done) => setTimeout(done, 100));
+      quiet = before && before === b.says() ? quiet + 1 : 0;
+    }
+  };
+  b.says = () => b.panel.contentDocument?.querySelector('main')?.innerText.trim() ?? '';
   b.runtime.sendMessage = async (msg) => b.send(msg, b.from, b.fromTab);
   return b;
 };

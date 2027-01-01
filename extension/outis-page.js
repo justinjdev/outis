@@ -39,6 +39,16 @@
     ...(e.dataset.code && { code: e.dataset.code }),
   }));
 
+  // The plugin asks the sheet to press its own "I sent it". Answered first,
+  // because the page is gone afterwards.
+  browser.runtime.onMessage.addListener(async (msg) => {
+    if (msg.type !== 'record' || msg.broker !== broker || msg.profile !== profile) return undefined;
+    const form = document.getElementById('outis-sent');
+    if (!form) return { sent: sheet.dataset.sent === 'true' };
+    setTimeout(() => form.requestSubmit());
+    return { submitting: true };
+  });
+
   button.hidden = false;
   button.addEventListener('click', async (event) => {
     if (!event.isTrusted) return; // a person's click, not a script's

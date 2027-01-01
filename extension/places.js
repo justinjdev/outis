@@ -16,6 +16,12 @@
     return !got.split('/').includes('..') && (got === want || got.startsWith(`${want}/`));
   };
 
+  // What Firefox can allow for an address: its host, on every port.
+  globalThis.outisHost = (origin) => {
+    const { protocol, hostname } = new URL(origin);
+    return `${protocol}//${hostname}/*`;
+  };
+
   // "expected", "other" or "insecure". Plain HTTP is only for trying forms on
   // this computer: both Outis and the form must be here.
   globalThis.outisPlace = (url, expected, outis) => {
