@@ -256,10 +256,7 @@ func (s *Server) startSend(start func(*actions.Env) (*Job, error)) (*Job, error)
 	defer s.cycleMu.Unlock()
 	e := s.act()
 	e.Busy = s.sendingLocked // cycleMu is already held
-	e.Reload = func() (*config.Config, error) {
-		s.refreshConfig() // another process may have saved it
-		return s.getConfig(), nil
-	}
+	e.Reload = s.reloadForSend
 	job, err := start(e)
 	var r actions.Refusal
 	if !errors.As(err, &r) {
@@ -277,6 +274,21 @@ func (s *Server) startSend(start func(*actions.Env) (*Job, error)) (*Job, error)
 		}
 	}
 	return nil, r
+}
+
+// reloadForSend is Env.Reload. refreshConfig keeps the old settings when the
+// file can't be read, which will do for a page but not for sending on.
+func (s *Server) reloadForSend() (*config.Config, error) {
+	s.refreshConfig() // another process may have saved it
+	if s.configPath == "" {
+		return s.getConfig(), nil
+	}
+	s.reloadMu.Lock()
+	defer s.reloadMu.Unlock()
+	if fileStamp(s.configPath) == "" || strings.HasPrefix(s.cfgStamp, "failed ") {
+		return nil, errors.New("the config file can't be read")
+	}
+	return s.getConfig(), nil
 }
 
 // startSelection sends to who pick finds once the mail lock is held. was is

@@ -494,6 +494,13 @@ func TestSettingsAreReadAgainBeforeEachLetter(t *testing.T) {
 		{"by hand", func(c *config.Config) { c.Options.SendMode = "manual" }, 1, JobStatusCompleted, "send mail yourself. 2 not", ""},
 		{"no such profile", func(c *config.Config) { c.Profiles[0].ID = "other" }, 1, JobStatusCompleted, "no longer exists", ""},
 		{"a lower limit", func(c *config.Config) { c.Options.DailySendLimit = 1 }, 1, JobStatusPaused, "Daily limit of 1 emails reached. 2 brokers remaining.", ""},
+		{"no account", func(c *config.Config) { c.Email = config.EmailConfig{} }, 1, JobStatusCompleted, "the email account was removed. 2 not written to.", ""},
+		{"another sender", func(c *config.Config) { c.Email.From = "other@example.com" }, 1, JobStatusCompleted, "the email account was changed. 2 not written to.", ""},
+		{"another server", func(c *config.Config) { c.Email.SMTP.Host = "localhost" }, 1, JobStatusCompleted, "the email account was changed. 2 not", ""},
+		{"another user name", func(c *config.Config) { c.Email.SMTP.Username = "other" }, 1, JobStatusCompleted, "the email account was changed. 2 not", ""},
+		{"an account of their own", func(c *config.Config) {
+			c.Profiles[0].Mail = &config.MailConfig{Email: &config.EmailConfig{From: "own@example.com", SMTP: config.SMTPConfig{Host: "127.0.0.1", Port: 1}}}
+		}, 1, JobStatusCompleted, "the email account was changed. 2 not", ""},
 		{"one excluded", func(c *config.Config) { c.Options.ExcludedBrokers = []string{second} }, 2, JobStatusCompleted, "", second + " Inc"},
 		{"its kind excluded", func(c *config.Config) { c.Options.ExcludedCategories = []string{"people-search"} }, 1, JobStatusCompleted, "", second + " Inc"},
 		{"its region excluded", func(c *config.Config) { c.Options.Regions = []string{"eu"} }, 1, JobStatusCompleted, "", second + " Inc"},

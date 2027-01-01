@@ -359,7 +359,11 @@ func (e *Env) recheck(p config.NamedProfile, b broker.Broker, ignoreLimit bool) 
 	if err != nil {
 		return "", &halt{kind: "profile", text: fmt.Sprintf("profile %q no longer exists", p.ID)}
 	}
-	switch {
+	switch was, is := e.Cfg.EmailForProfile(p), now.Cfg.EmailForProfile(current); {
+	case !is.Configured():
+		return "", &halt{kind: "settings", text: "the email account was removed"}
+	case !sameAccount(was, is):
+		return "", &halt{kind: "settings", text: "the email account was changed"}
 	case now.Cfg.IsManualSend():
 		return "", &halt{kind: "settings", text: "Outis is now set to let you send mail yourself"}
 	case now.Cfg.Options.DryRun:
@@ -380,6 +384,12 @@ func (e *Env) recheck(p config.NamedProfile, b broker.Broker, ignoreLimit bool) 
 		return "It was excluded in Settings meanwhile.", nil
 	}
 	return "", nil
+}
+
+// sameAccount leaves the password out: a new one is no other account.
+func sameAccount(a, b config.EmailConfig) bool {
+	return a.From == b.From && a.SMTP.Host == b.SMTP.Host && a.SMTP.Port == b.SMTP.Port && a.SMTP.Username == b.SMTP.Username &&
+		a.SMTP.Auth == b.SMTP.Auth && a.SMTP.TLS() == b.SMTP.TLS()
 }
 
 func excludedBy(c *config.Config, b broker.Broker) bool {
