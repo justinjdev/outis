@@ -63,7 +63,7 @@ func TestSendsWaitForAnotherProcess(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("lock: %v %v", ok, err)
 	}
-	const busy = "The previous send is still finishing, try again in a few seconds."
+	const busy = "Another send is running outside this page, started by Claude or by an automatic run. Try again once it finishes."
 	if rec := approve(t, s, page, broker.OperatorIDs[0]); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Nothing new was sent. "+busy) {
 		t.Errorf("letters: %d", rec.Code)
 	}
@@ -109,5 +109,122 @@ func TestLettersLeaveOutACompanyWhoseReplyIsHandled(t *testing.T) {
 	waitForJob(t, sentJob(t, s, approve(t, s, page, broker.OperatorIDs[1])))
 	if got := relay.Recipients(); len(got) != 1 {
 		t.Errorf("wrote to %v", got)
+	}
+}
+
+// A stopped send counts as running until its last letter is recorded.
+func TestStoppedSendIsStillFinishing(t *testing.T) {
+	relay := smtptest.Start(t)
+	held := relay.Hold(t)
+	s := lettersServer(t, relay)
+	setOptions(s, func(c *config.Config) {
+		c.Email.SMTP.Port = held.Port
+		c.Options.NoticesSeen = []string{sendGateID("default")}
+	})
+	page := getLetters(t, s)
+	rec := approve(t, s, page, broker.OperatorIDs[:2]...)
+	job := sentJob(t, s, rec)
+	for held.Connections.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	if got := post(t, s, "/api/job/"+job.ID+"/cancel", nil); !strings.Contains(got.Body.String(), "stopping") {
+		t.Errorf("cancel: %s", got.Body.String())
+	}
+	if got := do(t, s, http.MethodGet, "/api/job/"+job.ID+"/status", false).Body.String(); !strings.Contains(got, `"status":"running"`) || !strings.Contains(got, `"stopping":true`) {
+		t.Errorf("status: %s", got)
+	}
+	if !strings.Contains(getLetters(t, s), `id="letters-running"`) {
+		t.Error("the page already shows a result")
+	}
+	for path, form := range map[string]url.Values{"/api/send-all": {"broker_ids": {"spokeo"}}, "/letters": {"shown": {shownValue.FindStringSubmatch(page)[1]}, "broker": {broker.OperatorIDs[2]}}} {
+		if got := post(t, s, path, form); got.Code != http.StatusConflict || path == "/api/send-all" && !strings.Contains(got.Body.String(), stillFinishing) {
+			t.Errorf("%s meanwhile: %d %s", path, got.Code, got.Body.String()[:min(200, got.Body.Len())])
+		}
+	}
+	held.Release()
+	waitForJob(t, job)
+	if got := do(t, s, http.MethodGet, rec.Header().Get("Location"), false).Body.String(); !strings.Contains(got, "Stopped. 1 letter sent.") {
+		t.Error("the page miscounts the letter in hand")
+	}
+}
+
+// The scheduler must not get in between the lock and the job.
+func TestStartSendKeepsTheSchedulerOut(t *testing.T) {
+	s := sendServer(t, smtptest.Start(t))
+	_, _ = s.startSend(func(*actions.Env) (*Job, error) {
+		if s.cycleMu.TryLock() {
+			s.cycleMu.Unlock()
+			t.Error("a cycle could start now")
+		}
+		return nil, actions.Refusal{Kind: actions.Invalid, Text: "made-up"}
+	})
+}
+
+// Settings changed on the page during a send count from the next letter on.
+func TestWebSendReadsTheSettingsAgain(t *testing.T) {
+	relay := smtptest.Start(t)
+	held := relay.Hold(t)
+	s := lettersServer(t, relay)
+	setOptions(s, func(c *config.Config) { c.Email.SMTP.Port = held.Port })
+	job := sentJob(t, s, approve(t, s, getLetters(t, s), broker.OperatorIDs[:3]...))
+	for held.Connections.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	setOptions(s, func(c *config.Config) { c.Options.ExcludedBrokers = []string{broker.OperatorIDs[1]} })
+	held.Release()
+	waitForJob(t, job)
+	if n := len(relay.Data()); n != 2 {
+		t.Errorf("%d letters out, want 2", n)
+	}
+	page := do(t, s, http.MethodGet, "/letters?job="+job.ID, false).Body.String()
+	if want := "Not written to: " + broker.OperatorIDs[1] + " Inc. It was excluded in Settings meanwhile."; !strings.Contains(page, want) {
+		t.Errorf("the page lacks %q", want)
+	}
+}
+
+func TestLettersPageLeavesOutAnInterruptedLetter(t *testing.T) {
+	s := lettersServer(t, smtptest.Start(t))
+	id := broker.OperatorIDs[0]
+	if err := s.historyStore.StartSend(&history.Record{ProfileID: "default", BrokerID: id, Email: "privacy@" + id + ".example", SentAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if page := getLetters(t, s); strings.Contains(page, `value="`+id+`" checked`) || !strings.Contains(page, actions.MayHaveGone) {
+		t.Error("the page offers a letter that may have gone, or doesn't say so")
+	}
+}
+
+// Only a form that could be sent counts as a try.
+func TestRefusedLettersDoNotUseUpTheRateLimit(t *testing.T) {
+	s := lettersServer(t, smtptest.Start(t))
+	page := getLetters(t, s)
+	for range 50 {
+		if rec := approve(t, s, page); rec.Code != http.StatusBadRequest {
+			t.Fatalf("nothing ticked: %d", rec.Code)
+		}
+	}
+	waitForJob(t, sentJob(t, s, approve(t, s, page, broker.OperatorIDs[0])))
+}
+
+func TestStartingEveryoneForSomebodyElseTooIsRefused(t *testing.T) {
+	s := allBrokersServer(t)
+	token := everyone(t, getLetters(t, s))
+	setOptions(s, func(c *config.Config) { c.Schedule.SendRequests = true })
+	rec := post(t, s, "/letters/everyone", url.Values{"action": {"start"}, "everyone": {token}})
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Check my mailbox only") || s.getConfig().Schedule.Enabled {
+		t.Errorf("start: %d", rec.Code)
+	}
+}
+
+func TestLettersPageShowsEachDifferentLetter(t *testing.T) {
+	s := allBrokersServer(t)
+	s.brokers().Brokers = append(s.brokers().Brokers, broker.Broker{ID: "ai", Name: "Made-up AI", Email: "privacy@ai.example", Region: "us", Category: "ai-provider"})
+	if page := getLetters(t, s); strings.Contains(page, "Made-up AI") || !strings.Contains(page, "and the same to each company below</dd>") {
+		t.Error("with one letter")
+	}
+	setOptions(s, func(c *config.Config) { c.Options.AIProviders = true })
+	for _, want := range []string{"and the same to each company below that is not named in another letter</dd>", "<dd>Made-up AI</dd>", "Personal Data in AI Services"} {
+		if !strings.Contains(getLetters(t, s), want) {
+			t.Errorf("the page lacks %q", want)
+		}
 	}
 }

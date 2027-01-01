@@ -79,6 +79,9 @@
             </div>`);
     }
 
+    // companies the send left out, in the server's own English words
+    const skipped = (job) => (job.skipped || []).map((c) => `<p class="text-sm mt-1" translate="no" lang="en">Not written to: ${esc(c.name)}. ${esc(c.why)}</p>`).join('');
+
     function showFinished(job) {
         const left = job.total - job.sent - job.failed;
         if (job.error_type === 'auth') {
@@ -116,17 +119,17 @@
                         </div>
                     </div>
                 </div>`);
-        } else if (job.error_type === 'profile') {
+        } else if (['profile', 'settings', 'history'].includes(job.error_type)) {
             showMessage(`
                 <div class="alert alert-error px-4 py-3 rounded">${esc(job.error)}
-                    <a href="/brokers" class="underline ml-2">${esc(t('Refresh page'))}</a>
+                    <a href="/brokers" class="underline ml-2">${esc(t('Refresh page'))}</a>${skipped(job)}
                 </div>`);
         } else {
             const cancelled = job.status === 'cancelled';
             showMessage(`
                 <div class="alert ${cancelled ? 'alert-warning' : 'alert-success'} px-4 py-3 rounded">
                     <strong>${esc(cancelled ? t('Cancelled!') : t('Complete!'))}</strong> ${esc(t('Sent {} emails ({} failed).', job.sent, job.failed - (job.unconfirmed || 0)) + maybeSent(job))}
-                    <a href="/brokers" class="underline ml-2">${esc(t('Refresh page'))}</a>
+                    <a href="/brokers" class="underline ml-2">${esc(t('Refresh page'))}</a>${skipped(job)}
                 </div>`);
         }
     }

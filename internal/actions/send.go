@@ -4,11 +4,13 @@
 package actions
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/justinjdev/outis/internal/broker"
@@ -53,32 +55,38 @@ func (e *Env) SentToday(p config.NamedProfile) (int, error) {
 	return n, nil
 }
 
-// StartSend starts sending the letters to ids, which are operators, in the
-// background. shown is LetterList.Shown as the person saw it: when the letters
-// are no longer those, nothing is sent.
-func (e *Env) StartSend(p config.NamedProfile, ids []string, shown string, jobs *JobManager) (*Job, error) {
+// Due are the companies of ids, which are operators, if the letters are still
+// the ones shown stands for: LetterList.Shown as the person saw it.
+func (e *Env) Due(p config.NamedProfile, ids []string, shown string) ([]BrokerWithStatus, error) {
 	if err := e.CanSend(p); err != nil {
 		return nil, err
 	}
 	if len(ids) == 0 {
 		return nil, Refusal{Invalid, "Tick at least one company first."}
 	}
-	return e.StartJob(p, func() ([]BrokerWithStatus, error) {
-		l, err := e.Letters(p)
-		if err != nil {
-			return nil, err
+	l, err := e.Letters(p)
+	if err != nil {
+		return nil, err
+	}
+	var due []BrokerWithStatus
+	for _, x := range l.Ready {
+		if slices.Contains(ids, x.ID) {
+			due = append(due, x.BrokerWithStatus)
 		}
-		var toSend []BrokerWithStatus
-		for _, x := range l.Ready {
-			if slices.Contains(ids, x.ID) {
-				toSend = append(toSend, x.BrokerWithStatus)
-			}
-		}
-		if l.Shown != shown || len(toSend) != len(ids) {
-			return nil, Refusal{Changed, "Nothing was sent. The letters changed since this page was opened. Check them again below."}
-		}
-		return toSend, nil
-	}, false, jobs)
+	}
+	if l.Shown != shown || len(due) != len(ids) {
+		return nil, Refusal{Changed, "Nothing was sent. The letters changed since this page was opened. Check them again below."}
+	}
+	return due, nil
+}
+
+// StartSend starts sending the letters Due finds, in the background. When they
+// are no longer those the person saw, nothing is sent.
+func (e *Env) StartSend(p config.NamedProfile, ids []string, shown string, jobs *JobManager) (*Job, error) {
+	if err := e.CanSend(p); err != nil {
+		return nil, err
+	}
+	return e.StartJob(p, func() ([]BrokerWithStatus, error) { return e.Due(p, ids, shown) }, false, jobs)
 }
 
 // StartJob sends to the companies pick returns, in the background and within
@@ -94,20 +102,27 @@ func (e *Env) StartJob(p config.NamedProfile, pick func() ([]BrokerWithStatus, e
 		}
 		return nil, err
 	}
+	started := false
+	defer func() { // also when pick panics, which a web handler survives
+		if !started {
+			release()
+		}
+	}()
 	toSend, err := pick()
 	if err != nil {
-		release()
 		return nil, err
 	}
 	job, created := jobs.CreateIfNoActive(len(toSend), p.ID)
 	if !created {
-		release()
 		return nil, Refusal{Busy, "A send job is already in progress"}
 	}
 	job.IgnoreLimit = ignoreLimit
+	job.Locked(func() { job.sending = true })
 	run := *e // the caller may go on to change its own
+	started = true
 	jobs.sends.Go(func() {
 		defer release()
+		defer job.ended()
 		run.runSend(job, toSend)
 	})
 	return job, nil
@@ -181,6 +196,9 @@ func (e *Env) runSend(job *Job, toSend []BrokerWithStatus) {
 	}
 	ctx, stop := context.WithCancel(job.Context())
 	defer stop()
+	settled, why := make([]bool, len(toSend)), make([]string, len(toSend))
+	at := 0          // the company in hand
+	var halted *halt // why the job can't go on
 	account := cfg.EmailForProfile(p)
 	batch := &email.Batch{
 		Sender: email.NewSMTPSender(account.SMTP, account.From), Engine: e.Engine, Template: cfg.RequestTemplate(p.Profile), FollowUp: cfg.Options.FollowUp, Profile: p, Store: e.Store,
@@ -194,8 +212,13 @@ func (e *Env) runSend(job *Job, toSend []BrokerWithStatus) {
 			}
 			return e.Store.Add(r)
 		},
-		Before: func(_ int, b broker.Broker, sent, failed int) { job.Update(sent, failed, b.Name, b.ID) },
+		Before: func(i int, b broker.Broker, sent, failed int) {
+			at = i
+			job.Update(sent, failed, b.Name, b.ID)
+		},
+		Skipped: func(i int, _ broker.Broker) { why[i] = "It has no email address." },
 		After: func(a email.Attempt) {
+			settled[a.Index] = true
 			job.Update(a.Sent, a.Failed, a.Broker.Name, a.Broker.ID)
 			if a.Record != nil && a.Record.Status == history.StatusUnconfirmed {
 				job.AddUnconfirmed()
@@ -214,28 +237,124 @@ func (e *Env) runSend(job *Job, toSend []BrokerWithStatus) {
 	// A cancelled job finishes the letter in hand: cut off halfway, nobody could
 	// tell whether it went out.
 	batch.Attempt = func(ctx context.Context, b broker.Broker) (*history.Record, error) {
+		if why[at], halted = e.recheck(p, b, job.IgnoreLimit); halted != nil {
+			stop()
+			return nil, leftOut{halted.text}
+		}
+		if why[at] != "" {
+			return nil, leftOut{why[at]}
+		}
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendTimeout)
 		defer cancel()
 		return email.SendRemoval(ctx, batch.Sender, batch.Engine, batch.Letter(b), batch.Profile, batch.From, b)
 	}
 	res := batch.Run(ctx, brokers)
 
-	switch res.Stop {
-	case email.StopDailyLimit:
+	end := len(toSend) - res.Left
+	if halted != nil {
+		end = at
+	}
+	var skipped []SkippedCompany
+	for i, b := range toSend[:end] {
+		if !settled[i] {
+			skipped = append(skipped, SkippedCompany{b.Name, cmp.Or(why[i], MayHaveGone)})
+		}
+	}
+	job.Locked(func() { job.Skipped = skipped })
+	left := len(toSend) - end
+
+	pause := func(limit int) {
 		next := "Click Send all again tomorrow to send the rest, or turn on automation in Settings."
 		if cfg.Schedule.Enabled || e.OS.Installed() {
 			next = "Automation will send the rest once the limit frees up."
 		}
-		job.Pause(res.Sent, fmt.Sprintf("Daily limit of %d emails reached. %d brokers remaining. %s", dailyLimit, res.Left, next))
-		log.Printf("Job paused: daily limit of %d reached (%d already sent today, %d this run), %d remaining", dailyLimit, alreadySentToday, res.Sent, res.Left)
+		job.Pause(res.Sent, fmt.Sprintf("Daily limit of %d emails reached. %d brokers remaining. %s", limit, left, next))
+		log.Printf("Job paused: daily limit of %d reached (%d already sent before, %d this run), %d remaining", limit, alreadySentToday, res.Sent, left)
+	}
+	if halted != nil {
+		if halted.limit > 0 {
+			job.SetDailyLimit(halted.limit)
+			pause(halted.limit)
+			return
+		}
+		job.StopWithError(halted.kind, fmt.Sprintf("Stopped: %s. %d not written to.", halted.text, left))
+		log.Printf("Job stopped: %s", halted.text)
+		return
+	}
+	switch res.Stop {
+	case email.StopDailyLimit:
+		pause(dailyLimit)
 	case email.StopAuth:
 		job.StopWithError("auth", "Stopped due to repeated authentication failures. Your email provider may have rate-limited or blocked your account. Please check your email settings and try again later.")
 		log.Printf("Job stopped: repeated auth failures after %d sent, %d failed", res.Sent, res.Failed)
 	case email.StopNotNoted:
 		job.StopWithError("history", fmt.Sprintf("Stopped: %v", res.Err))
 	case email.StopCancelled:
-		// whoever cancelled the job already set its status
+		// cancelled, see ended, or stopped with its reason already set
 	default:
 		job.Complete()
 	}
+}
+
+// MayHaveGone is why a company whose letter was started but never recorded gets
+// no other one.
+const MayHaveGone = "The letter may already have gone. Check your Sent folder before writing again."
+
+// halt is why a job ends before its list does. limit is set for the daily limit.
+type halt struct {
+	kind, text string
+	limit      int
+}
+
+// leftOut makes email.Batch pass over a company without counting a failure.
+type leftOut struct{ why string }
+
+func (l leftOut) Error() string        { return l.why }
+func (l leftOut) Is(target error) bool { return target == history.ErrMayHaveGone }
+
+// recheck reads the settings again before the letter to b, since a send can
+// take hours: why b gets none, or why nobody does any more. What the letters
+// say stays as it was approved.
+func (e *Env) recheck(p config.NamedProfile, b broker.Broker, ignoreLimit bool) (string, *halt) {
+	now := *e
+	var err error
+	if e.Reload != nil {
+		now.Cfg, err = e.Reload()
+	} else {
+		now.Cfg, err = config.Load(e.ConfigPath)
+	}
+	if err != nil || now.Cfg == nil {
+		return "", &halt{kind: "settings", text: "Outis can’t read its settings any more"}
+	}
+	current, err := now.Cfg.GetProfile(p.ID)
+	if err != nil {
+		return "", &halt{kind: "profile", text: fmt.Sprintf("profile %q no longer exists", p.ID)}
+	}
+	switch {
+	case now.Cfg.IsManualSend():
+		return "", &halt{kind: "settings", text: "Outis is now set to let you send mail yourself"}
+	case now.Cfg.Options.DryRun:
+		return "", &halt{kind: "settings", text: "options.dry_run is now on"}
+	}
+	if !ignoreLimit {
+		limit := EffectiveDailyLimit(now.Cfg)
+		sent, err := now.SentToday(current)
+		if err != nil {
+			return "", &halt{kind: "history", text: "Outis can’t read its history"}
+		}
+		if sent >= limit {
+			return "", &halt{text: "daily limit", limit: limit}
+		}
+	}
+	// left out already at the start means the person named it
+	if excludedBy(now.Cfg, b) && !excludedBy(e.Cfg, b) {
+		return "It was excluded in Settings meanwhile.", nil
+	}
+	return "", nil
+}
+
+func excludedBy(c *config.Config, b broker.Broker) bool {
+	names := lowerSet(c.Options.ExcludedBrokers, false)
+	return names[strings.ToLower(b.ID)] || names[strings.ToLower(b.Name)] ||
+		lowerSet(c.SkippedCategories(nil, nil), true)[strings.ToLower(b.Category)] || !b.InRegions(broker.Set(c.Options.Regions))
 }

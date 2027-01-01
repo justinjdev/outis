@@ -13,6 +13,7 @@ import (
 
 	"github.com/justinjdev/outis/internal/aireply"
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/email"
 )
 
 // HistoryUnreadable is why nothing is sent without the history.
@@ -29,6 +30,9 @@ type Letter struct {
 	// Held means the company answered and its reply is being handled, so the
 	// whole letter must not go out again yet. Waiting is then set too.
 	Held bool
+	// Interrupted means Outis ended while it sent this letter, or could not
+	// record it, so it may already have gone. Waiting is then set too.
+	Interrupted bool
 }
 
 // LetterList is what the Letters page shows of the operators.
@@ -50,7 +54,9 @@ func (e *Env) Letters(p config.NamedProfile) (LetterList, error) {
 		return l, unreadable(err)
 	}
 	var held []string
+	var started map[string]time.Time
 	if e.Store != nil {
+		started = e.Store.UnrecordedSendsSince("broker", p.ID)
 		if held, err = aireply.Holding(e.Cfg, e.Store, p, time.Now()); err != nil {
 			return l, unreadable(err)
 		}
@@ -59,9 +65,10 @@ func (e *Env) Letters(p config.NamedProfile) (LetterList, error) {
 	_, _ = fmt.Fprintf(h, "%q %q", p.ID, e.Cfg.EmailForProfile(p).From)
 	for _, b := range rows {
 		isHeld := slices.Contains(held, b.ID)
-		b.Waiting = b.Waiting || isHeld
+		interrupted := !started[b.ID].IsZero() || email.SentButUnrecorded(p.ID, b.ID)
+		b.Waiting = b.Waiting || isHeld || interrupted
 		if !CanWrite(b) {
-			l.Others = append(l.Others, Letter{BrokerWithStatus: b, Held: isHeld})
+			l.Others = append(l.Others, Letter{BrokerWithStatus: b, Held: isHeld, Interrupted: interrupted})
 			continue
 		}
 		msg, err := e.LetterFor(p, b.Broker).Render(e.Engine, p.Profile, b.Broker)

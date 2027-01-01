@@ -38,7 +38,7 @@
             location.replace('/letters?job=' + encodeURIComponent(job));
             return;
         }
-        $('letters-count').textContent = `${detail.sent + detail.failed} of ${detail.total} done`;
+        $('letters-count').textContent = detail.stopping ? 'Stopping once the letter being sent is done.' : `${detail.sent + detail.failed} of ${detail.total} done`;
         $('letters-bar').style.width = detail.progress + '%';
     });
     $('letters-stop').addEventListener('click', () => fetch(`/api/job/${job}/cancel`, {method: 'POST'}));
