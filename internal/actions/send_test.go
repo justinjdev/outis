@@ -204,6 +204,17 @@ func TestStartSendRefusals(t *testing.T) {
 	}
 }
 
+// The caller read the profile before somebody saved it.
+func TestStartSendUsesTheProfileOfTheJob(t *testing.T) {
+	relay := smtptest.Start(t)
+	e := sendEnv(t, relay)
+	old, shown := person(e), letters(t, e).Shown
+	save(t, e, func(c *config.Config) { c.Profiles[0].Address = "1 Made-up Street" })
+	if _, err := e.StartSend(old, broker.OperatorIDs[:1], shown, NewJobManager()); refusal(err) != Changed {
+		t.Errorf("err = %v", err)
+	}
+}
+
 // answeredByHand gives e a request of 40 days ago whose answer the person wrote
 // back to, so a second whole letter must wait.
 func answeredByHand(t *testing.T, e *Env, id string) {

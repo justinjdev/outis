@@ -17,6 +17,7 @@ import (
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/email"
 	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/template"
 )
 
 // sendTimeout bounds one letter.
@@ -86,14 +87,42 @@ func (e *Env) StartSend(p config.NamedProfile, ids []string, shown string, jobs 
 	if err := e.CanSend(p); err != nil {
 		return nil, err
 	}
-	return e.StartJob(p, func() ([]BrokerWithStatus, error) { return e.Due(p, ids, shown) }, false, jobs)
+	p, err := e.Cfg.GetProfile(p.ID) // the one the job writes for; the caller's may be older
+	if err != nil {
+		return nil, Refusal{Invalid, err.Error()}
+	}
+	run, err := e.fixed()
+	if err != nil {
+		return nil, err
+	}
+	return run.StartJob(p, func() ([]BrokerWithStatus, error) { return run.Due(p, ids, shown) }, false, jobs)
+}
+
+// fixed is e with a template engine of its own, set up from e.Cfg. The web
+// server's one follows every change of the settings.
+func (e *Env) fixed() (*Env, error) {
+	engine, err := template.NewEngine()
+	if err == nil {
+		err = engine.UseConfig(e.Cfg)
+	}
+	if err != nil {
+		return nil, Refusal{Blocked, "Nothing was sent. Could not write the letters: " + err.Error()}
+	}
+	own := *e
+	own.Engine = engine
+	return &own, nil
 }
 
 // StartJob sends to the companies pick returns, in the background and within
 // the daily limit unless ignoreLimit. pick runs only once the mail lock is
 // held, so it sees every letter another send or process wrote before; the job
-// keeps the lock until its last letter is recorded.
+// keeps the lock until its last letter is recorded. All its letters are written
+// under e.Cfg, whatever is saved meanwhile.
 func (e *Env) StartJob(p config.NamedProfile, pick func() ([]BrokerWithStatus, error), ignoreLimit bool, jobs *JobManager) (*Job, error) {
+	run, err := e.fixed()
+	if err != nil {
+		return nil, err
+	}
 	release, err := e.Hold(p.ID)
 	if err != nil {
 		var r Refusal
@@ -118,7 +147,6 @@ func (e *Env) StartJob(p config.NamedProfile, pick func() ([]BrokerWithStatus, e
 	}
 	job.IgnoreLimit = ignoreLimit
 	job.Locked(func() { job.sending = true })
-	run := *e // the caller may go on to change its own
 	started = true
 	jobs.sends.Go(func() {
 		defer release()
@@ -314,7 +342,8 @@ func (l leftOut) Is(target error) bool { return target == history.ErrMayHaveGone
 
 // recheck reads the settings again before the letter to b, since a send can
 // take hours: why b gets none, or why nobody does any more. What the letters
-// say stays as it was approved.
+// say does not change: the job has its profile, settings and template engine
+// from the start, see fixed.
 func (e *Env) recheck(p config.NamedProfile, b broker.Broker, ignoreLimit bool) (string, *halt) {
 	now := *e
 	var err error
