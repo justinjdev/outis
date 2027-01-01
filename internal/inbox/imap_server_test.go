@@ -213,7 +213,8 @@ func TestScanAndStoreArchives(t *testing.T) {
 	}
 }
 
-// A reply that could not be stored stays in INBOX for the next scan.
+// A reply that could not be stored stays in INBOX for the next scan, and the
+// scan says so.
 func TestScanAndStoreKeepsUnstoredInInbox(t *testing.T) {
 	f := newIMAPFixture(t, false)
 	f.cfg.AutoArchive = true
@@ -226,7 +227,7 @@ func TestScanAndStoreKeepsUnstoredInInbox(t *testing.T) {
 	}
 	_ = store.Close()
 	res, err := m.ScanAndStore(context.Background(), store, ScanOptions{Days: 7})
-	if err != nil || res.Archived != 0 || f.Count(t, "INBOX") != before {
+	if !errors.Is(err, ErrNotStored) || res.Archived != 0 || f.Count(t, "INBOX") != before {
 		t.Errorf("result %+v, %v; INBOX %d, was %d", res, err, f.Count(t, "INBOX"), before)
 	}
 }

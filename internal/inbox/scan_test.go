@@ -4,6 +4,7 @@
 package inbox
 
 import (
+	"database/sql"
 	"path/filepath"
 	"testing"
 	"time"
@@ -284,10 +285,11 @@ func TestRecordReplyKeepsWhatIsKnownOfTheSender(t *testing.T) {
 		want               history.SenderCheck
 		held               bool
 	}{
-		"failed, unclear":  {"Hello there.", "mx.example; dmarc=fail", "", false, history.SenderUnconfirmed, false},
-		"failed, rescan":   {"Hello there.", "mx.example; dmarc=fail", "", true, history.SenderUnconfirmed, false},
+		"failed, unclear":  {"Hello there.", "mx.example; dmarc=fail", "", false, history.SenderFailed, false},
+		"failed, rescan":   {"Hello there.", "mx.example; dmarc=fail", "", true, history.SenderFailed, false},
 		"nothing, refusal": {"We cannot process your request and have to deny it.", "", "", false, history.SenderUnconfirmed, false},
 		"failed, final":    {"We have deleted your personal data from our systems.", "mx.example; dmarc=fail", "", false, history.SenderUnconfirmed, true},
+		"no result":        {"Hello there.", "mx.example; dmarc=none; dkim=pass header.d=helpdesk.example", "", false, history.SenderUnconfirmed, false},
 		"passed":           {"Hello there.", "mx.example; dmarc=pass", "", false, history.SenderConfirmed, false},
 		"in our thread":    {"Hello there.", "", "<letter@example.com>", false, history.SenderConfirmed, false},
 	} {
@@ -312,5 +314,43 @@ func TestRecordReplyKeepsWhatIsKnownOfTheSender(t *testing.T) {
 		if len(all) != 1 || all[0].Sender != c.want || all[0].Unverified != c.held {
 			t.Errorf("%s: %+v", name, all)
 		}
+	}
+}
+
+// A reply is stored with what follows from it, or not at all: the next scan
+// only takes up what isn't stored.
+func TestRecordReplyKeepsAllOrNothing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	store, err := history.NewStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if err := store.Add(&history.Record{ProfileID: "jane", BrokerID: "acme", Status: history.StatusSent, SentAt: time.Now().Add(-time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	e := &Email{BrokerID: "acme", Subject: "Re", Body: "Please submit your request through our online form.", ReceivedAt: time.Now()}
+	if _, err := db.Exec(`CREATE TRIGGER stop BEFORE UPDATE ON removal_requests BEGIN SELECT RAISE(ABORT, 'made-up'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, outcome, err := RecordReply(store, e, false); err == nil || outcome != ReplySeen {
+		t.Errorf("%v, %v", outcome, err)
+	}
+	if got, _ := store.GetAllBrokerResponses(); len(got) != 0 {
+		t.Errorf("half stored: %+v", got)
+	}
+	if _, err := db.Exec(`DROP TRIGGER stop`); err != nil {
+		t.Fatal(err)
+	}
+	if _, outcome, err := RecordReply(store, e, false); err != nil || outcome != ReplyNew {
+		t.Errorf("again: %v, %v", outcome, err)
+	}
+	if got, _ := store.LatestRequests("jane"); got[0].PipelineStatus != history.PipelineFormRequired {
+		t.Errorf("request %s", got[0].PipelineStatus)
 	}
 }

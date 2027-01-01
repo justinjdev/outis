@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 )
 
@@ -306,11 +305,13 @@ func (s *Store) answersLatest(r *BrokerResponse) (bool, error) {
 func (s *Store) StageAfter(profileID, brokerID string, act func(*Store) error) (now, after PipelineStatus, err error) {
 	err = s.foretell(func(t *Store) error {
 		stage := func() (PipelineStatus, error) {
-			latest, err := t.LatestRequests(profileID)
-			if i := slices.IndexFunc(latest, func(q Record) bool { return q.BrokerID == brokerID }); i >= 0 {
-				return latest[i].PipelineStatus, err
+			var at sql.NullString
+			err := t.queryRow(`SELECT pipeline_status FROM removal_requests WHERE profile_id = ? AND broker_id = ? ORDER BY sent_at DESC, id DESC LIMIT 1`,
+				normalizeProfileID(profileID), brokerID).Scan(&at)
+			if errors.Is(err, sql.ErrNoRows) {
+				err = nil
 			}
-			return "", err
+			return PipelineStatus(at.String), err
 		}
 		var err error
 		if now, err = stage(); err != nil {

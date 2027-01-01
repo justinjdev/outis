@@ -148,8 +148,10 @@ func TestNoDataMigrationConcurrentStores(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if calls.Load() != 1 {
-		t.Fatalf("classifier ran %d times", calls.Load())
+	// both may read the replies, as that holds no lock, but one applies it
+	got, err := a.GetAllBrokerResponses()
+	if err != nil || calls.Load() > 2 || len(got) != 1 || got[0].ResponseType != "no_data_held" {
+		t.Fatalf("classifier ran %d times: %+v, %v", calls.Load(), got, err)
 	}
 }
 
@@ -307,6 +309,22 @@ func TestResolveNoDataCases(t *testing.T) {
 func TestResolveNoDataNoRepliesIsNoop(t *testing.T) {
 	s := newTestStore(t)
 	if err := s.ResolveFinalReply("default", "nobody", true); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Reading every stored reply can take minutes; other writers must not wait.
+func TestNoDataMigrationClassifiesWithoutALock(t *testing.T) {
+	s := newTestStore(t)
+	if err := s.AddBrokerResponse(&BrokerResponse{ProfileID: "a", BrokerID: "acme", ResponseType: "rejected", EmailBody: "Raw body", ReceivedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MigrateNoData(func(BrokerResponse) (bool, float64, bool) {
+		if err := s.Add(&Record{ProfileID: "a", BrokerID: "beta", Status: StatusSent, SentAt: time.Now()}); err != nil {
+			t.Errorf("a send could not be stored meanwhile: %v", err)
+		}
+		return true, 0.85, false
+	}); err != nil {
 		t.Fatal(err)
 	}
 }

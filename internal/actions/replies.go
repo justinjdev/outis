@@ -524,7 +524,8 @@ type Filing struct {
 	Sender    history.SenderCheck
 	Follows   []string // what Outis does differently from then on
 
-	stored *history.BrokerResponse // the company's reply that counts as the same
+	stored     *history.BrokerResponse // the company's reply that counts as the same
+	classified inbox.ClassifiedResponse
 }
 
 // errStored says what to do, because the email stays in the unmatched list.
@@ -578,7 +579,8 @@ func (e *Env) planFiling(ctx context.Context, m *inbox.Monitor, p config.NamedPr
 		return Filing{}, err
 	}
 	f.Wrote = req.ID != 0
-	f.Type = inbox.ClassifyResponse(&f.Email).Type
+	f.classified = inbox.ClassifyResponse(&f.Email)
+	f.Type = f.classified.Type
 	f.Sender = inbox.CheckSender(e.Store, f.ProfileID, &f.Email)
 	if f.stored, err = filed(e.Store, f); err != nil || f.stored != nil {
 		return f, err
@@ -608,11 +610,13 @@ func filed(store *history.Store, f Filing) (*history.BrokerResponse, error) {
 // chose the company, so what it says counts. Whether the sender was confirmed
 // stays on record.
 func (e *Env) File(f Filing) error {
-	return e.signed(f.ProfileID, f.Broker.ID, func() error { return file(e.Store, f) })
+	return e.signed(f.ProfileID, f.Broker.ID, func() error {
+		return e.Store.Atomically(func(t *history.Store) error { return file(t, f) })
+	})
 }
 
 func file(store *history.Store, f Filing) error {
-	_, outcome, err := inbox.RecordReplyForProfile(store, &f.Email, f.ProfileID, false)
+	_, outcome, err := inbox.RecordClassified(store, f.classified, f.ProfileID, false)
 	if err != nil {
 		return err
 	}

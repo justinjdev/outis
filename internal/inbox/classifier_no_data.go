@@ -74,8 +74,8 @@ func OwnText(content string) string {
 // noDataVerdict returns a separate, conservative terminal verdict. Generic
 // acknowledgments and footer URLs don't outweigh a clear no-records reply;
 // competing instructions, a refusal, or a deletion claim require review.
+// content is the sender's own text (OwnText).
 func noDataVerdict(subject, content string) (matched, review bool) {
-	content = noDataReplyText(content)
 	bodyMatch := anyPattern(noDataPatterns, content)
 	matched = bodyMatch || anyPattern(subjectNoDataPatterns, subject)
 	if !matched {

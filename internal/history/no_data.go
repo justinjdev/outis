@@ -35,6 +35,23 @@ func (s *Store) MigrateNoData(classify NoDataClassifier) error {
 			return nil
 		}
 	}
+	// classifying can take long, so it is done before anything is locked
+	replies, err := s.queryBrokerResponses(`SELECT ` + brokerResponseCols + ` FROM broker_responses ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	type verdict struct {
+		BrokerResponse
+		confidence float64
+		review     bool
+	}
+	var noData []verdict
+	for _, r := range replies {
+		if matched, confidence, review := classify(r); matched {
+			noData = append(noData, verdict{r, confidence, review})
+		}
+	}
+
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -54,32 +71,9 @@ func (s *Store) MigrateNoData(classify NoDataClassifier) error {
 	if n == 0 {
 		return nil
 	}
-
-	rows, err := tx.Query(`SELECT ` + brokerResponseCols + ` FROM broker_responses ORDER BY id`)
-	if err != nil {
-		return err
-	}
-	var replies []BrokerResponse
-	for rows.Next() {
-		r, err := scanBrokerResponse(rows)
-		if err != nil {
-			_ = rows.Close()
-			return err
-		}
-		replies = append(replies, *r)
-	}
-	err = rows.Err()
-	_ = rows.Close()
-	if err != nil {
-		return err
-	}
-	for _, r := range replies {
-		matched, confidence, review := classify(r)
-		if !matched {
-			continue
-		}
+	for _, r := range noData {
 		if _, err := tx.Exec(`UPDATE broker_responses SET response_type = 'no_data_held', confidence = CASE WHEN unverified = 1 THEN min(?, 0.5) ELSE ? END,
-			needs_review = CASE WHEN unverified = 1 THEN 1 ELSE ? END WHERE id = ? AND profile_id = ?`, confidence, confidence, review, r.ID, r.ProfileID); err != nil {
+			needs_review = CASE WHEN unverified = 1 THEN 1 ELSE ? END WHERE id = ? AND profile_id = ? AND response_type = ?`, r.confidence, r.confidence, r.review, r.ID, r.ProfileID, r.ResponseType); err != nil {
 			return err
 		}
 	}
@@ -119,7 +113,7 @@ func (s *Store) ResolveFinalReply(profileID, brokerID string, reclassified bool)
 }
 
 func resolveFinalReply(tx *sql.Tx, profileID, brokerID string, upgrading bool) error {
-	replyRows, err := tx.Query(`SELECT `+brokerResponseCols+` FROM broker_responses WHERE profile_id = ? AND broker_id = ?`, profileID, brokerID)
+	replyRows, err := tx.Query(`SELECT `+brokerResponseColsNoBody+` FROM broker_responses WHERE profile_id = ? AND broker_id = ?`, profileID, brokerID)
 	if err != nil {
 		return err
 	}

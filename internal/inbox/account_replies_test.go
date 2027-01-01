@@ -56,7 +56,7 @@ func TestRecordAccountRepliesBranches(t *testing.T) {
 		{UID: 7, InReplyTo: "<abc@outis>", From: "tickets@zendesk.example", FromDomain: "zendesk.example", Subject: "Re: deletion",
 			HTMLBody: "<p>We have deleted your account.</p>", ReceivedAt: now},
 	}
-	if n := m.recordAccountReplies(s, matcher, emails); n != 1 {
+	if n, _ := m.recordAccountReplies(s, matcher, emails); n != 1 {
 		t.Fatalf("fresh = %d, want 1", n)
 	}
 	got, err := s.AccountReplies("jane", "kick")
@@ -69,7 +69,7 @@ func TestRecordAccountRepliesBranches(t *testing.T) {
 	if !strings.HasPrefix(got[0].MessageID, "sha256:") {
 		t.Errorf("message id = %q, want sha256 key", got[0].MessageID)
 	}
-	if n := m.recordAccountReplies(s, matcher, emails); n != 0 {
+	if n, _ := m.recordAccountReplies(s, matcher, emails); n != 0 {
 		t.Errorf("replay stored %d again", n)
 	}
 }
@@ -81,7 +81,7 @@ func TestRecordAccountRepliesStoreFailureAndTidyFailure(t *testing.T) {
 	e := Email{UID: 3, MessageID: "<r1@kick>", InReplyTo: "<abc@outis>", From: "t@z.example", FromDomain: "z.example",
 		Subject: "Re", Body: "deleted your account", ReceivedAt: time.Now()}
 	// the tidy error is logged; the reply is still counted and stored
-	if n := m.recordAccountReplies(s, matcher, []Email{e}); n != 1 {
+	if n, _ := m.recordAccountReplies(s, matcher, []Email{e}); n != 1 {
 		t.Fatalf("fresh = %d, want 1", n)
 	}
 	if got, _ := s.AccountReplies("jane", "kick"); len(got) != 1 {
@@ -89,7 +89,7 @@ func TestRecordAccountRepliesStoreFailureAndTidyFailure(t *testing.T) {
 	}
 	_ = s.Close()
 	e.MessageID = "<r2@kick>"
-	if n := m.recordAccountReplies(s, matcher, []Email{e}); n != 0 {
+	if n, _ := m.recordAccountReplies(s, matcher, []Email{e}); n != 0 {
 		t.Errorf("closed store counted %d", n)
 	}
 }

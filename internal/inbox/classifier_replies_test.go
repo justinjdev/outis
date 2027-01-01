@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // testdata/broker_replies.json: wording lifted from real broker replies, with
@@ -78,6 +79,51 @@ func TestAcknowledgmentQuotingOurLetterStaysPending(t *testing.T) {
 		got := ClassifyResponse(&Email{Subject: "Re: Erasure request", Body: body})
 		if got.Type != ResponsePending {
 			t.Errorf("%s: got %s (review=%v), want pending", name, got.Type, got.NeedsReview)
+		}
+	}
+}
+
+func TestLongEmails(t *testing.T) {
+	filler := strings.Repeat("Our offices are open on weekdays from nine to five.\n", 20000) // 1 MB
+	const done, working = "We have deleted your personal data from our systems.\n", "We have received your request and are processing it.\n"
+	for name, c := range map[string]struct {
+		e      Email
+		want   ResponseType
+		review bool
+	}{
+		"final answer first":    {Email{Body: done + filler}, ResponseSuccess, true},
+		"no data first":         {Email{Body: "We do not hold any personal data about you.\n" + filler}, ResponseNoData, true},
+		"refusal first":         {Email{Body: "We cannot process your request and have to deny it.\n" + filler}, ResponseRejected, true},
+		"working first":         {Email{Body: working + filler}, ResponsePending, false},
+		"nothing said":          {Email{Body: filler}, ResponseUnknown, true},
+		"web page, long styles": {Email{HTMLBody: "<html><style>" + filler + "</style><p>" + working + "</p></html>"}, ResponsePending, false},
+		"the same as its text":  {Email{Body: "<html><style>" + filler + "</style><p>" + working + "</p></html>"}, ResponsePending, false},
+		"short":                 {Email{Body: done}, ResponseSuccess, false},
+		"long subject":          {Email{Subject: strings.Repeat("a ", 30000), Body: done}, ResponseSuccess, true},
+		"link at the end":       {Email{Body: filler + "https://acme.example/opt-out"}, ResponseFormRequired, false},
+	} {
+		got := ClassifyResponse(&c.e)
+		if got.Type != c.want || got.NeedsReview != c.review || c.review && got.Confidence > 0.5 {
+			t.Errorf("%s: %s, review %v, confidence %v", name, got.Type, got.NeedsReview, got.Confidence)
+		}
+		if text := textOf(&c.e); len(text.content) > maxReadText || len(text.own) > maxReadText || len(text.subject) > maxReadSubject {
+			t.Errorf("%s: reads %d, %d and %d bytes", name, len(text.subject), len(text.content), len(text.own))
+		}
+	}
+	// wherever the cut falls, characters stay whole
+	for i := range 4 {
+		if text := textOf(&Email{Body: strings.Repeat("a", i) + strings.Repeat("\U0001F600", maxReadText)}); !utf8.ValidString(text.content) || !text.cut {
+			t.Errorf("cut inside a character after %d", i)
+		}
+	}
+}
+
+func TestNegationFarIntoTheText(t *testing.T) {
+	for negation, want := range map[string]int{"not ": 0, "never, as " + strings.Repeat("ü", 30) + " ": 0, "not. ": 1, "not " + strings.Repeat("ü", 41) + " ": 1} {
+		for _, before := range []string{"", strings.Repeat("ü ", 2000)} {
+			if n := min(countSuccess(successPatterns, before+negation+"successfully deleted"), 1); n != want {
+				t.Errorf("%q after %d bytes: %d", negation, len(before), n)
+			}
 		}
 	}
 }

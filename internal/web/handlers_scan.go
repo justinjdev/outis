@@ -201,6 +201,9 @@ func writeInboxError(w http.ResponseWriter, failed string, err error) {
 	if _, ok := errors.AsType[actions.InboxError](err); ok {
 		failed = "Failed to connect to inbox:"
 	}
+	if errors.Is(err, inbox.ErrNotStored) {
+		failed = `<span translate="no" lang="en">The mailbox was read, but not everything was kept:</span>`
+	}
 	writeScanAlert(w, "error", failed, err.Error())
 }
 

@@ -119,9 +119,9 @@ func loadAccountMatcher(store *history.Store, days int) (*accountMatcher, error)
 func (m *accountMatcher) matches(e Email) bool { _, _, ok := m.matchHow(e); return ok }
 
 // recordAccountReplies stores the replies among emails (mail of the configured
-// folder) and tidies the certain ones. It returns the number of new replies.
-func (m *Monitor) recordAccountReplies(store *history.Store, matcher *accountMatcher, emails []Email) int {
-	fresh := 0
+// folder) and tidies the certain ones. It returns the number of new replies, and
+// why others could not be stored.
+func (m *Monitor) recordAccountReplies(store *history.Store, matcher *accountMatcher, emails []Email) (fresh int, failed []error) {
 	var uids []uint32
 	for i := range emails {
 		e := &emails[i]
@@ -142,7 +142,7 @@ func (m *Monitor) recordAccountReplies(store *history.Store, matcher *accountMat
 		isNew, err := store.AddAccountReplyIfNew(&history.AccountReply{RequestID: req.ID, MessageID: replyKey(e), From: e.From,
 			Subject: e.Subject, Body: body, Type: string(c.Type), ConfirmURL: c.ConfirmURL, FormURL: c.FormURL, ReceivedAt: e.ReceivedAt})
 		if err != nil {
-			log.Printf("Warning: failed to store reply to %s: %v", req.PlatformID, err)
+			failed = append(failed, fmt.Errorf("%s: %w", req.PlatformID, err))
 			continue // stays in the inbox for the next scan
 		}
 		if isNew {
@@ -157,7 +157,7 @@ func (m *Monitor) recordAccountReplies(store *history.Store, matcher *accountMat
 			log.Printf("Warning: could not tidy account replies: %v", err)
 		}
 	}
-	return fresh
+	return fresh, failed
 }
 
 // replyKey identifies a reply for the dedupe: its Message-ID, or a hash when

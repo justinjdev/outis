@@ -581,6 +581,27 @@ func TestFileReplyOfAStoredEmail(t *testing.T) {
 	}
 }
 
+// Classifying can take seconds, so neither the preview nor the filing may do it
+// again while it holds the database.
+func TestFilingUsesThePlannedReading(t *testing.T) {
+	e, p, srv := filingEnv(t)
+	deliver(t, srv, "a@onetrust.com", "noreply@onetrust.com", "Your request", "We have deleted your personal data from our systems.")
+	f, err := e.PlanFiling(context.Background(), p, 30, "a@onetrust.com", "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Type, f.classified.Type = inbox.ResponseRejected, inbox.ResponseRejected
+	if said, err := e.filingFollows(p, e.request(t, "acme"), f); err != nil || strings.Contains(strings.Join(said, " "), "finished") {
+		t.Errorf("the preview read it again: %q, %v", said, err)
+	}
+	if err := e.File(f); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.Store.GetBrokerResponses("default", "", false, -1); len(got) != 1 || got[0].ResponseType != "rejected" {
+		t.Errorf("filing read it again: %+v", got)
+	}
+}
+
 // What the box says follows must be what filing or sorting then does.
 func TestFollowsMatchesTheOutcome(t *testing.T) {
 	bodies := map[string]string{
@@ -612,7 +633,8 @@ func TestFollowsMatchesTheOutcome(t *testing.T) {
 						var act func() error
 						if filing {
 							f := Filing{ProfileID: "default", Broker: broker.Broker{ID: id}, Email: inbox.Email{MessageID: "<" + id + ">", From: "noreply@onetrust.com", Subject: "Your request", Body: body, ReceivedAt: time.Now().Add(-ago), BrokerID: id, ManualMatch: true}}
-							if f.Type = inbox.ClassifyResponse(&f.Email).Type; string(f.Type) != kind {
+							f.classified = inbox.ClassifyResponse(&f.Email)
+							if f.Type = f.classified.Type; string(f.Type) != kind {
 								t.Fatalf("%q counts as %s", body, f.Type)
 							}
 							var err error
