@@ -152,6 +152,7 @@ func scanAccountRequests(s *Store, where string, args ...any) ([]AccountRequest,
 			&r.Status, &r.Error, &r.SentAt, &r.ReplyType); err != nil {
 			return nil, err
 		}
+		r.SentAt = localTime(r.SentAt)
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -202,6 +203,7 @@ func (s *Store) AccountReplies(profileID, platformID string) ([]AccountReply, er
 		if err := rows.Scan(&p.ID, &p.RequestID, &p.MessageID, &p.From, &p.Subject, &p.Body, &p.Type, &p.ConfirmURL, &p.FormURL, &p.ReceivedAt); err != nil {
 			return nil, err
 		}
+		p.ReceivedAt = localTime(p.ReceivedAt)
 		out = append(out, p)
 	}
 	return out, rows.Err()

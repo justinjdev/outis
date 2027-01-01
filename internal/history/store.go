@@ -148,6 +148,16 @@ func boolInt(b bool) int {
 	return 0
 }
 
+// localTime is a stored time as read back: the same instant in the computer's
+// zone, so that the day a letter or a page names, and a deadline counted from
+// it, is the day it was for the person. The zero time stays as it is.
+func localTime(t time.Time) time.Time {
+	if t.IsZero() {
+		return t
+	}
+	return t.Local()
+}
+
 // parseSQLiteTime reads a DATETIME that came back as text, as aggregates like
 // MAX() return it. modernc.org/sqlite writes time.Time's String(), whose
 // " m=..." monotonic suffix time.Parse rejects, so that is cut off first.
@@ -165,7 +175,7 @@ func parseSQLiteTime(s string) (time.Time, error) {
 	} {
 		var t time.Time
 		if t, err = time.Parse(layout, s); err == nil {
-			return t, nil
+			return localTime(t), nil
 		}
 	}
 	return time.Time{}, err

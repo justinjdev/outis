@@ -72,7 +72,7 @@ func TestReclassifyCountsEveryOutcome(t *testing.T) {
 
 func TestDashboardListsRecentRequestsWithDates(t *testing.T) {
 	s := smokeServer(t)
-	sent := time.Date(2026, time.March, 5, 14, 0, 0, 0, time.UTC)
+	sent := time.Date(2026, time.March, 5, 14, 0, 0, 0, time.Local)
 	if err := s.historyStore.Add(&history.Record{ProfileID: "default", BrokerID: "acme", BrokerName: "Acme Data", Email: "privacy@acme.example", Template: "gdpr", Status: history.StatusSent, SentAt: sent}); err != nil {
 		t.Fatal(err)
 	}

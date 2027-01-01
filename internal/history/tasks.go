@@ -41,7 +41,7 @@ func scanTask(row scanner) (PendingTask, error) {
 	err := row.Scan(&t.ID, &t.ProfileID, &t.BrokerID, &t.BrokerName, &t.TaskType, &formURL, &screenshot,
 		&state, &notes, &t.Status, &created, &t.OpenedAt, &t.CompletedAt, &t.Actor, &t.ReviewReason)
 	t.FormURL, t.ScreenshotPath, t.BrowserState, t.Notes = formURL.String, screenshot.String, state.String, notes.String
-	t.CreatedAt = created.Time
+	t.CreatedAt, t.OpenedAt.Time, t.CompletedAt.Time = localTime(created.Time), localTime(t.OpenedAt.Time), localTime(t.CompletedAt.Time)
 	return t, err
 }
 
@@ -152,6 +152,7 @@ func (s *Store) GetFormsWithStatus(profileID string) ([]FormWithStatus, error) {
 		if err := rows.Scan(&f.ResponseID, &f.BrokerID, &f.BrokerName, &f.FormURL, &f.EmailSubject, &f.DetectedAt, &f.TaskID, &taskStatus); err != nil {
 			return nil, fmt.Errorf("failed to scan form: %w", err)
 		}
+		f.DetectedAt = localTime(f.DetectedAt)
 		if seen[f.BrokerID] {
 			continue
 		}
