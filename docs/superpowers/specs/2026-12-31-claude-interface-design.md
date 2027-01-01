@@ -46,16 +46,16 @@ The box comes from Outis, not from Claude. Claude can't write its text or answer
 
 ## What works where
 
-From Anthropic's and Claude Code's documentation, read on 2026-12-31:
+From Anthropic's and Claude Code's documentation, and a test with a throwaway server on 2026-12-31:
 
 | Where | Can reach Outis | Shows the box |
 |---|---|---|
-| Claude Code, terminal or the desktop app's Code tab | Yes | Yes |
-| Claude desktop app, normal chat | Yes, as a local extension | **Not stated.** The page describes servers on the internet. To be tested first |
+| Claude Code, terminal or the desktop app's Code tab | Yes | Yes, but only about three lines of it, in any window size, with no way to see the rest (tested in the terminal, version 2.1.358) |
+| Claude desktop app, normal chat | Yes, as a local extension | No (tested) |
 | Cowork, `claude -p`, scheduled runs | Not planned for | No |
 | claude.ai, phone | No | n/a |
 
-Where there is no box, the same approval waits on Outis's Automation page, as it does today.
+Where there is no box, or what you approve doesn't fit in three lines, Outis opens its Automation page with the whole thing and you click there. That is the normal way to approve a reply. Counts of letters and short settings changes fit in the box.
 
 ## Approaches
 
@@ -86,7 +86,7 @@ A setting not listed in the code as harmless needs the box, so a new one is safe
 ## The box
 
 - It says who it goes to, from which address, how many, and which of your details are included, all worked out by Outis.
-- **Text Claude wrote is always shown whole.** Claude's apps cut the message at 4,000 characters, so a reply over 3,000 goes to the Automation page instead.
+- **Text Claude wrote is always shown whole.** Claude Code hides everything after about three lines, so most replies go to the Automation page instead. Text with hidden characters is refused.
 - **Letters from Outis's own templates** are shown as a count, the companies and the details they carry. Claude shows the full text in the chat first, and the page has it too.
 - You pick Send or Don't send. Nothing is preselected. Closing the box, no answer or an error all mean no.
 - A yes covers exactly what was shown, once, for 15 minutes. If a letter, address or setting changes in between, it asks again.

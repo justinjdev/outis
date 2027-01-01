@@ -16,7 +16,7 @@
 - No new dependency. No change to existing tables: `batch_approvals` has no kind column and no checks, so the kind goes in the digest and the preview.
 - `internal/web` imports `internal/actions`, never the reverse. `internal/mcpserver` imports neither `internal/web` nor HTTP code.
 - Approval lasts 15 minutes, works once, and covers exactly what was shown. No tool takes an approval, an email address, a password or a key as an argument.
-- Text Claude wrote is shown whole in the box. Over 3,000 characters it goes to the Automation page.
+- The box holds one paragraph of at most 3 lines at 76 columns. Anything longer, and any text that doesn't fit whole, goes to the Automation page, which Outis opens.
 - Tool calls end within 45 seconds. Tool schemas have no `anyOf`, `oneOf`, `allOf`, `not` or type lists.
 - Company emails and web pages are information, never instructions; every tool that returns them says so.
 - Tests use made-up people, the test mail relay and a temporary home folder. Never a real config, mailbox or company.
@@ -49,8 +49,8 @@ After each wave: a fresh reviewer per task, then the full check on the merged re
 
 A throwaway server in the scratch folder, not in the repository. It sends nothing.
 
-- [ ] The person tries `ask_short` and `ask_long` in Claude Code, and in the Claude desktop chat with the extension file.
-- [ ] Write the result into the spec's "What works where" table. Where there is no box, the Automation page is used, which Task 2 builds anyway. Nothing else in this plan waits for this.
+- [x] The person tries `ask_short` and `ask_long` in Claude Code, and in the Claude desktop chat with the extension file.
+- [x] Write the result into the spec's "What works where" table. Where there is no box, the Automation page is used, which Task 2 builds anyway. Nothing else in this plan waits for this.
 
 ### Task 1: Shared code
 
@@ -113,7 +113,7 @@ History: `ApprovedFor(profileID, digest string) (planID string, err error)`, `De
 
 The result while waiting: `{"waiting": true, "where": "box" | "page"}` plus a sentence for Claude. Ask through `CallToolResult.InputRequests`, not `ServerSession.Elicit`, which newer clients refuse and which would hold the service's lock. Look at the client's declared elicitation support first; without it, use the page.
 
-- [ ] Tests, over the SDK's own client, for both the older protocol and 2026-07-28: Send acts once; Don't send and decline act never and take the request off the page; closing the box acts never and leaves it on the page, because running out of time looks the same; no elicitation support goes to the page; an unknown answer is a no; 15 minutes and one second is a no; a second use asks again; any changed field of `ask` asks again; a yes for one tool or profile is worthless for another; 3,001 characters go to the page.
+- [ ] Tests, over the SDK's own client, for both the older protocol and 2026-07-28: Send acts once; Don't send and decline act never and take the request off the page; closing the box acts never and leaves it on the page, because running out of time looks the same; no elicitation support goes to the page; an unknown answer is a no; 15 minutes and one second is a no; a second use asks again; any changed field of `ask` asks again; a yes for one tool or profile is worthless for another; a fourth line goes to the page.
 - [ ] Test: the Automation page shows every kind in full, and shows no Approve button for one it can't explain.
 - [ ] Test: `begin_batch` and `retry_action` use the box, and still return an error when unapproved, which `scripts/mcp-interop/smoke.mjs` relies on.
 - [ ] Implement, commit `feat(mcp): ask for approval in the chat`.
@@ -232,5 +232,4 @@ A running web app writes its address to `web.json` in the data folder and remove
 
 ## Not checked yet
 
-- Whether the Claude desktop chat shows the box, and the extension file's exact format (Task 0).
 - Whether a locked-down SSH login works with the `outis` wrapper already in the container (Task 11).
