@@ -93,15 +93,18 @@ its history, its passphrase and the one send that runs per profile:
   it runs they work, without restarting the client.
 - If Outis stops during a call, that call fails and says its result is unknown.
   It is never repeated by itself.
-- Several chats can be connected. Each has its own batch and questions.
+- Up to 16 chats can be connected. Each has its own batch and questions.
+- If Outis runs but can't be reached, the tools say why and what to do. For example,
+  after an update both programs must be the same version: restart Outis and the client.
 
 They meet at `claude.sock` in Outis's data folder, a socket file that only your
 user can open. No network port is opened for it. So `--config` must name the same
 file for both. In a container, start `outis mcp` inside it, for example
 `docker exec -i <container> outis mcp`. If Outis can't make the file (the path is
 longer than about 100 characters, or the disk can't hold sockets), it says so in
-one line when it starts and the web app works without it. Of two Outis on one
-folder, the first serves the assistants.
+one line when it starts and in Settings, and the web app works without it. Of two
+Outis on one folder, the first serves the assistants. When it closes, the other
+takes over within a few seconds.
 
 ### Outis in a Proxmox container
 

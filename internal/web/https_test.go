@@ -67,6 +67,7 @@ func TestStartWithHTTPS(t *testing.T) {
 	s.dataDir = t.TempDir()
 	s.ListenHost, s.HTTPS = "0.0.0.0", true
 	s.port, s.RedirectPort = freePort(t), freePort(t)
+	connsEnded := connsEnd(t, s)
 	done := make(chan error, 1)
 	go func() { done <- s.Start() }()
 
@@ -108,6 +109,7 @@ func TestStartWithHTTPS(t *testing.T) {
 	if err := s.Shutdown(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	connsEnded()
 	if err := <-done; err != nil {
 		t.Errorf("Start = %v", err)
 	}

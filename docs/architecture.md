@@ -56,6 +56,8 @@ docs/              reference docs
 run inside `outis serve`: `cmd/outis/link.go` listens on `claude.sock` beside the
 config and gives each connection an `mcpserver.Service` of its own, with its own
 lock, batch and browser pages, on the web server's history store and `JobManager`.
+It holds `claude.lock` meanwhile; a second Outis on the folder waits for that lock.
+`link_pace.go` keeps a chat to 32 open requests.
 So a send belongs to Outis and outlives the connection that started it. On closing,
 the connections end first, then the web requests, then the sends after the letter in
 hand, and the history last. `outis mcp` is `cmd/outis/bridge.go`, which passes lines between the

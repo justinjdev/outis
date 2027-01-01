@@ -24,6 +24,39 @@ func stubOpenBrowser(t *testing.T) func() []string {
 	return func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), opened...) }
 }
 
+// connsEnd returns a wait for the end of s's connections, to call after
+// Shutdown, which does not wait for their goroutines. Those read the clock last,
+// and a later test may change the time zone. Call connsEnd before Start.
+func connsEnd(t *testing.T, s *Server) (wait func()) {
+	t.Helper()
+	var mu sync.Mutex
+	open := 0
+	s.connState = func(_ net.Conn, state http.ConnState) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch state {
+		case http.StateNew:
+			open++
+		case http.StateClosed, http.StateHijacked:
+			open--
+		}
+	}
+	return func() {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+			mu.Lock()
+			n := open
+			mu.Unlock()
+			if n == 0 {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%d connections are still open", n)
+			}
+		}
+	}
+}
+
 func freePort(t *testing.T) int {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -38,6 +71,7 @@ func TestStartServesAndShutsDown(t *testing.T) {
 	opened := stubOpenBrowser(t)
 	s := smokeServer(t)
 	s.port = freePort(t)
+	connsEnded := connsEnd(t, s)
 	done := make(chan error, 1)
 	go func() { done <- s.Start() }()
 
@@ -67,6 +101,7 @@ func TestStartServesAndShutsDown(t *testing.T) {
 	if err := s.Shutdown(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	connsEnded()
 	if err := <-done; err != nil {
 		t.Errorf("Start after Shutdown = %v", err)
 	}

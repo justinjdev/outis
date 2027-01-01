@@ -77,24 +77,24 @@ func runDemo(ctx context.Context, protocol io.Writer, headless bool, chromePath 
 	return err
 }
 
-const notRunning = "Outis isn't running. Open the Outis app, or start its container, then ask again."
-
 // connectAssistant passes messages between in and out and the Outis that runs on
 // configPath's folder, until in ends. It opens no history and sends no mail.
 func connectAssistant(ctx context.Context, in io.Reader, out io.Writer, configPath string, hello linkHello) error {
-	var tooLong atomic.Bool
+	var problem atomic.Value // of the last try, for the person
 	b := &bridge{out: out}
 	b.dial = func() (io.ReadWriteCloser, error) {
 		conn, err := dialLink(configPath, hello)
-		tooLong.Store(errors.Is(err, syscall.EINVAL))
+		if err == nil {
+			problem.Store(whyUnreachable(configPath, errLinkSilent)) // if it ends before its first answer
+		} else {
+			problem.Store(whyUnreachable(configPath, err))
+		}
 		return conn, err
 	}
 	b.absent = func() io.ReadWriteCloser {
 		s := mcpserver.NewAbsent(func() string {
-			if tooLong.Load() {
-				return "Outis can't be reached, because the path of its data folder is too long: " + linkPath(configPath)
-			}
-			return notRunning
+			text, _ := problem.Load().(string)
+			return text
 		})
 		near, far := net.Pipe()
 		go func() { _ = s.MCP.Run(ctx, &mcp.IOTransport{Reader: far, Writer: far}) }()

@@ -403,8 +403,8 @@ func TestClosingOutisFinishesTheLetterInHand(t *testing.T) {
 	}
 }
 
-// Another Outis on the same folder leaves the assistants to the first, and
-// a path without room for a socket costs only the assistants.
+// Another Outis on the same folder leaves the assistants to the first until that
+// one ends, and a path without room for a socket costs only the assistants.
 func TestOutisRunsWithoutTheLink(t *testing.T) {
 	e := operatorsEnv(t, smtptest.Start(t), "1")
 	first := startOutis(t, e)
@@ -412,11 +412,23 @@ func TestOutisRunsWithoutTheLink(t *testing.T) {
 	if !strings.Contains(second.out.String(), "AI assistants can't connect to this Outis: another Outis") {
 		t.Errorf("the second says %s", second.out.String())
 	}
-	second.kill()
+	if card := second.get("/settings"); !strings.Contains(card, "connect to this Outis: another Outis") {
+		t.Error("its Settings page does not say so")
+	}
 	a := startAssistant(t, e, "--profile", "default")
 	if page, problem := a.call("open_page", map[string]any{"page": "letters"}); page["url"] != first.address+"/letters" {
 		t.Errorf("open_page: %v %s", page, problem)
 	}
+	first.kill()
+	waitUntil(t, "the second takes over", func() bool { return strings.Contains(second.out.String(), "can connect to this Outis now") })
+	if card := second.get("/settings"); !strings.Contains(card, "Claude can connect now") {
+		t.Error("its Settings page does not say that it took over")
+	}
+	_, _ = a.cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "get_overview"}) // may fail before the end is noticed
+	if page, problem := a.call("open_page", map[string]any{"page": "letters"}); page["url"] != second.address+"/letters" {
+		t.Errorf("open_page on the second: %v %s", page, problem)
+	}
+	second.kill()
 
 	long := filepath.Join(shortDir(t), strings.Repeat("x", 120))
 	if err := os.Mkdir(long, 0o700); err != nil {
