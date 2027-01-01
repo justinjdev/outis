@@ -10,7 +10,6 @@ import (
 	"html/template"
 	"io"
 	"net/http"
-	"net/mail"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,7 +25,6 @@ import (
 const (
 	aiReadTimeout = 2 * time.Minute // for one mailbox check; the rest waits for the next
 	aiLogSize     = 100
-	aiMaxLimit    = 1000 // US dollars a month
 
 	// How long a letter Outis or the person sent keeps a company off "Needs
 	// you". The law gives a company 60 days for an appeal.
@@ -350,130 +348,4 @@ func aiStanding(review history.AIReview, req *history.Record, now time.Time, gro
 		return groupWaiting, "It said no, and you left it", ""
 	}
 	return group, note, href
-}
-
-// aiLetter is a fixed letter in Settings.
-type aiLetter struct {
-	aireply.Letter
-	Text, Wording string
-	On            bool
-}
-
-type aiChoice struct {
-	aireply.Choice
-	On bool
-}
-
-// aiSettings is the AI replies section of Settings. It never holds the key.
-type aiSettings struct {
-	On, HasKey, Inbox, Texas, Daily bool
-	Spent, Limit, DailyTo, OwnEmail string
-	Letters                         []aiLetter
-	Choices                         []aiChoice
-}
-
-func (s *Server) aiSettings(cfg *config.Config, p config.NamedProfile) aiSettings {
-	ai := cfg.AIReplies
-	v := aiSettings{On: ai.Active(), HasKey: ai.APIKey != "", Inbox: cfg.InboxForProfile(p).Enabled, Texas: p.InTexas(), Daily: !ai.NoDailyEmail, DailyTo: ai.DailyTo, OwnEmail: p.Email,
-		Limit: strconv.FormatFloat(ai.Limit(), 'f', -1, 64), Spent: "an unknown amount"}
-	if s.historyStore != nil {
-		if spent, err := aireply.Spent(s.historyStore, time.Now()); err == nil {
-			v.Spent = fmt.Sprintf("$%.2f", spent)
-		}
-	}
-	for _, l := range aireply.Letters {
-		v.Letters = append(v.Letters, aiLetter{l, aireply.Preview(l.ID, p), aireply.Digest(l.ID), aireply.Approved(cfg, l.ID)})
-	}
-	for _, c := range aireply.Choices() {
-		v.Choices = append(v.Choices, aiChoice{c, slices.Contains(ai.Allow, c.ID)})
-	}
-	return v
-}
-
-// handleSettingsAI changes the AI replies settings. A letter's approval counts
-// only for the wording the page showed.
-func (s *Server) handleSettingsAI(w http.ResponseWriter, r *http.Request) {
-	limitFormBody(w, r)
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "invalid form", http.StatusBadRequest)
-		return
-	}
-	answer := func(msg string, ok bool) {
-		s.renderSettings(w, r, map[string]any{"AIMessage": msg, "AISuccess": ok})
-	}
-	defer s.lockConfig()()
-	cfg := s.getConfig()
-	if cfg == nil || !cfg.HasProfile() {
-		http.Redirect(w, r, "/setup", http.StatusFound)
-		return
-	}
-	newCfg := *cfg
-	ai := &newCfg.AIReplies
-	msg := ""
-	switch r.PostFormValue("action") {
-	case "key":
-		key := strings.TrimSpace(r.PostFormValue("key"))
-		if key == "" || strings.ContainsAny(key, " \t\r\n") {
-			answer("Paste your key first. It is one long word that starts with sk-ant-.", false)
-			return
-		}
-		ai.APIKey, ai.On = key, true
-		msg = "Key saved. Claude reads new replies from the next mailbox check on."
-	case "on":
-		if ai.APIKey == "" {
-			answer("Paste your key first.", false)
-			return
-		}
-		ai.On, msg = true, "On. Claude reads new replies from the next mailbox check on."
-	case "off":
-		ai.On, msg = false, "Off. Nothing goes to Anthropic. Your key stays saved."
-	case "forget":
-		ai.On, ai.APIKey, msg = false, "", "Off, and your key is deleted from this computer."
-	case "approve", "stop":
-		id := r.PostFormValue("letter")
-		if !slices.ContainsFunc(aireply.Letters, func(l aireply.Letter) bool { return l.ID == id }) {
-			http.Error(w, "unknown letter", http.StatusBadRequest)
-			return
-		}
-		digest := aireply.Digest(id)
-		ai.Letters = slices.DeleteFunc(slices.Clone(ai.Letters), func(d string) bool { return d == digest })
-		msg = "Outis no longer sends that letter by itself."
-		if r.PostFormValue("action") == "approve" {
-			if r.PostFormValue("wording") != digest {
-				htmlStatus(w, http.StatusConflict)
-				answer("The letter was not approved. Its wording changed since this page was opened. Read it again.", false)
-				return
-			}
-			ai.Letters = append(ai.Letters, digest)
-			msg = "Approved. Outis sends that letter by itself when it applies."
-		}
-	case "save":
-		limit, err := strconv.ParseFloat(strings.TrimSpace(r.PostFormValue("limit")), 64)
-		if err != nil || !(limit >= 1 && limit <= aiMaxLimit) { // also refuses NaN
-			answer("Nothing was saved. The monthly limit must be between $1 and $1000.", false)
-			return
-		}
-		to := strings.TrimSpace(r.PostFormValue("daily_to"))
-		if a, err := mail.ParseAddress(to); to != "" && (err != nil || a.Address != to) {
-			answer("Nothing was saved. The place for the daily email is not an email address.", false)
-			return
-		}
-		ai.DailyTo = to
-		ai.MonthlyLimit, ai.NoDailyEmail, ai.Allow = limit, r.PostFormValue("daily") == "", nil
-		for _, c := range aireply.Choices() {
-			if slices.Contains(r.PostForm["allow"], c.ID) {
-				ai.Allow = append(ai.Allow, c.ID)
-			}
-		}
-		msg = "Saved."
-	default:
-		http.Error(w, "unknown action", http.StatusBadRequest)
-		return
-	}
-	if err := s.saveConfig(&newCfg); err != nil {
-		answer("Failed to save configuration: "+err.Error(), false)
-		return
-	}
-	s.useConfig(&newCfg)
-	answer(msg, true)
 }
