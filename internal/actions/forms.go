@@ -15,23 +15,43 @@ import (
 // TakesForm reports whether b can only be asked through its own web form, by
 // someone it may know by name.
 func TakesForm(b broker.Broker, us bool) bool {
+	return b.Category != broker.DeviceIDCategory && hasForm(b, us)
+}
+
+// TakesAdIDForm reports whether b knows people only by device and has a form
+// that takes a phone's advertising ID.
+func TakesAdIDForm(b broker.Broker, us bool) bool {
+	return b.Category == broker.DeviceIDCategory && b.TakesAdID && hasForm(b, us)
+}
+
+func hasForm(b broker.Broker, us bool) bool {
 	u, err := url.Parse(b.OptOutURL)
 	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" &&
-		strings.TrimSpace(b.Email) == "" && b.Category != broker.DeviceIDCategory && (!us || b.Region != "eu")
+		strings.TrimSpace(b.Email) == "" && (!us || b.Region != "eu")
 }
 
 // FormRows are the companies for the Forms page. The ones a person left out by
 // name are in left.
 func (e *Env) FormRows(p config.NamedProfile) (rows, left []BrokerWithStatus, err error) {
+	return e.formRows(p, BrokerQuery{ShowExcluded: true}, TakesForm)
+}
+
+// AdIDFormRows is FormRows for the companies TakesAdIDForm picks. Naming the
+// category lifts the default skip, not a person's own excluded_categories.
+func (e *Env) AdIDFormRows(p config.NamedProfile) (rows, left []BrokerWithStatus, err error) {
+	return e.formRows(p, BrokerQuery{ShowExcluded: true, Category: broker.DeviceIDCategory}, TakesAdIDForm)
+}
+
+func (e *Env) formRows(p config.NamedProfile, q BrokerQuery, takes func(broker.Broker, bool) bool) (rows, left []BrokerWithStatus, err error) {
 	us := InUS(p)
 	var named map[string]bool
 	if e.Cfg != nil {
 		named = broker.Set(e.Cfg.Options.ExcludedBrokers)
 	}
-	all, err := e.BrokersFor(p.ID, BrokerQuery{ShowExcluded: true})
+	all, err := e.BrokersFor(p.ID, q)
 	for _, b := range all {
 		switch {
-		case !TakesForm(b.Broker, us):
+		case !takes(b.Broker, us):
 		case !b.Excluded:
 			rows = append(rows, b)
 		case named[strings.ToLower(b.ID)]:

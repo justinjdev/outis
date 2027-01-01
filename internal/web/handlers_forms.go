@@ -56,6 +56,7 @@ type formCompany struct {
 	URL, Search                   string
 	Letter                        string // the company whose letter already names this site
 	Confirmed                     bool
+	AdIDOnly                      bool // it knows devices, not names
 }
 
 type formKind struct {
@@ -65,6 +66,11 @@ type formKind struct {
 
 func (s *Server) formRows(p config.NamedProfile) (rows, left []BrokerWithStatus) {
 	_ = s.read(func(e *actions.Env) (err error) { rows, left, err = e.FormRows(p); return err })
+	return rows, left
+}
+
+func (s *Server) adIDFormRows(p config.NamedProfile) (rows, left []BrokerWithStatus) {
+	_ = s.read(func(e *actions.Env) (err error) { rows, left, err = e.AdIDFormRows(p); return err })
 	return rows, left
 }
 
@@ -89,7 +95,7 @@ func (s *Server) namedInLetters() map[string]string {
 }
 
 func (s *Server) formCompany(p config.NamedProfile, b BrokerWithStatus, letters map[string]string) formCompany {
-	c := formCompany{ID: b.ID, Name: b.Name, URL: b.OptOutURL, Letter: letters[b.Domain()], SentOn: b.LastSent}
+	c := formCompany{ID: b.ID, Name: b.Name, URL: b.OptOutURL, Letter: letters[b.Domain()], SentOn: b.LastSent, AdIDOnly: b.Category == broker.DeviceIDCategory}
 	if i := slices.IndexFunc(firstForms, func(f firstForm) bool { return f.ID == b.ID }); i >= 0 {
 		c.Why, c.Expect = firstForms[i].Why, firstForms[i].Expect
 	}
@@ -148,7 +154,18 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 		}
 		rest[i].Companies = append(rest[i].Companies, c)
 	}
-	for _, b := range out {
+	var byAdID []formCompany
+	adRows, adOut := s.adIDFormRows(p)
+	for _, b := range adRows {
+		c := s.formCompany(p, b, letters)
+		if req := requests[b.ID]; formSettled(req) {
+			c.Confirmed = actions.Answered(req)
+			sent = append(sent, c)
+			continue
+		}
+		byAdID = append(byAdID, c)
+	}
+	for _, b := range append(out, adOut...) {
 		left = append(left, s.formCompany(p, b, letters))
 	}
 	place := func(c formCompany) int {
@@ -158,6 +175,7 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 	slices.SortStableFunc(rest, func(a, b formKind) int { return cmp.Compare(len(b.Companies), len(a.Companies)) })
 	s.renderWithCSRF(w, r, "forms.html", map[string]any{
 		"Title": "Forms", "First": first, "Rest": rest, "Sent": sent, "LeftOut": left,
+		"ByAdID": byAdID, "HasAdID": len(p.AdvertisingIDs) > 0, "ProfileID": p.ID,
 		"Open": open, "RestCount": open - len(first), "Asked": asked,
 	})
 }
@@ -166,7 +184,7 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 func (s *Server) formTarget(w http.ResponseWriter, r *http.Request) (config.NamedProfile, BrokerWithStatus, bool) {
 	p := s.activeProfile(r)
 	b, ok := s.brokerRow(p.ID, chi.URLParam(r, "brokerID"))
-	if !ok || !actions.TakesForm(b.Broker, inUS(p)) {
+	if !ok || !actions.TakesForm(b.Broker, inUS(p)) && !actions.TakesAdIDForm(b.Broker, inUS(p)) {
 		http.Error(w, "No such form", http.StatusNotFound)
 		return p, b, false
 	}
@@ -188,6 +206,23 @@ func formDetails(p config.Profile) []formDetail {
 	return slices.DeleteFunc(all, func(d formDetail) bool { return strings.TrimSpace(d.Value) == "" })
 }
 
+// sheetDetails are what to copy into b's form. An advertising ID is shown only
+// where the form takes one, and a company that knows only devices is not
+// offered a name or address to tie to it.
+func sheetDetails(p config.Profile, b broker.Broker) []formDetail {
+	var ids []formDetail
+	if b.TakesAdID {
+		for _, a := range p.AdvertisingIDs {
+			ids = append(ids, formDetail{"Advertising ID (" + a.Label + ")", a.ID})
+		}
+	}
+	all := formDetails(p)
+	if b.Category == broker.DeviceIDCategory {
+		all = slices.DeleteFunc(all, func(d formDetail) bool { return d.Label != "Email" })
+	}
+	return append(ids, all...)
+}
+
 func (s *Server) handleFormSheet(w http.ResponseWriter, r *http.Request) {
 	p, b, ok := s.formTarget(w, r)
 	if !ok {
@@ -199,7 +234,8 @@ func (s *Server) handleFormSheet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderWithCSRF(w, r, "form-sheet.html", map[string]any{
-		"Title": "Form", "Company": s.formCompany(p, b, s.namedInLetters()), "Details": formDetails(p.Profile), "Sent": formSettled(requests[b.ID]),
+		"Title": "Form", "Company": s.formCompany(p, b, s.namedInLetters()), "Details": sheetDetails(p.Profile, b.Broker), "Sent": formSettled(requests[b.ID]),
+		"NeedsAdID": b.Category == broker.DeviceIDCategory && len(p.AdvertisingIDs) == 0, "ProfileID": p.ID,
 	})
 }
 

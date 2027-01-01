@@ -179,6 +179,10 @@ task.
 
 `device-id-only` entries never have an email (a test checks the embedded lists),
 and every default list skips the category, so they don't become manual tasks.
+The exception is a form with a field for a phone's advertising ID: read it, set
+`takes_ad_id: true`, and the Forms page lists it. 25 entries had one on 2027-01-01,
+after all 250 device-id-only request pages were opened. About 30 pages could not be
+read by script, and only some of those were checked in a browser.
 
 Two checks, both also wired into CI:
 

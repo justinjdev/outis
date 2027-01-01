@@ -24,6 +24,9 @@ type Broker struct {
 	Email     string `yaml:"email"`
 	Website   string `yaml:"website,omitempty"`
 	OptOutURL string `yaml:"opt_out_url,omitempty"`
+	// TakesAdID marks an OptOutURL form with a field for a phone's advertising
+	// ID. Only set after reading the form.
+	TakesAdID bool `yaml:"takes_ad_id,omitempty"`
 	// SearchURL is an https name-search page on the broker's own site, with
 	// {first} {last} {city} {state} {country} placeholders, for the "still
 	// listed?" check. Only set from a pattern read on the broker's own pages.

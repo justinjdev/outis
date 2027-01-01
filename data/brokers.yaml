@@ -566,9 +566,10 @@ brokers:
       email: ""
       website: https://www.adsquare.com/
       opt_out_url: https://adsquare.com/privacy#your-rights
+      takes_ad_id: true
       region: us
       category: device-id-only
-      notes: 'Opt-out URL https://adsquare.com/privacy/us_privacy_supplement/#goto-contact-us returns 404 (2026-10-04) - cleared, needs a current form. Checked 2026-12-23: https://adsquare.com/privacy/us-privacy-supplement names privacy@adsquare.com for requests (was legal@adsquare.com). On the IAB vendor list. Policy checked 2026-12-29: it says it does not process names, email addresses or phone numbers, only advertising IDs, so email to privacy@adsquare.com was stopped.'
+      notes: 'Opt-out URL https://adsquare.com/privacy/us_privacy_supplement/#goto-contact-us returns 404 (2026-10-04) - cleared, needs a current form. Checked 2026-12-23: https://adsquare.com/privacy/us-privacy-supplement names privacy@adsquare.com for requests (was legal@adsquare.com). On the IAB vendor list. Policy checked 2026-12-29: it says it does not process names, email addresses or phone numbers, only advertising IDs, so email to privacy@adsquare.com was stopped. Its request form takes an advertising ID (2027-01-01).'
       sources:
         - https://adsquare.com/privacy/us-privacy-supplement
       researched: "2026-12-23"
@@ -933,9 +934,10 @@ brokers:
       email: ""
       website: https://www.azira.com/
       opt_out_url: https://submit-irm.trustarc.com/services/validation/0a80503b-1d56-4d50-a898-4377a0227dab
+      takes_ad_id: true
       region: us
       category: device-id-only
-      notes: 'IAB review (2026-12-23): The policy describes only cookie, device or advertising IDs and location data, and nothing an emailed name or address can be matched to, so email to privacy@azira.com was stopped.'
+      notes: 'IAB review (2026-12-23): The policy describes only cookie, device or advertising IDs and location data, and nothing an emailed name or address can be matched to, so email to privacy@azira.com was stopped. Its request form takes an advertising ID (2027-01-01).'
     - id: background-information-services
       name: Background Information Services, Inc.
       email: ""
@@ -1795,9 +1797,10 @@ brokers:
       email: ""
       website: https://www.digicenter.com/
       opt_out_url: https://www.collectivedata.io/opt-out-do-not-sell-request-process/
+      takes_ad_id: true
       region: us
       category: device-id-only
-      notes: Opt-out form (via the same collectivedata.io platform as collective-data-solutions) requires a Mobile Advertising ID; explicitly says not to enter a phone number.
+      notes: Opt-out form (via the same collectivedata.io platform as collective-data-solutions) requires a Mobile Advertising ID; explicitly says not to enter a phone number. Its request form takes an advertising ID (2027-01-01).
       verification: Its opt-out form (run by Collective Data Solutions) asks for your full name, mailing address and a mobile advertising ID or connected-TV ID
       sources:
         - https://www.collectivedata.io/opt-out-do-not-sell-request-process/
@@ -3214,9 +3217,10 @@ brokers:
       email: ""
       website: https://www.loopme.com/
       opt_out_url: https://legal.loopme.com/privacy-center/loopme-opt-out
+      takes_ad_id: true
       region: us
       category: device-id-only
-      notes: 'Reply (2026-09-03, via the shared Chartboost/LoopMe support desk): interest-based ad tech only - no name/email, so an email request can''t be actioned. Opt out by entering your Device ID on the opt_out_url page - not reachable via this tool''s profile-based request. IAB review (2026-12-23): A recorded reply says an emailed request cannot be matched, so email to legal@loopme.com was stopped.'
+      notes: 'Reply (2026-09-03, via the shared Chartboost/LoopMe support desk): interest-based ad tech only - no name/email, so an email request can''t be actioned. Opt out by entering your Device ID on the opt_out_url page - not reachable via this tool''s profile-based request. IAB review (2026-12-23): A recorded reply says an emailed request cannot be matched, so email to legal@loopme.com was stopped. Its request form takes an advertising ID (2027-01-01).'
     - id: ls-mobile-apps-holdings
       name: L.S Mobile Apps Holdings Ltd
       email: dpo@lsmapps.com
@@ -3358,9 +3362,10 @@ brokers:
       email: ""
       website: https://www.matchbookdata.com/
       opt_out_url: https://www.matchbookdata.com/your-privacy-choices/
+      takes_ad_id: true
       region: us
       category: device-id-only
-      notes: 'Replied that they only work with mobile advertising identifiers, not personal identifiers like name/email/phone (2026-08-21) - can''t be fulfilled via this tool''s profile data. IAB review (2026-12-23): A recorded reply says an emailed request cannot be matched, so email to privacy@matchbookdata.com was stopped.'
+      notes: 'Replied that they only work with mobile advertising identifiers, not personal identifiers like name/email/phone (2026-08-21) - can''t be fulfilled via this tool''s profile data. IAB review (2026-12-23): A recorded reply says an emailed request cannot be matched, so email to privacy@matchbookdata.com was stopped. Its request form takes an advertising ID (2027-01-01).'
       parent: Matchbook Data LLC
       holds: Mobile advertising IDs, which it says it makes inactive within 12 months of last obtaining consent
       sources:
@@ -3523,9 +3528,10 @@ brokers:
       email: ""
       website: https://www.mobilewalla.com/
       opt_out_url: https://www.mobilewalla.com/global-opt-out-request
+      takes_ad_id: true
       region: us
       category: device-id-only
-      notes: 'Global opt-out page: "we cannot process your request without a valid MAID [Mobile Advertising ID]" even with an email address provided.'
+      notes: 'Global opt-out page: "we cannot process your request without a valid MAID [Mobile Advertising ID]" even with an email address provided. Its request form takes an advertising ID (2027-01-01).'
       parent: Mobilewalla Inc.
       holds: Data from third-party sources, which it says it deletes within 90 days of receipt
       sources:
@@ -3738,10 +3744,11 @@ brokers:
       name: Onaudience Ltd
       email: ""
       website: https://www.onaudience.com/
-      opt_out_url: https://onaudience.com/opt-out/
+      opt_out_url: https://onaudience.com/do-not-sell-data/
+      takes_ad_id: true
       region: us
       category: device-id-only
-      notes: 'Checked 2026-12-23: https://onaudience.com/internet-advertising-privacy-policy/ says it does not collect names, addresses, email addresses or phone numbers, only cookie and advertising identifiers. A name-and-email request cannot match, so no email is sent.'
+      notes: 'Checked 2026-12-23: https://onaudience.com/internet-advertising-privacy-policy/ says it does not collect names, addresses, email addresses or phone numbers, only cookie and advertising identifiers. A name-and-email request cannot match, so no email is sent. Its request form takes an advertising ID (2027-01-01).'
       sources:
         - https://onaudience.com/internet-advertising-privacy-policy/
       researched: "2026-12-23"
@@ -3757,9 +3764,10 @@ brokers:
       email: ""
       website: https://www.oan.pl/
       opt_out_url: https://oan.pl/opt-out
+      takes_ad_id: true
       region: us
       category: device-id-only
-      notes: 'Checked 2026-12-23: https://www.oan.pl/internet-advertising-privacy-policy says it does not collect names, phone numbers or email addresses, only online identifiers. A name-and-email request cannot match, so no email is sent.'
+      notes: 'Checked 2026-12-23: https://www.oan.pl/internet-advertising-privacy-policy says it does not collect names, phone numbers or email addresses, only online identifiers. A name-and-email request cannot match, so no email is sent. Its request form takes an advertising ID (2027-01-01).'
       sources:
         - https://www.oan.pl/internet-advertising-privacy-policy
       researched: "2026-12-23"
@@ -3811,9 +3819,10 @@ brokers:
       email: ""
       website: https://www.outlogic.io/
       opt_out_url: https://outlogic.io/opt-out-form/
+      takes_ad_id: true
       region: us
       category: device-id-only
-      notes: Opt-out form requires an Advertising ID or Installation ID to process requests. OUTLOGIC LLC is X-Mode Social's current name (rebranded 2023) - the separate x-mode-social entry (same opt_out_url) was merged into this one.
+      notes: Opt-out form requires an Advertising ID or Installation ID to process requests. OUTLOGIC LLC is X-Mode Social's current name (rebranded 2023) - the separate x-mode-social entry (same opt_out_url) was merged into this one. Its request form takes an advertising ID (2027-01-01).
       parent: OUTLOGIC LLC
       holds: Mobile advertising IDs, which it says it makes inactive within 12 months of last obtaining consent
       sources:
@@ -5102,6 +5111,7 @@ brokers:
       email: ""
       website: https://www.tl1mkt.com/
       opt_out_url: https://www.tl1mkt.com/opt-out/
+      takes_ad_id: true
       region: us
       category: marketing
       notes: 'Checked 2027-01-01: it says it stores no names, addresses, email addresses or phone numbers and needs your advertising ID to stop a sale; its policy lists device IDs, cookies, location and hashed emails. The opt-out page also takes an email address, so it can be used without the advertising ID. Questions go to privacy@tl1mkt.com; info@tl1mkt.com bounced on 2026-08-21.'
@@ -5159,10 +5169,11 @@ brokers:
       name: Truedata Solutions, Inc.
       email: ""
       website: https://www.truedata.co/
-      opt_out_url: https://truedata.co/advertising-privacy.html
+      opt_out_url: https://truedata.co/opt-out.html
+      takes_ad_id: true
       region: us
       category: device-id-only
-      notes: 'Opt-out URL https://info-prod.truedata.co/opt-out-request returns 404 (2026-10-04) - cleared, needs a current form. Checked 2026-12-23: https://truedata.co/privacy.html names dataprivacy@truedata.co for requests (was legal@truedata.co). IAB recheck (2026-12-24): The policy does not say it stores names or email addresses of the people it profiles (hashed ones do not count), so email to dataprivacy@truedata.co was stopped.'
+      notes: 'Opt-out URL https://info-prod.truedata.co/opt-out-request returns 404 (2026-10-04) - cleared, needs a current form. Checked 2026-12-23: https://truedata.co/privacy.html names dataprivacy@truedata.co for requests (was legal@truedata.co). IAB recheck (2026-12-24): The policy does not say it stores names or email addresses of the people it profiles (hashed ones do not count), so email to dataprivacy@truedata.co was stopped. Its request form takes an advertising ID (2027-01-01).'
       sources:
         - https://truedata.co/privacy.html
       researched: "2026-12-23"
@@ -5328,6 +5339,7 @@ brokers:
       email: ""
       website: https://www.veraset.com/
       opt_out_url: https://www.veraset.com/legal/do-not-sell-request
+      takes_ad_id: true
       region: us
       category: device-id-only
       notes: 'Checked 2027-01-01: the form needs your advertising ID, and its policy lists device IDs, location and hashed emails, with no names. An auto-reply of 2026-08-21 sent email requests to an identity check in a portal.'
@@ -5523,10 +5535,11 @@ brokers:
       name: Xad, Inc.
       email: ""
       website: https://www.groundtruth.com/
-      opt_out_url: https://www.groundtruth.com/privacy-rights/
+      opt_out_url: https://share.hsforms.com/1BoOyoq-ASaS-3zNW4dh5Agnn8aa
+      takes_ad_id: true
       region: us
       category: device-id-only
-      notes: GroundTruth (Xad's current brand) consumer-rights page requires a device/advertising identifier; no name/email-only path offered.
+      notes: GroundTruth (Xad's current brand) consumer-rights page requires a device/advertising identifier; no name/email-only path offered. Its request form takes an advertising ID (2027-01-01).
     - id: xcelerated-data
       name: Xcelerated Data LLC
       email: privacy@xcelerated.com
@@ -6913,10 +6926,11 @@ brokers:
       name: Nordic Data Resources AS
       email: ""
       website: https://www.nordicdataresources.com
-      opt_out_url: https://www.nordicdataresources.com/privacy/products/
+      opt_out_url: https://www.nordicdataresources.com/opt-out/
+      takes_ad_id: true
       region: global
       category: device-id-only
-      notes: 'From the California data-broker registry (2026); contact details as the broker filed them. IAB recheck (2026-12-24): The policy does not say it stores names or email addresses of the people it profiles (hashed ones do not count), so email to privacy@nordicdataresources.com was stopped.'
+      notes: 'From the California data-broker registry (2026); contact details as the broker filed them. IAB recheck (2026-12-24): The policy does not say it stores names or email addresses of the people it profiles (hashed ones do not count), so email to privacy@nordicdataresources.com was stopped. Its request form takes an advertising ID (2027-01-01).'
     - id: numlookup-llc
       name: NumLookup LLC.
       email: hello@numlookup.com
@@ -14218,9 +14232,10 @@ brokers:
       email: ""
       website: https://www.deimos-signals.com
       opt_out_url: https://www.deimos-signals.com/opt-out
+      takes_ad_id: true
       region: global
       category: device-id-only
-      notes: 'Registered as a data broker in the Texas registry; address published at https://www.deimos-signals.com/privacy-center (2026-12-21). On the IAB vendor list. Policy checked 2026-12-29: it says it never collects names, email addresses or phone numbers, only device IDs and hashed emails, so email to legal@deimos-signals.com was stopped.'
+      notes: 'Registered as a data broker in the Texas registry; address published at https://www.deimos-signals.com/privacy-center (2026-12-21). On the IAB vendor list. Policy checked 2026-12-29: it says it never collects names, email addresses or phone numbers, only device IDs and hashed emails, so email to legal@deimos-signals.com was stopped. Its request form takes an advertising ID (2027-01-01).'
     - id: credit-bureau-singapore
       name: Credit Bureau (Singapore) Pte Ltd
       email: consumer_services@creditbureau.com.sg
@@ -14688,9 +14703,10 @@ brokers:
       email: ""
       website: https://privacy.basis.com/
       opt_out_url: https://privacy.basis.com/
+      takes_ad_id: true
       region: global
       category: device-id-only
-      notes: 'Address published at https://privacy.basis.com/ (2026-12-22). On the IAB vendor list; cookie-based, so a request may match nothing. IAB recheck (2026-12-24): The policy does not say it stores names or email addresses of the people it profiles (hashed ones do not count), so email to privacy@basis.com was stopped.'
+      notes: 'Address published at https://privacy.basis.com/ (2026-12-22). On the IAB vendor list; cookie-based, so a request may match nothing. IAB recheck (2026-12-24): The policy does not say it stores names or email addresses of the people it profiles (hashed ones do not count), so email to privacy@basis.com was stopped. Its request form takes an advertising ID (2027-01-01).'
     - id: bertelsmann-data-service-gmbh
       name: Bertelsmann Data Service GmbH
       email: datenschutz@bertelsmann.de
@@ -15021,9 +15037,10 @@ brokers:
       email: ""
       website: https://memob.com/
       opt_out_url: https://memob.com/privacy-policy/
+      takes_ad_id: true
       region: eu
       category: device-id-only
-      notes: 'Address published at https://memob.com/privacy-policy/ (2026-12-22). On the IAB vendor list; cookie-based, so a request may match nothing. Device IDs only (2026-12-25): On rereading, its policy does not say it stores names, email addresses or phone numbers of the people it profiles (website visitors, business contacts and hashed values do not count), so email to privacy@memob.com was stopped.'
+      notes: 'Address published at https://memob.com/privacy-policy/ (2026-12-22). On the IAB vendor list; cookie-based, so a request may match nothing. Device IDs only (2026-12-25): On rereading, its policy does not say it stores names, email addresses or phone numbers of the people it profiles (website visitors, business contacts and hashed values do not count), so email to privacy@memob.com was stopped. Its request form takes an advertising ID (2027-01-01).'
     - id: metax-software-pte-ltd
       name: METAX SOFTWARE PTE.LTD.
       email: ""
@@ -15111,10 +15128,11 @@ brokers:
       name: OnProspects Ltd
       email: ""
       website: https://www.onprospects.com/
-      opt_out_url: https://www.onprospects.com/privacy-policy
+      opt_out_url: https://www.onprospects.com/opt-out.html
+      takes_ad_id: true
       region: eu
       category: device-id-only
-      notes: 'Address published at https://www.onprospects.com/privacy-policy (2026-12-22). On the IAB vendor list; cookie-based, so a request may match nothing. IAB recheck (2026-12-24): The policy does not say it stores names or email addresses of the people it profiles (hashed ones do not count), so email to privacy@onprospects.com was stopped.'
+      notes: 'Address published at https://www.onprospects.com/privacy-policy (2026-12-22). On the IAB vendor list; cookie-based, so a request may match nothing. IAB recheck (2026-12-24): The policy does not say it stores names or email addresses of the people it profiles (hashed ones do not count), so email to privacy@onprospects.com was stopped. Its request form takes an advertising ID (2027-01-01).'
     - id: open-web-technologies-ltd
       name: Open Web Technologies Ltd
       email: privacy@openweb.com
@@ -15269,9 +15287,10 @@ brokers:
       email: ""
       website: https://corp.aarki.com/
       opt_out_url: https://corp.aarki.com/privacy
+      takes_ad_id: true
       region: global
       category: device-id-only
-      notes: 'Address published at https://corp.aarki.com/privacy (2026-12-22). On the IAB vendor list; cookie-based, so a request may match nothing. Device IDs only (2026-12-25): On rereading, its policy does not say it stores names, email addresses or phone numbers of the people it profiles (website visitors, business contacts and hashed values do not count), so email to privacy@aarki.com was stopped.'
+      notes: 'Address published at https://corp.aarki.com/privacy (2026-12-22). On the IAB vendor list; cookie-based, so a request may match nothing. Device IDs only (2026-12-25): On rereading, its policy does not say it stores names, email addresses or phone numbers of the people it profiles (website visitors, business contacts and hashed values do not count), so email to privacy@aarki.com was stopped. Its request form takes an advertising ID (2027-01-01).'
     - id: samhub-ab
       name: Samhub AB
       email: dpo@samhub.io
@@ -15337,10 +15356,11 @@ brokers:
       name: SSMas
       email: ""
       website: https://ssmas.com/
-      opt_out_url: https://ssmas.com/privacy-policy
+      opt_out_url: https://ssmas.com/opt-out
+      takes_ad_id: true
       region: eu
       category: device-id-only
-      notes: 'Address published at https://ssmas.com/privacy-policy (2026-12-22). On the IAB vendor list; cookie-based, so a request may match nothing. Scope: Spain IAB recheck (2026-12-24): The policy does not say it stores names or email addresses of the people it profiles (hashed ones do not count), so email to privacy@ssmas.com was stopped.'
+      notes: 'Address published at https://ssmas.com/privacy-policy (2026-12-22). On the IAB vendor list; cookie-based, so a request may match nothing. Scope: Spain IAB recheck (2026-12-24): The policy does not say it stores names or email addresses of the people it profiles (hashed ones do not count), so email to privacy@ssmas.com was stopped. Its request form takes an advertising ID (2027-01-01).'
       countries:
         - ES
     - id: streamwise-srl
@@ -15365,10 +15385,11 @@ brokers:
       name: TAPTAP Digital SL
       email: ""
       website: https://www.taptapdigital.com/
-      opt_out_url: https://www.taptapdigital.com/privacy-policy
+      opt_out_url: https://www.taptapdigital.com/opt-out-form
+      takes_ad_id: true
       region: eu
       category: device-id-only
-      notes: 'Address published at https://www.taptapdigital.com/privacy-policy (2026-12-22). On the IAB vendor list; cookie-based, so a request may match nothing. Device IDs only (2026-12-25): On rereading, its policy does not say it stores names, email addresses or phone numbers of the people it profiles (website visitors, business contacts and hashed values do not count), so email to dpo.privacy@taptapdigital.com was stopped.'
+      notes: 'Address published at https://www.taptapdigital.com/privacy-policy (2026-12-22). On the IAB vendor list; cookie-based, so a request may match nothing. Device IDs only (2026-12-25): On rereading, its policy does not say it stores names, email addresses or phone numbers of the people it profiles (website visitors, business contacts and hashed values do not count), so email to dpo.privacy@taptapdigital.com was stopped. Its request form takes an advertising ID (2027-01-01).'
     - id: terrabite-ai-sp-z-o-o
       name: TerraBite AI sp. z o.o.
       email: ""
@@ -15383,10 +15404,11 @@ brokers:
       name: The Media Sense Digital Technologies Ltd dba Adte
       email: ""
       website: https://www.adte.com/
-      opt_out_url: https://www.adte.com/privacy
+      opt_out_url: https://www.adte.com/do-not-sell
+      takes_ad_id: true
       region: global
       category: device-id-only
-      notes: 'Address published at https://www.adte.com/privacy (2026-12-22). On the IAB vendor list; cookie-based, so a request may match nothing. IAB recheck (2026-12-24): The policy does not say it stores names or email addresses of the people it profiles (hashed ones do not count), so email to privacy@adte.com was stopped.'
+      notes: 'Address published at https://www.adte.com/privacy (2026-12-22). On the IAB vendor list; cookie-based, so a request may match nothing. IAB recheck (2026-12-24): The policy does not say it stores names or email addresses of the people it profiles (hashed ones do not count), so email to privacy@adte.com was stopped. Its request form takes an advertising ID (2027-01-01).'
     - id: the-reach-group-gmbh
       name: The Reach Group GmbH
       email: ""
@@ -15822,10 +15844,11 @@ brokers:
       name: BMEG ME LLC
       email: ""
       website: https://nexverse.ai/
-      opt_out_url: https://nexverse.ai/privacy-policy
+      opt_out_url: https://nexverse.ai/opt-out
+      takes_ad_id: true
       region: global
       category: device-id-only
-      notes: 'Address published at https://nexverse.ai/privacy-policy (2026-12-22). On the IAB vendor list; cookie-based, so a request may match nothing. IAB recheck (2026-12-24): The vendor list declares neither email/phone identifiers nor user-provided data, and the policy names contact details only for clients, visitors and applicants, so email to dpo@nexverse.ai was stopped.'
+      notes: 'Address published at https://nexverse.ai/privacy-policy (2026-12-22). On the IAB vendor list; cookie-based, so a request may match nothing. IAB recheck (2026-12-24): The vendor list declares neither email/phone identifiers nor user-provided data, and the policy names contact details only for clients, visitors and applicants, so email to dpo@nexverse.ai was stopped. Its request form takes an advertising ID (2027-01-01).'
     - id: bridgeupp-ltd
       name: Bridgeupp LTD
       email: ""
@@ -15959,17 +15982,19 @@ brokers:
       email: ""
       website: https://www.viralgains.com/
       opt_out_url: https://www.viralgains.com/ccpa-compliance/
+      takes_ad_id: true
       region: us
       category: device-id-only
-      notes: 'Address published at https://www.viralgains.com/ccpa-compliance/ (2026-12-22). Listed on the DAA participating-companies page; ad-tech, so a request may match only cookie or device IDs. Device IDs only (2026-12-28): On rereading, its request form says it cannot find a person without a device or cookie ID, so email to privacy@viralgains.com was stopped.'
+      notes: 'Address published at https://www.viralgains.com/ccpa-compliance/ (2026-12-22). Listed on the DAA participating-companies page; ad-tech, so a request may match only cookie or device IDs. Device IDs only (2026-12-28): On rereading, its request form says it cannot find a person without a device or cookie ID, so email to privacy@viralgains.com was stopped. Its request form takes an advertising ID (2027-01-01).'
     - id: accretive
       name: Accretive (accretiveads.com)
       email: ""
       website: https://accretiveads.com/
-      opt_out_url: https://www.accretiveads.com/privacy
+      opt_out_url: https://docs.google.com/forms/d/e/1FAIpQLSdPyr4cNqn_G941ouQaXrIO6N6RVryS0Swzb2XZD0R-k4EtXg/viewform
+      takes_ad_id: true
       region: us
       category: device-id-only
-      notes: 'Address published at https://www.accretiveads.com/privacy (2026-12-22). Member of the Network Advertising Initiative; ad-tech or health-data marketing, so a request may match only cookie or device IDs. Device IDs only (2026-12-28): On rereading, its policy says it holds no names or email addresses and needs the mobile advertising ID, so email to privacy@accretiveads.com was stopped.'
+      notes: 'Address published at https://www.accretiveads.com/privacy (2026-12-22). Member of the Network Advertising Initiative; ad-tech or health-data marketing, so a request may match only cookie or device IDs. Device IDs only (2026-12-28): On rereading, its policy says it holds no names or email addresses and needs the mobile advertising ID, so email to privacy@accretiveads.com was stopped. Its request form takes an advertising ID (2027-01-01).'
     - id: optimizerx
       name: OptimizeRx
       email: privacy@optimizerx.com

@@ -171,6 +171,9 @@ func (b Broker) Problems() []string {
 	if !isValidURL(b.OptOutURL) {
 		add("opt_out_url is not a valid http(s) URL: %q", b.OptOutURL)
 	}
+	if b.TakesAdID && b.OptOutURL == "" {
+		add("takes_ad_id needs an opt_out_url")
+	}
 	for _, u := range b.Sources {
 		if !isValidURL(u) {
 			add("sources entry is not a valid http(s) URL: %q", u)

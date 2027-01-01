@@ -43,6 +43,19 @@
     </section>
     {{end}}
 
+    {{if .ByAdID}}
+    <section id="ad-id" class="mb-6" aria-labelledby="ad-id-title">
+        <h2 id="ad-id-title" class="emph">{{len .ByAdID}} that know only your phone</h2>
+        {{if .HasAdID}}
+        <p class="note mb-2">They keep data under your phone's advertising ID, not your name. Send these before you reset or delete the ID on your phone.</p>
+        <ul class="ledger-rows">{{range .ByAdID}}{{template "forms-row" .}}{{end}}</ul>
+        {{else}}
+        <p class="note mb-2">They keep data under your phone's advertising ID, not your name. <a href="/settings/profiles/{{.ProfileID}}/edit#advertising_ids" class="underline">Add the ID to your profile</a> and Outis lists their forms here.</p>
+        <p class="note">On Android it is in Settings, Google, Ads. An iPhone only has one if you let apps track you, and a separate app has to show it.</p>
+        {{end}}
+    </section>
+    {{end}}
+
     {{if .LeftOut}}
     <section id="left" class="mb-6" aria-labelledby="left-title">
         <h2 id="left-title" class="emph mb-2">Left out</h2>
@@ -52,7 +65,7 @@
     </section>
     {{end}}
 
-    {{if not (or .First .Rest .Sent .LeftOut)}}<div class="alert alert-info">No company in your list needs a form.</div>{{end}}
+    {{if not (or .First .Rest .ByAdID .Sent .LeftOut)}}<div class="alert alert-info">No company in your list needs a form.</div>{{end}}
 </div>
 {{end}}
 

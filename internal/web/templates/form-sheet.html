@@ -5,6 +5,8 @@
     <h1 class="page-title">{{.Company.Name}}</h1>
     {{with .Company.Why}}<p class="lede mb-4">{{.}}</p>{{end}}
     {{with .Company.Letter}}<div class="alert alert-info mb-4">The letter to {{.}} already asks about this site. Wait for that answer before you spend time here.</div>{{end}}
+    {{if .Company.AdIDOnly}}<p class="mb-4">This company knows your phone, not your name. Give it the advertising ID, and add your name or address only if the form requires it.</p>{{end}}
+    {{if .NeedsAdID}}<div class="alert alert-warning mb-4">You have not saved an advertising ID. <a href="/settings/profiles/{{.ProfileID}}/edit#advertising_ids" class="underline">Add it to your profile</a> first.</div>{{end}}
     <p class="mb-6">{{with .Company.Expect}}{{.}} {{end}}Give it only what it marks as required, and never a photo of your ID.</p>
 
     <div class="cluster mb-6">

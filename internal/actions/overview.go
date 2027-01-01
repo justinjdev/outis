@@ -149,6 +149,15 @@ func (e *Env) Overview(p config.NamedProfile, now time.Time) (Overview, error) {
 			o.Forms++
 		}
 	}
+	adIDForms, _, err := e.AdIDFormRows(p)
+	if err != nil {
+		return o, err
+	}
+	for _, b := range adIDForms {
+		if FormSettled(requests[b.ID]) {
+			rows = append(rows, b)
+		}
+	}
 	h, err := e.replyState(p.ID, now)
 	if err != nil {
 		return o, err
