@@ -24,6 +24,7 @@
         {{with .Note}}<p class="text-primary text-sm">{{.}}</p>{{end}}
 
         {{with .Ask}}
+        {{if or .To .From .Notes $p.Hidden .Details .Count .Companies .Text}}
         <div class="letter-paper" translate="no" lang="en">
             <dl>
                 {{with .To}}<dt>To</dt><dd>{{.}}</dd>{{end}}
@@ -37,6 +38,7 @@
             {{if .Text}}<h3 class="font-semibold text-primary text-sm">{{if eq .Kind "retry"}}The assistant's reason{{else}}The text{{end}}</h3>
             <pre>{{.Text}}</pre>{{end}}
         </div>
+        {{end}}
         {{range .Changes}}
         <div translate="no" lang="en">
             <h3 class="font-semibold text-primary text-sm">Change: {{.Name}}</h3>

@@ -385,6 +385,8 @@ footer a, main a.text-sm, main a.text-xs, main a.note, main a.note-xs, main a.no
 .letter-paper dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
 .letter-paper pre { margin: 0; font-family: var(--font-body); font-size: var(--fs-body); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-primary); }
 .approval { overflow-wrap: anywhere; }
+.approval .letter-paper { margin: 4px 0 0; padding: 16px 20px; background: var(--bg-elevated); border-radius: var(--radius-control); }
+.approval .letter-paper dl:last-child { margin: 0; padding: 0; border: 0; }
 .letter-send { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; margin-top: 16px; padding: 12px 16px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow-lg); }
 
 /* ---- Answers: what a company said beside what to say back ---- */
