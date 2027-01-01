@@ -389,6 +389,8 @@ Manifest values: `manifest_version` 3; `name` "Outis form helper"; `version` "0.
 
 Every step here needs the user's OK at that moment. The branch has to be merged and pushed first.
 
+Outis 0.5.0 waits for this task (the user's decision, 2027-01-01) and ships Outis's side of the plugin. The order is: merge Tasks 2 to 7, sign and publish the plugin, link it on the Forms page, then release 0.5.0 by `docs/outis-release.md`. Publishing the plugin and releasing 0.5.0 each need their own OK.
+
 - [ ] **Step 1: The user makes a Mozilla developer account** with two-step login and accepts the terms. No agent does this.
 - [ ] **Step 2: The user uploads the zip** at addons.mozilla.org as self-distributed ("On your own") and downloads the signed `.xpi`.
 - [ ] **Step 3: Publish it** with the user's OK: `gh release create forms-plugin-v0.1.0 outis-forms-0.1.0.xpi --latest=false`. Without `--latest=false` the Proxmox install line breaks. Check that `releases/latest` still names an Outis release.
