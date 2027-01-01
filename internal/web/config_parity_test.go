@@ -56,6 +56,12 @@ var webFields = map[string]string{
 	"social.enabled":              `name="enabled"`,
 	"social.categories":           `name="categories"`,
 	"social.email":                `name="email" value="1"`,
+	"options.form_reply_approved": `action="/letters/form-reply"`, // on the Letters page
+	"ai_replies.on":               `name="action" value="key"`,    // saving the key turns it on
+	"ai_replies.letters":          `name="letter"`,
+	"ai_replies.allow":            `name="allow"`,
+	"ai_replies.monthly_limit":    `name="limit"`,
+	"ai_replies.no_daily_email":   `name="daily"`,
 }
 
 func TestEveryConfigKeyHasAWebField(t *testing.T) {
@@ -73,7 +79,11 @@ func TestEveryConfigKeyHasAWebField(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := page + string(smtp)
+	letters, err := os.ReadFile("templates/letters.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := page + string(smtp) + string(letters)
 
 	for _, k := range config.Keys {
 		needle, ok := webFields[k.Name]

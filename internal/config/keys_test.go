@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -65,6 +66,7 @@ func TestKeysSetAndGet(t *testing.T) {
 	if err := os.WriteFile(own, []byte("brokers: []\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	fingerprint := strings.Repeat("0a", 32)
 	samples := map[string][2]string{ // key: value to set, value read back
 		"options.template":            {"ccpa", "ccpa"},
 		"options.custom_template":     {"Subject: x\r\n\r\nHi {{.FullName}}", "Subject: x\n\nHi {{.FullName}}"},
@@ -106,8 +108,14 @@ func TestKeysSetAndGet(t *testing.T) {
 		"social.enabled":              {"no", "false"},
 		"social.categories":           {"Dating, shopping", "dating,shopping"},
 		"social.email":                {"on", "true"},
+		"options.form_reply_approved": {fingerprint, fingerprint},
+		"ai_replies.on":               {"on", "true"},
+		"ai_replies.letters":          {fingerprint, fingerprint},
+		"ai_replies.allow":            {"Phone, other_emails", "phone,other_emails"},
+		"ai_replies.monthly_limit":    {"12.50", "12.5"},
+		"ai_replies.no_daily_email":   {"yes", "true"},
 	}
-	cfg := &Config{Inbox: InboxConfig{Email: "me@example.org", Server: "imap.example.org"}}
+	cfg := &Config{Inbox: InboxConfig{Email: "me@example.org", Server: "imap.example.org"}, AIReplies: AIReplies{APIKey: "made-up"}}
 	for _, k := range Keys {
 		s, ok := samples[k.Name]
 		if !ok {
@@ -140,11 +148,29 @@ func TestKeysRejectBadValues(t *testing.T) {
 		"inbox.provider":            "nosuchprovider",
 		"inbox.folder":              "INBOX\r\nA1 DELETE",
 		"email.smtp.port":           "http",
+		// a letter's name is not an approval of its wording
+		"options.form_reply_approved": "yes",
+		"ai_replies.letters":          "appeal",
+		"ai_replies.allow":            "date_of_birth",
+		"ai_replies.monthly_limit":    "NaN",
 	} {
 		k, _ := LookupKey(name)
 		if err := k.Set(cfg, bad); err == nil {
 			t.Errorf("%s accepted %q", name, bad)
 		}
+	}
+	limit, _ := LookupKey("ai_replies.monthly_limit")
+	for _, bad := range []string{"-1", "0.5", "1001", "Inf", "ten"} {
+		if err := limit.Set(cfg, bad); err == nil {
+			t.Errorf("monthly limit accepted %q", bad)
+		}
+	}
+	ai, _ := LookupKey("ai_replies.on")
+	if err := ai.Set(cfg, "true"); err == nil || cfg.AIReplies.On {
+		t.Errorf("AI replies on without a key: err=%v on=%v", err, cfg.AIReplies.On)
+	}
+	if err := limit.Set(cfg, "0"); err != nil {
+		t.Errorf("0 is the default: %v", err)
 	}
 	// custom needs text; inbox needs an account first; failures leave the config alone
 	tpl, _ := LookupKey("options.template")
@@ -154,6 +180,54 @@ func TestKeysRejectBadValues(t *testing.T) {
 	on, _ := LookupKey("inbox.enabled")
 	if err := on.Set(cfg, "true"); err == nil || cfg.Inbox.Enabled {
 		t.Errorf("enabling an empty inbox: err=%v enabled=%v", err, cfg.Inbox.Enabled)
+	}
+}
+
+func TestIntKeysHaveAnUpperBound(t *testing.T) {
+	for name, most := range map[string]int{
+		"options.rate_limit_ms":     3600000,
+		"options.daily_send_limit":  10000,
+		"options.resend_after_days": 3650,
+		"schedule.interval_hours":   24,
+		"schedule.daily_limit":      10000,
+		"email.smtp.port":           65535,
+		"inbox.port":                65535,
+	} {
+		k, _ := LookupKey(name)
+		cfg := &Config{}
+		if err := k.Set(cfg, strconv.Itoa(most)); err != nil {
+			t.Errorf("%s refused %d: %v", name, most, err)
+		}
+		if err := k.Set(cfg, strconv.Itoa(most+1)); err == nil || k.Get(cfg) != strconv.Itoa(most) {
+			t.Errorf("%s accepted %d", name, most+1)
+		}
+	}
+	for _, k := range Keys {
+		if k.Type == KeyInt && k.Set(&Config{}, "9300000000000") == nil {
+			t.Errorf("%s has no upper bound", k.Name)
+		}
+	}
+}
+
+// The bounds are for changes; a file that already has such a value still opens.
+func TestLoadKeepsOutOfRangeNumbers(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("options:\n  rate_limit_ms: 9300000000000\n  resend_after_days: 200000\n  daily_send_limit: 99999\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(path)
+	if err != nil || c.Options.RateLimitMs != 9300000000000 || c.Options.ResendAfterDays != 200000 || c.Options.DailySendLimit != 99999 {
+		t.Errorf("loaded %+v, %v", c, err)
+	}
+}
+
+func TestFingerprintsAreStoredLowerCase(t *testing.T) {
+	upper, cfg := strings.Repeat("0A", 32), &Config{}
+	for _, name := range []string{"options.form_reply_approved", "ai_replies.letters"} {
+		k, _ := LookupKey(name)
+		if err := k.Set(cfg, upper); err != nil || k.Get(cfg) != strings.ToLower(upper) {
+			t.Errorf("%s = %q, %v", name, k.Get(cfg), err)
+		}
 	}
 }
 

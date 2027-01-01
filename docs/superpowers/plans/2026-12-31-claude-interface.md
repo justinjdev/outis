@@ -155,8 +155,11 @@ Works without AI replies turned on. `SendDraft` becomes a caller of `SendReply`,
 | Rule | Settings |
 |---|---|
 | Page | everything under `email` and the mailbox account (`inbox.provider`, `.server`, `.email`, `.port`, `.auth_server_id`), `options.broker_file`, `ai_replies.api_key`, `ai_replies.daily_to`, `passphrase_protected` |
-| Free in one direction | lower `daily_send_limit`, `schedule.daily_limit`, `monthly_limit`; longer `rate_limit_ms`, `resend_after_days`, `interval_hours`; `dry_run`, `minimal_details` on; `full_details`, `ai_providers`, `schedule.enabled`, `schedule.send_requests`, `inbox.enabled`, `inbox.auto_archive`, `social.*`, `ai_replies.on` off; `send_mode` to manual; `broker_list` to verified; fewer `regions`; more exclusions; fewer approved letters or allowed details; `account_replies` to leave |
+| Free in one direction | lower `daily_send_limit`, `schedule.daily_limit`; longer `rate_limit_ms`, `resend_after_days`, `interval_hours`; `dry_run`, `minimal_details` on; `full_details`, `ai_providers`, `schedule.enabled`, `schedule.send_requests`, `inbox.auto_archive`, `social.*` off; `send_mode` to manual; fewer `regions`; more exclusions; no approved form reply; fewer allowed details; `account_replies` to leave |
+| Free in one direction, but box while cycles send | `inbox.enabled`, `ai_replies.on` off; fewer `ai_replies.letters`; lower `monthly_limit`: they hold back a second letter to a company that answered |
 | Free | `social.categories` |
+| Box, out of range | a changed number that is, or was, outside what `Set` takes, since a huge wait wraps to none |
+| Box, both ways | `broker_list`: verified has addresses full lacks |
 | Box | the other direction of each, and all the rest |
 
 `broker_file` and `daily_to` are page-only for the same reason as the mail server: each can send your details to an address someone else picked.
