@@ -160,8 +160,9 @@ func (j *Job) MarshalJSON() ([]byte, error) {
 // than jobRetention whenever it starts a new one, so there is no background
 // goroutine to leak.
 type JobManager struct {
-	mu   sync.RWMutex
-	jobs map[string]*Job
+	mu    sync.RWMutex
+	jobs  map[string]*Job
+	sends sync.WaitGroup // of StartJob, for Stop
 }
 
 func NewJobManager() *JobManager { return &JobManager{jobs: make(map[string]*Job)} }

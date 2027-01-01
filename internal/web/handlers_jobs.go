@@ -17,7 +17,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/justinjdev/outis/internal/actions"
-	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/email"
 	"github.com/justinjdev/outis/internal/history"
@@ -151,24 +150,20 @@ func (s *Server) handleAPISendOne(w http.ResponseWriter, r *http.Request) {
 
 // recordSend stores a send attempt, retrying a few times. A lost record means
 // the broker is emailed again, so the caller must stop on the error. Only for
-// callers that do not retry themselves (Batch does: it gets recordOnce).
+// callers that do not retry themselves (email.Batch does).
 func (s *Server) recordSend(record *history.Record) error {
+	if s.historyStore == nil {
+		return nil
+	}
 	var err error
 	for i := range 3 {
-		if err = s.recordOnce(record); err == nil {
+		if err = s.historyStore.Add(record); err == nil {
 			return nil
 		}
 		time.Sleep(time.Duration(i+1) * 100 * time.Millisecond)
 	}
 	log.Printf("Error: failed to record send to %s in history: %v", record.BrokerID, err)
 	return err
-}
-
-func (s *Server) recordOnce(record *history.Record) error {
-	if s.historyStore == nil {
-		return nil
-	}
-	return s.historyStore.Add(record)
 }
 
 func splitBrokerIDs(value string) []string {
@@ -230,58 +225,61 @@ func (s *Server) handleAPISendAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	job, msg := s.startSendJob(cfg, activeProfile, toSend, r.FormValue("ignore_daily_limit") == "true")
-	if msg != "" {
-		body := map[string]any{"error": msg}
-		if job != nil {
-			body["job_id"] = job.ID
-		}
+	job, err := s.startSelection(activeProfile, toSend, r.FormValue("ignore_daily_limit") == "true", func() ([]BrokerWithStatus, string) {
+		return s.sendSelection(r, activeProfile.ID)
+	})
+	if err != nil {
 		w.WriteHeader(http.StatusConflict)
-		_ = json.NewEncoder(w).Encode(body)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
 
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"job_id": job.ID,
-		"total":  len(toSend),
+		"total":  job.Total,
 	})
 }
 
-// startSendJob starts sending to toSend in the background. A message means it
-// did not start; the job is then the one already running, if any.
-func (s *Server) startSendJob(cfg *config.Config, p config.NamedProfile, toSend []BrokerWithStatus, ignoreLimit bool) (*Job, string) {
-	emailCfg := cfg.EmailForProfile(p)
-	sender := email.NewSMTPSender(emailCfg.SMTP, emailCfg.From)
-
-	// The callers' GetActive is only a fast-fail; CreateIfNoActive re-checks under the lock
-	// An automatic cycle (in-app, CLI or OS job) sends to the same brokers;
-	// running both at once could email a broker twice. Checked under cycleMu
-	// so the in-app scheduler can't start one between this check and the
-	// job existing.
+// startSend runs start, an Env method that takes the mail lock and starts a
+// job. cycleMu is held throughout, so the in-app scheduler can't start a cycle
+// between the lock and the job.
+func (s *Server) startSend(start func(*actions.Env) (*Job, error)) (*Job, error) {
 	s.cycleMu.Lock()
-	release, locked, lockErr := schedule.TryLock(s.dataDir)
-	cycleRunning := s.cycleRunning
-	if lockErr != nil || !locked || cycleRunning {
-		s.cycleMu.Unlock()
-		if locked {
-			release()
-		}
-		if lockErr == nil && !locked && !cycleRunning {
-			// Cancel frees the job slot at once, but the cancelled job keeps the lock until its in-flight send ends.
-			return nil, "The previous send is still finishing, try again in a few seconds."
-		}
-		return nil, "An automatic run is sending right now. Try again once it finishes."
+	defer s.cycleMu.Unlock()
+	e := s.act()
+	e.Busy = s.sendingLocked // cycleMu is already held
+	job, err := start(e)
+	var r actions.Refusal
+	if !errors.As(err, &r) {
+		return job, err
 	}
-	job, created := s.jobManager.CreateIfNoActive(len(toSend), p.ID)
-	s.cycleMu.Unlock()
-	if !created {
-		release()
-		return job, "A send job is already in progress"
+	log.Printf("Nothing sent: %v", err)
+	if r.Kind == actions.Busy {
+		// Cancel frees the job slot at once, but the cancelled job keeps the lock until its in-flight send ends.
+		r.Text = "The previous send is still finishing, try again in a few seconds."
+		if s.cycleRunning {
+			r.Text = "An automatic run is sending right now. Try again once it finishes."
+		}
 	}
+	return nil, r
+}
 
-	job.IgnoreLimit = ignoreLimit
-	go s.processSendJob(job, toSend, sender, release)
-	return job, ""
+// startSelection sends to who pick finds once the mail lock is held. was is
+// what it found before: when another send got in between, nothing goes out.
+func (s *Server) startSelection(p config.NamedProfile, was []BrokerWithStatus, ignoreLimit bool, pick func() ([]BrokerWithStatus, string)) (*Job, error) {
+	same := func(a, b BrokerWithStatus) bool { return a.ID == b.ID && a.Email == b.Email }
+	return s.startSend(func(e *actions.Env) (*Job, error) {
+		return e.StartJob(p, func() ([]BrokerWithStatus, error) {
+			now, msg := pick()
+			if msg == historyUnreadable {
+				return nil, actions.Refusal{Kind: actions.Blocked, Text: msg}
+			}
+			if !slices.EqualFunc(was, now, same) {
+				return nil, actions.Refusal{Kind: actions.Changed, Text: "Nothing was sent. Who is due changed in the meantime. Check the list and send again."}
+			}
+			return now, nil
+		}, ignoreLimit, s.jobManager)
+	})
 }
 
 // bulkQuery reads the filters shared by Send to all, its preview and bulk Mark
@@ -390,106 +388,6 @@ func (s *Server) handleAPISendPreview(w http.ResponseWriter, r *http.Request) {
 }
 
 func effectiveDailyLimit(cfg *config.Config) int { return actions.EffectiveDailyLimit(cfg) }
-
-// processSendJob runs in a background goroutine to send emails. It owns the
-// cycle lock until it returns, even after Cancel marks the job cancelled, so
-// a second Send all or a cycle can't overlap a send still in flight.
-func (s *Server) processSendJob(job *Job, toSend []BrokerWithStatus, sender *email.SMTPSender, release func()) {
-	defer release()
-	cfg := s.getConfig()
-
-	// This runs in a background goroutine with no *http.Request to read the
-	// active-profile cookie from, so the profile is fixed to whatever it
-	// was when the job was created (job.ProfileID) - correct even if the
-	// user switches the web UI's active profile mid-send.
-	activeProfile, err := cfg.GetProfile(job.ProfileID)
-	if err != nil {
-		// The profile was removed after the job was created. Sending as
-		// another profile would mail brokers in someone else's name.
-		job.StopWithError("profile", fmt.Sprintf("Stopped: profile %q no longer exists. Nothing was sent.", job.ProfileID))
-		log.Printf("Job stopped: profile %q no longer exists", job.ProfileID)
-		return
-	}
-
-	// Respect the same daily_send_limit the CLI `send` command uses, so the
-	// web UI and CLI don't disagree about how many emails/day is safe.
-	dailyLimit := effectiveDailyLimit(cfg)
-	job.SetDailyLimit(dailyLimit)
-
-	// count the real rolling 24h (CountSentSince), or the limit
-	// resets on every resume or second "Send all" the same day
-	alreadySentToday := 0
-	if s.historyStore != nil {
-		if n, err := s.historyStore.CountSentSinceProfiles(cfg.MailboxProfileIDs(activeProfile), time.Now().Add(-24*time.Hour)); err == nil {
-			alreadySentToday = n
-		} else {
-			job.StopWithError("history", historyUnreadable)
-			log.Printf("Job stopped: the history can't be read: %v", err)
-			return
-		}
-	}
-
-	budget := max(dailyLimit-alreadySentToday, 0)
-	if job.IgnoreLimit {
-		budget = -1 // like send --ignore-daily-limit
-		log.Printf("Job %s ignores the daily send limit", job.ID)
-	}
-
-	brokers := make([]broker.Broker, len(toSend))
-	for i, b := range toSend {
-		brokers[i] = b.Broker
-	}
-	rateLimitMs := cfg.Options.RateLimitMs
-	if rateLimitMs == 0 {
-		rateLimitMs = config.DefaultRateLimitMs
-	}
-	ctx, stop := context.WithCancel(job.Context())
-	defer stop()
-	batch := &email.Batch{
-		Sender: sender, Engine: s.tmplEngine, Template: cfg.RequestTemplate(activeProfile.Profile), FollowUp: cfg.Options.FollowUp, Profile: activeProfile, Store: s.historyStore,
-		From:        cfg.EmailForProfile(activeProfile).From,
-		RateLimit:   time.Duration(rateLimitMs) * time.Millisecond,
-		SendTimeout: 30 * time.Second,
-		Budget:      budget,
-		Record:      s.recordOnce, // Batch retries and journals a lost record itself
-		Before:      func(_ int, b broker.Broker, sent, failed int) { job.Update(sent, failed, b.Name, b.ID) },
-		After: func(a email.Attempt) {
-			job.Update(a.Sent, a.Failed, a.Broker.Name, a.Broker.ID)
-			if a.Record != nil && a.Record.Status == history.StatusUnconfirmed {
-				job.AddUnconfirmed()
-			}
-			if a.RecordErr != nil {
-				// Unrecorded sends would be repeated next run: stop now.
-				went := "It was sent"
-				if a.Record.Status == history.StatusUnconfirmed {
-					went = "It may have been sent"
-				}
-				job.StopWithError("history", fmt.Sprintf("Stopped: could not save the send to %s in the history (%v). %s, so don't resend it.", a.Broker.Name, a.RecordErr, went))
-				stop()
-			}
-		},
-	}
-	res := batch.Run(ctx, brokers)
-
-	switch res.Stop {
-	case email.StopDailyLimit:
-		next := "Click Send all again tomorrow to send the rest, or turn on automation in Settings."
-		if s.inAppScheduling() || s.osInstalled() {
-			next = "Automation will send the rest once the limit frees up."
-		}
-		job.Pause(res.Sent, fmt.Sprintf("Daily limit of %d emails reached. %d brokers remaining. %s", dailyLimit, res.Left, next))
-		log.Printf("Job paused: daily limit of %d reached (%d already sent today, %d this run), %d remaining", dailyLimit, alreadySentToday, res.Sent, res.Left)
-	case email.StopAuth:
-		job.StopWithError("auth", "Stopped due to repeated authentication failures. Your email provider may have rate-limited or blocked your account. Please check your email settings and try again later.")
-		log.Printf("Job stopped: repeated auth failures after %d sent, %d failed", res.Sent, res.Failed)
-	case email.StopNotNoted:
-		job.StopWithError("history", fmt.Sprintf("Stopped: %v", res.Err))
-	case email.StopCancelled:
-		// whoever cancelled the job already set its status
-	default:
-		job.Complete()
-	}
-}
 
 func (s *Server) handleAPIJobActive(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
