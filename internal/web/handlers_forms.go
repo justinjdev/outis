@@ -6,12 +6,12 @@ package web
 import (
 	"cmp"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/history"
@@ -63,52 +63,16 @@ type formKind struct {
 	Companies []formCompany
 }
 
-// takesForm reports whether b can only be asked through its own web form, by
-// someone it may know by name.
-func takesForm(b broker.Broker, us bool) bool {
-	u, err := url.Parse(b.OptOutURL)
-	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" &&
-		strings.TrimSpace(b.Email) == "" && b.Category != broker.DeviceIDCategory && (!us || b.Region != "eu")
-}
-
-// formRows are the companies for the Forms page. The ones a person left out by
-// name are in left.
 func (s *Server) formRows(p config.NamedProfile) (rows, left []BrokerWithStatus) {
-	us := inUS(p)
-	named := broker.Set(s.getConfig().Options.ExcludedBrokers)
-	for _, b := range s.listBrokers(p.ID, brokerQuery{ShowExcluded: true}) {
-		switch {
-		case !takesForm(b.Broker, us):
-		case !b.Excluded:
-			rows = append(rows, b)
-		case named[strings.ToLower(b.ID)]:
-			left = append(left, b)
-		}
-	}
+	_ = s.read(func(e *actions.Env) (err error) { rows, left, err = e.FormRows(p); return err })
 	return rows, left
 }
 
-// formSettled reports whether req, a company's latest request, leaves nothing
-// to do at its form: it was sent, or the company has answered already.
-func formSettled(req *history.Record) bool {
-	return req != nil && (answered(req) || req.Template == history.MethodForm && req.Status.MayHaveGone())
-}
-
-func answered(req *history.Record) bool {
-	return req.PipelineStatus == history.PipelineConfirmed || req.PipelineStatus == history.PipelineNoData
-}
+func formSettled(req *history.Record) bool { return actions.FormSettled(req) }
 
 // latestRequests is the profile's newest request per company.
 func (s *Server) latestRequests(profileID string) (map[string]*history.Record, error) {
-	requests := map[string]*history.Record{}
-	if s.historyStore == nil {
-		return requests, nil
-	}
-	latest, err := s.historyStore.LatestRequests(profileID)
-	for i := range latest {
-		requests[latest[i].BrokerID] = &latest[i]
-	}
-	return requests, err
+	return s.act().LatestRequests(profileID)
 }
 
 // namedInLetters maps a site to the operator whose letter asks about it too.
@@ -167,7 +131,7 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 	for _, b := range rows {
 		c := s.formCompany(p, b, letters)
 		if req := requests[b.ID]; formSettled(req) {
-			c.Confirmed = answered(req)
+			c.Confirmed = actions.Answered(req)
 			sent = append(sent, c)
 			continue
 		}
@@ -176,7 +140,7 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 			first = append(first, c)
 			continue
 		}
-		kind := cmp.Or(brokerKinds[b.Category], "Other")
+		kind := cmp.Or(actions.BrokerKinds[b.Category], "Other")
 		i := slices.IndexFunc(rest, func(k formKind) bool { return k.Name == kind })
 		if i < 0 {
 			i = len(rest)
@@ -202,7 +166,7 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 func (s *Server) formTarget(w http.ResponseWriter, r *http.Request) (config.NamedProfile, BrokerWithStatus, bool) {
 	p := s.activeProfile(r)
 	b, ok := s.brokerRow(p.ID, chi.URLParam(r, "brokerID"))
-	if !ok || !takesForm(b.Broker, inUS(p)) {
+	if !ok || !actions.TakesForm(b.Broker, inUS(p)) {
 		http.Error(w, "No such form", http.StatusNotFound)
 		return p, b, false
 	}

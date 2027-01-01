@@ -151,7 +151,7 @@ func TestSettingsAutomationActions(t *testing.T) {
 	if body := postAutomation(t, s, "run").Body.String(); !strings.Contains(body, "Started a run") {
 		t.Errorf("run: %s", body)
 	}
-	s.jobManager.Create(1, "default")
+	startJob(s, 1, "default")
 	if body := postAutomation(t, s, "run").Body.String(); !strings.Contains(body, "already sending") {
 		t.Errorf("run during a job: %s", body)
 	}

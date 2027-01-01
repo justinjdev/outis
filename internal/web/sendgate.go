@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"time"
 
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/country"
@@ -20,33 +20,22 @@ const (
 	sendGateScheduleBlock = "Confirm “Before your first send” on the Brokers page before turning on automation."
 )
 
-func sendGateID(profileID string) string { return "first-send-" + profileID }
+func sendGateID(profileID string) string { return actions.SendGateID(profileID) }
 
-// sendGated reports whether this profile still has to confirm what sending does:
-// it has never sent anything and has not confirmed.
+// gateFor is act with cfg, which the caller already read.
+func (s *Server) gateFor(cfg *config.Config) *actions.Env {
+	e := s.act()
+	e.Cfg = cfg
+	return e
+}
+
 func (s *Server) sendGated(cfg *config.Config, profileID string) bool {
-	if cfg == nil || cfg.IsManualSend() || s.historyStore == nil ||
-		slices.Contains(cfg.Options.NoticesSeen, sendGateID(profileID)) {
-		return false
-	}
-	n, err := s.historyStore.CountSentSince(profileID, time.Time{})
-	return err == nil && n == 0
+	return s.gateFor(cfg).SendGated(profileID)
 }
 
-// anySendGated is for automation, which sends for every profile.
-func (s *Server) anySendGated(cfg *config.Config) bool {
-	if cfg == nil {
-		return false
-	}
-	return slices.ContainsFunc(cfg.GetProfiles(), func(p config.NamedProfile) bool { return s.sendGated(cfg, p.ID) })
-}
+func (s *Server) anySendGated(cfg *config.Config) bool { return s.gateFor(cfg).AnySendGated() }
 
-// cycleGated is anySendGated for the profiles automatic cycles send for.
-func (s *Server) cycleGated(cfg *config.Config) bool {
-	return cfg != nil && slices.ContainsFunc(cfg.GetProfiles(), func(p config.NamedProfile) bool {
-		return cfg.Schedule.SendsFor(p.ID) && s.sendGated(cfg, p.ID)
-	})
-}
+func (s *Server) cycleGated(cfg *config.Config) bool { return s.gateFor(cfg).CycleGated() }
 
 // sendGate is what the card on the Brokers page shows.
 type sendGate struct {
@@ -91,7 +80,7 @@ func (s *Server) sendGateFor(cfg *config.Config, p config.NamedProfile) *sendGat
 		g.Now = g.Region
 	}
 	code, _ := country.Code(p.Country)
-	undecided := regionNoteFor(s.brokers(), cfg, p.Country) != nil || (g.EUPicked && code != "US")
+	undecided := actions.RegionNoteFor(s.brokers(), cfg, p.Country) != nil || (g.EUPicked && code != "US")
 	g.AskScope = g.Choices && undecided && g.Region != g.Total
 	if g.Choices && s.BrokerOverride == "" && cfg.Options.BrokerFile == "" && !strings.EqualFold(cfg.Options.BrokerList, "verified") {
 		if db, err := broker.LoadList("", "", "verified"); err == nil {

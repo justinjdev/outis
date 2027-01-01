@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/email"
 	"github.com/justinjdev/outis/internal/history"
@@ -34,11 +35,11 @@ func sendServer(t *testing.T, relay *smtptest.Relay) *Server {
 	return s
 }
 
-func waitForJob(t *testing.T, j *Job) JobStatus {
+func waitForJob(t *testing.T, j *Job) actions.JobStatus {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		if st := j.GetStatus(); st != JobStatusRunning {
+		if st := j.GetStatus(); st != actions.JobStatusRunning {
 			return st
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -129,7 +130,7 @@ func TestSendOneRefusals(t *testing.T) {
 			s.config.Store(&c)
 			_ = s.historyStore.Add(&history.Record{ProfileID: "default", BrokerID: "acme-eu", Status: history.StatusSent, SentAt: time.Now()})
 		}, http.StatusConflict, "Daily limit of 1"},
-		{"active job", "/api/send/spokeo", func(s *Server) { s.jobManager.Create(1, "default") }, http.StatusConflict, "running right now"},
+		{"active job", "/api/send/spokeo", func(s *Server) { startJob(s, 1, "default") }, http.StatusConflict, "running right now"},
 		{"cycle lock held", "/api/send/spokeo", func(s *Server) {
 			release, _, _ := schedule.TryLock(s.dataDir)
 			sub.Cleanup(release) // before TempDir removal: Windows can't delete a locked file
@@ -195,9 +196,8 @@ func TestSendAllRunsJobToCompletion(t *testing.T) {
 	if st := waitForJob(t, job); st != JobStatusCompleted {
 		t.Fatalf("job status = %s", st)
 	}
-	snap := readJob(t, job)
-	if snap.Sent != 1 || snap.Failed != 1 {
-		t.Errorf("job sent/failed = %d/%d, want 1/1", snap.Sent, snap.Failed)
+	if job.Sent != 1 || job.Failed != 1 {
+		t.Errorf("job sent/failed = %d/%d, want 1/1", job.Sent, job.Failed)
 	}
 	if _, sent, failed, _ := s.historyStore.GetStats("default"); sent != 1 || failed != 1 {
 		t.Errorf("history sent/failed = %d/%d", sent, failed)
@@ -235,7 +235,7 @@ func TestSendAllRefusals(t *testing.T) {
 		{"unknown ids", url.Values{"broker_ids": {"spokeo, ghost"}}, nil, http.StatusBadRequest, "Unknown broker IDs: ghost"},
 		{"nothing failed", url.Values{"status": {"failed"}}, nil, http.StatusBadRequest, "No failed brokers"},
 		{"only email-less", url.Values{"broker_ids": {"noemail"}}, nil, http.StatusBadRequest, "No pending brokers"},
-		{"active job", nil, func(s *Server) { s.jobManager.Create(1, "default") }, http.StatusConflict, "already in progress"},
+		{"active job", nil, func(s *Server) { startJob(s, 1, "default") }, http.StatusConflict, "already in progress"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -273,7 +273,7 @@ func TestProcessSendJobStopsOnRepeatedAuthFailures(t *testing.T) {
 	em := s.getConfig().Email
 	sender := email.NewSMTPSender(em.SMTP, em.From)
 
-	job := s.jobManager.Create(4, "default")
+	job := startJob(s, 4, "default")
 	s.processSendJob(job, brokersToSend(s, "spokeo", "spokeo", "spokeo", "spokeo"), sender, func() {})
 
 	if job.GetStatus() != JobStatusCompleted || job.ErrorType != "auth" {
@@ -292,7 +292,7 @@ func TestProcessSendJobDeletedProfileAndCancel(t *testing.T) {
 	em := s.getConfig().Email
 	sender := email.NewSMTPSender(em.SMTP, em.From)
 
-	job := s.jobManager.Create(1, "deleted-profile")
+	job := startJob(s, 1, "deleted-profile")
 	s.processSendJob(job, brokersToSend(s, "spokeo"), sender, func() {})
 	if job.GetStatus() != JobStatusCompleted || job.ErrorType != "profile" {
 		t.Errorf("job status %s, errorType %q; want stopped for profile", job.GetStatus(), job.ErrorType)
@@ -301,7 +301,7 @@ func TestProcessSendJobDeletedProfileAndCancel(t *testing.T) {
 		t.Errorf("deleted-profile job sent as another profile: %v", got)
 	}
 
-	cancelled := s.jobManager.Create(1, "default")
+	cancelled := startJob(s, 1, "default")
 	cancelled.Cancel()
 	s.processSendJob(cancelled, brokersToSend(s, "acme-eu"), sender, func() {})
 	if got := relay.Recipients(); len(got) != 0 {
@@ -317,10 +317,10 @@ func TestProcessSendJobTemplateError(t *testing.T) {
 	s.config.Store(&c)
 	sender := email.NewSMTPSender(c.Email.SMTP, c.Email.From)
 
-	job := s.jobManager.Create(1, "default")
+	job := startJob(s, 1, "default")
 	s.processSendJob(job, brokersToSend(s, "spokeo"), sender, func() {})
-	if snap := readJob(t, job); snap.Failed != 1 || snap.Sent != 0 {
-		t.Errorf("job = %+v", snap)
+	if job.Failed != 1 || job.Sent != 0 {
+		t.Errorf("job = %d sent, %d failed", job.Sent, job.Failed)
 	}
 	if total, _, _, _ := s.historyStore.GetStats("default"); total != 0 {
 		t.Errorf("template error recorded %d rows", total)
@@ -338,35 +338,6 @@ func TestRecordSendWithoutOrBrokenStore(t *testing.T) {
 	}
 }
 
-func TestJobLifecycleHelpers(t *testing.T) {
-	jm := &JobManager{jobs: map[string]*Job{}}
-	if jm.AnyActive() {
-		t.Fatal("empty manager reports an active job")
-	}
-	j := jm.Create(5, "p")
-	if !jm.AnyActive() || j.Context() == nil {
-		t.Fatal("new job not active or has no context")
-	}
-
-	j.StopWithError("auth", "locked out")
-	if j.GetStatus() != JobStatusCompleted || j.Error != "locked out" || jm.AnyActive() {
-		t.Fatalf("after StopWithError: %+v", j)
-	}
-
-	running := jm.Create(1, "p")
-	jm.evict(time.Hour)
-	if jm.Get(j.ID) == nil {
-		t.Error("Cleanup evicted a job that finished just now")
-	}
-	jm.evict(-time.Hour) // cutoff in the future: everything finished is old
-	if jm.Get(j.ID) != nil {
-		t.Error("Cleanup kept an expired finished job")
-	}
-	if jm.Get(running.ID) == nil {
-		t.Error("Cleanup evicted a running job")
-	}
-}
-
 func TestJobActiveEndpoint(t *testing.T) {
 	s := smokeServer(t)
 	router := s.setupRouter()
@@ -378,7 +349,7 @@ func TestJobActiveEndpoint(t *testing.T) {
 	if got := get(); got["job"] != nil {
 		t.Fatalf("idle: %v", got)
 	}
-	job := s.jobManager.Create(3, "default")
+	job := startJob(s, 3, "default")
 	got := get()
 	if inner, _ := got["job"].(map[string]any); inner == nil || inner["id"] != job.ID {
 		t.Errorf("active: %v", got)

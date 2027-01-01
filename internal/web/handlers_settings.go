@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
-	"github.com/justinjdev/outis/internal/country"
 	emaTemplate "github.com/justinjdev/outis/internal/template"
 )
 
@@ -133,25 +133,6 @@ func scopeChoices(cfg *config.Config) []scopeChoice {
 	}
 	// a hand-written combination is offered as it is, so saving the form keeps it
 	return append(out, scopeChoice{Value: current, Label: "Keep my own choice:", Custom: strings.ReplaceAll(current, ",", ", "), Checked: true})
-}
-
-type regionNote struct {
-	Country string
-	All, EU int
-}
-
-// regionNoteFor is the setup hint for a non-US profile with no regions set:
-// what the default mails versus only EU. nil when it would say nothing.
-func regionNoteFor(db *broker.BrokerDatabase, cfg *config.Config, profileCountry string) *regionNote {
-	code, ok := country.Code(profileCountry)
-	if cfg == nil || len(cfg.Options.Regions) > 0 || !ok || code == "US" {
-		return nil
-	}
-	all, eu := db.RegionCounts(code)
-	if all == eu {
-		return nil
-	}
-	return &regionNote{Country: country.Name(code), All: all, EU: eu}
 }
 
 func (s *Server) handleSettingsOptions(w http.ResponseWriter, r *http.Request) {
@@ -303,7 +284,7 @@ func (s *Server) renderSettings(w http.ResponseWriter, r *http.Request, extra ma
 		"OwnBrokers":  ownBrokerCount(),
 		"Templates":   requestTemplates,
 		"Scopes":      scopeChoices(cfg),
-		"RegionNote":  regionNoteFor(s.brokers(), cfg, s.activeProfile(r).Country),
+		"RegionNote":  actions.RegionNoteFor(s.brokers(), cfg, s.activeProfile(r).Country),
 		"Passphrase":  s.passphraseView(cfg),
 	}
 	data["InboxFolders"], data["InboxAutoArchive"] = inboxFolderFields(cfg)

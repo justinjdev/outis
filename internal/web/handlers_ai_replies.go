@@ -19,7 +19,6 @@ import (
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/email"
 	"github.com/justinjdev/outis/internal/history"
-	"github.com/justinjdev/outis/internal/schedule"
 )
 
 const (
@@ -36,15 +35,10 @@ const (
 func (s *Server) holdMail(profileID string) (release func(), ok bool) {
 	s.cycleMu.Lock()
 	defer s.cycleMu.Unlock()
-	release, locked, err := schedule.TryLock(s.dataDir)
-	if err != nil || !locked {
-		return nil, false
-	}
-	if s.cycleRunning || s.jobManager.GetActive(profileID) != nil {
-		release()
-		return nil, false
-	}
-	return release, true
+	e := s.act()
+	e.Busy = s.sendingLocked // cycleMu is already held
+	release, err := e.Hold(profileID)
+	return release, err == nil
 }
 
 func (s *Server) aiDeps(cfg *config.Config, p config.NamedProfile) aireply.Deps {

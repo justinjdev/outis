@@ -21,21 +21,10 @@ import (
 	emailtmpl "github.com/justinjdev/outis/internal/template"
 )
 
-func (s *Server) configuredTemplate(p config.Profile) string {
-	if cfg := s.getConfig(); cfg != nil {
-		return cfg.RequestTemplate(p)
-	}
-	return "gdpr"
-}
+func (s *Server) configuredTemplate(p config.Profile) string { return s.act().RequestTemplate(p) }
 
-// letterFor is the letter a send to b gets now: the configured one or its
-// follow-up (options.followup).
 func (s *Server) letterFor(p config.NamedProfile, b broker.Broker) mail.Letter {
-	follow := false
-	if cfg := s.getConfig(); cfg != nil {
-		follow = cfg.Options.FollowUp
-	}
-	return mail.ChooseLetter(s.historyStore, follow, s.configuredTemplate(p.Profile), p.ID, b, time.Now())
+	return s.act().LetterFor(p, b)
 }
 
 // handleBrokerEmail renders the removal email for one broker so a manual-mode

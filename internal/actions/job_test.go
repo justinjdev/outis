@@ -1,12 +1,13 @@
 // Copyright the Delistd contributors.
 // SPDX-License-Identifier: MIT
 
-package web
+package actions
 
 import (
 	"encoding/json"
 	"sync"
 	"testing"
+	"time"
 )
 
 // jobSnap is the subset of a job's JSON a status poll checks.
@@ -201,6 +202,47 @@ func TestCreateIfNoActiveIsRaceSafe(t *testing.T) {
 	}
 	if wins != 1 {
 		t.Fatalf("expected exactly 1 of %d concurrent CreateIfNoActive calls to win, got %d", attempts, wins)
+	}
+}
+
+func TestJobLifecycleHelpers(t *testing.T) {
+	jm := &JobManager{jobs: map[string]*Job{}}
+	if jm.AnyActive() {
+		t.Fatal("empty manager reports an active job")
+	}
+	j := jm.Create(5, "p")
+	if !jm.AnyActive() || j.Context() == nil {
+		t.Fatal("new job not active or has no context")
+	}
+
+	j.StopWithError("auth", "locked out")
+	if j.GetStatus() != JobStatusCompleted || j.Error != "locked out" || jm.AnyActive() {
+		t.Fatalf("after StopWithError: %+v", j)
+	}
+
+	running := jm.Create(1, "p")
+	jm.evict(time.Hour)
+	if jm.Get(j.ID) == nil {
+		t.Error("Cleanup evicted a job that finished just now")
+	}
+	jm.evict(-time.Hour) // cutoff in the future: everything finished is old
+	if jm.Get(j.ID) != nil {
+		t.Error("Cleanup kept an expired finished job")
+	}
+	if jm.Get(running.ID) == nil {
+		t.Error("Cleanup evicted a running job")
+	}
+}
+
+func TestJobCancelIgnoresFinishedJob(t *testing.T) {
+	job := NewJobManager().Create(1, "p")
+	job.Cancel()
+	if job.GetStatus() != JobStatusCancelled {
+		t.Fatalf("status = %v", job.GetStatus())
+	}
+	job.Cancel()
+	if job.GetStatus() != JobStatusCancelled {
+		t.Errorf("second cancel changed status: %v", job.GetStatus())
 	}
 }
 

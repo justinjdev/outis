@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/email"
@@ -258,7 +259,7 @@ func (s *Server) startSendJob(cfg *config.Config, p config.NamedProfile, toSend 
 		return job, "A send job is already in progress"
 	}
 
-	job.ignoreLimit = ignoreLimit
+	job.IgnoreLimit = ignoreLimit
 	go s.processSendJob(job, toSend, sender, release)
 	return job, ""
 }
@@ -293,7 +294,7 @@ func (s *Server) sendSelection(r *http.Request, profileID string) ([]BrokerWithS
 		return nil, errMsg
 	}
 	toSend := slices.DeleteFunc(s.listBrokers(profileID, q), func(b BrokerWithStatus) bool { return strings.TrimSpace(b.Email) == "" })
-	history.SortBySendPriority(toSend, func(b BrokerWithStatus) time.Time { return b.lastSentAt })
+	history.SortBySendPriority(toSend, func(b BrokerWithStatus) time.Time { return b.LastSentAt })
 
 	if len(toSend) == 0 {
 		switch q.Status {
@@ -363,14 +364,7 @@ func (s *Server) handleAPISendPreview(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// effectiveDailyLimit is the configured limit if positive, else the default.
-// Shared by the banner and processSendJob so they can't disagree.
-func effectiveDailyLimit(cfg *config.Config) int {
-	if cfg != nil && cfg.Options.DailySendLimit > 0 {
-		return cfg.Options.DailySendLimit
-	}
-	return config.DefaultDailySendLimit
-}
+func effectiveDailyLimit(cfg *config.Config) int { return actions.EffectiveDailyLimit(cfg) }
 
 // processSendJob runs in a background goroutine to send emails. It owns the
 // cycle lock until it returns, even after Cancel marks the job cancelled, so
@@ -409,7 +403,7 @@ func (s *Server) processSendJob(job *Job, toSend []BrokerWithStatus, sender *ema
 	}
 
 	budget := max(dailyLimit-alreadySentToday, 0)
-	if job.ignoreLimit {
+	if job.IgnoreLimit {
 		budget = -1 // like send --ignore-daily-limit
 		log.Printf("Job %s ignores the daily send limit", job.ID)
 	}
