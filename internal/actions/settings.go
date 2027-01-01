@@ -136,7 +136,7 @@ func (e *Env) planSettings(cfg *config.Config, in []Setting) (SettingsPlan, erro
 	if err != nil {
 		return plan, err
 	}
-	if err := e.startBlocked(cfg, after); err != nil {
+	if err := e.StartBlocked(cfg, after); err != nil {
 		return plan, err
 	}
 	for _, s := range in {

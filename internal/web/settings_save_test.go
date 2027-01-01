@@ -11,8 +11,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/smtptest"
 )
 
 // A config.yaml with a typo still holds the person's details: no form may
@@ -105,5 +107,82 @@ func TestSettingsFormsHaveMaximums(t *testing.T) {
 	c := s.getConfig()
 	if c.Options.RateLimitMs != 3600000 || c.Options.DailySendLimit != 10000 || c.Options.ResendAfterDays != 3650 || c.Schedule.DailyLimit != 10000 {
 		t.Errorf("the maximums themselves were refused: %+v %+v", c.Options, c.Schedule)
+	}
+}
+
+// A file edited by hand can hold more than the forms take. Saving something
+// else must still work, and the value stays.
+func TestFormsKeepAValueAboveTheMaximum(t *testing.T) {
+	s := newTestServer(t, testConfig())
+	s.configPath = filepath.Join(t.TempDir(), "config.yaml")
+	setOptions(s, func(c *config.Config) {
+		c.Options.RateLimitMs, c.Options.DailySendLimit, c.Options.ResendAfterDays = 4000000, 20000, 9999
+		c.Schedule.DailyLimit = 30000
+		c.AIReplies.MonthlyLimit = 5000
+	})
+	form := validOptions()
+	form.Set("rate_limit_ms", "4000000")
+	form.Set("daily_send_limit", "20000")
+	form.Set("resend_after_days", "9999")
+	form.Set("followup", "1")
+	if body := postOptions(t, s, form).Body.String(); !strings.Contains(body, "Request options saved") {
+		t.Error("the options form was refused")
+	}
+	post(t, s, "/settings/automation", url.Values{"action": {"interval"}, "interval_hours": {"4"}, "daily_limit": {"20000"}}) // the lower one is shown
+	post(t, s, "/settings/ai", url.Values{"action": {"save"}, "limit": {"5000"}, "allow": {"phone"}})
+	c := s.getConfig()
+	if c.Options.RateLimitMs != 4000000 || c.Options.DailySendLimit != 20000 || c.Options.ResendAfterDays != 9999 || !c.Options.FollowUp ||
+		c.Schedule.DailyLimit != 30000 || c.Schedule.IntervalHours != 4 || c.AIReplies.MonthlyLimit != 5000 || len(c.AIReplies.Allow) != 1 {
+		t.Errorf("%+v %+v %+v", c.Options, c.Schedule, c.AIReplies)
+	}
+	post(t, s, "/settings/ai", url.Values{"action": {"save"}, "limit": {"4000"}})
+	post(t, s, "/settings/ai", url.Values{"action": {"save"}, "limit": {"NaN"}})
+	if s.getConfig() != c {
+		t.Error("a changed value above the maximum was saved")
+	}
+}
+
+// The interval form saves its own fields and keeps what another window saved.
+func TestIntervalFormOverAnotherSave(t *testing.T) {
+	s := smokeServer(t)
+	if err := s.saveConfig(s.getConfig()); err != nil {
+		t.Fatal(err)
+	}
+	s.cfgMu.Lock() // the form has read the settings by the time it waits for this
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		post(t, s, "/settings/automation", url.Values{"action": {"interval"}, "interval_hours": {"4"}, "automation_task": {"check"}, "daily_limit": {"60"}})
+	}()
+	time.Sleep(200 * time.Millisecond)
+	err := config.Update(s.configPath, func(c *config.Config) error {
+		c.Options.FollowUp, c.Schedule.IntervalHours, c.Schedule.DailyLimit = true, 12, 9
+		return nil
+	})
+	s.cfgMu.Unlock()
+	<-done
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := s.getConfig(); !c.Options.FollowUp || c.Schedule.IntervalHours != 4 || c.Schedule.DailyLimit != 60 {
+		t.Errorf("%+v %+v", c.Options, c.Schedule)
+	}
+}
+
+// Sending by hand hides the first-send gate, so no form may turn it off while
+// automatic runs write to companies.
+func TestFormsDontStartUnconfirmedLetters(t *testing.T) {
+	s := gatedServer(t, smtptest.Start(t))
+	setOptions(s, func(c *config.Config) { c.Options.SendMode = "manual" })
+	post(t, s, "/settings/automation", url.Values{"action": {"interval"}, "interval_hours": {"6"}, "automation_task": {"send"}})
+	before := s.getConfig()
+	if !before.Schedule.SendRequests {
+		t.Fatal("nothing goes out while sending by hand, so this is no start")
+	}
+	if body := postOptions(t, s, validOptions()).Body.String(); !strings.Contains(body, "Turn off their letters first") {
+		t.Error("the options form doesn't say why")
+	}
+	if s.getConfig() != before {
+		t.Errorf("letters were started: %+v", s.getConfig().Options)
 	}
 }

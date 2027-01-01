@@ -120,10 +120,9 @@ func (s *Server) handleSettingsAI(w http.ResponseWriter, r *http.Request) {
 			return nil
 		}
 	case "save":
-		limit, err := strconv.ParseFloat(strings.TrimSpace(r.PostFormValue("limit")), 64)
-		if err != nil || limit == 0 || actions.CheckSetting("ai_replies.monthly_limit", r.PostFormValue("limit")) != nil {
-			answer("Nothing was saved. The monthly limit must be between $1 and $1000.", false)
-			return
+		limit, limitErr := strconv.ParseFloat(strings.TrimSpace(r.PostFormValue("limit")), 64)
+		if limitErr == nil && limit != 0 {
+			limitErr = actions.CheckSetting("ai_replies.monthly_limit", r.PostFormValue("limit"))
 		}
 		to := strings.TrimSpace(r.PostFormValue("daily_to"))
 		if a, err := mail.ParseAddress(to); to != "" && (err != nil || a.Address != to) {
@@ -131,6 +130,9 @@ func (s *Server) handleSettingsAI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		change = func(ai *config.AIReplies) error {
+			if limit != ai.Limit() && (limitErr != nil || limit == 0) { // the file may hold more than can be set here
+				return actions.Refusal{Kind: actions.Invalid, Text: "Nothing was saved. The monthly limit must be between $1 and $1000."}
+			}
 			ai.DailyTo = to
 			ai.MonthlyLimit, ai.NoDailyEmail, ai.Allow = limit, r.PostFormValue("daily") == "", nil
 			for _, c := range aireply.Choices() {

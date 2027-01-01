@@ -4,10 +4,14 @@
 package actions
 
 import (
+	"errors"
 	"log"
+	"slices"
 	"strconv"
 
+	"github.com/justinjdev/outis/internal/aireply"
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/formreply"
 	"github.com/justinjdev/outis/internal/schedule"
 )
 
@@ -82,17 +86,18 @@ func (e *Env) CanSchedule() error {
 	return err
 }
 
-// replaced in tests, which run from a temporary program and on any OS
-var newJob, schedulerSupported = schedule.NewJob, schedule.Supported
+// NewJob and SchedulerSupported are replaced in tests, which run from a
+// temporary program and on any OS.
+var NewJob, SchedulerSupported = schedule.NewJob, schedule.Supported
 
 func (e *Env) osJob() (schedule.Job, error) {
 	if e.Cfg == nil {
 		return schedule.Job{}, Refusal{Blocked, "Finish setup before scheduling."}
 	}
-	if !schedulerSupported() {
+	if !SchedulerSupported() {
 		return schedule.Job{}, Refusal{Blocked, "Your OS has no supported scheduler. Use the in-app option instead."}
 	}
-	job, err := newJob(e.Cfg, e.ConfigPath)
+	job, err := NewJob(e.Cfg, e.ConfigPath)
 	if err != nil {
 		return job, notInstalled(err)
 	}
@@ -103,19 +108,96 @@ func notInstalled(err error) Refusal {
 	return Refusal{Blocked, "Couldn't install the scheduled job: " + err.Error()}
 }
 
-// startBlocked refuses a change that lets automatic runs send before the
-// person has confirmed what sending does.
-func (e *Env) startBlocked(before, after *config.Config) error {
+// StartBlocked is the one check for a change after which automatic runs would
+// send for someone who has not confirmed what sending does, whichever of the
+// settings involved comes last. A change that starts nothing passes, so things
+// can always be turned off.
+func (e *Env) StartBlocked(before, after *config.Config) error {
 	next := *e
 	next.Cfg = after
-	if after.Schedule.SendRequests && !before.Schedule.SendRequests {
-		return gateBlocked(next.AnySendGated)
+	starts := after.Schedule.Enabled && !before.Schedule.Enabled ||
+		after.Schedule.SendRequests && !before.Schedule.SendRequests ||
+		runsMaySend(after) && !runsMaySend(before)
+	err := gateBlocked(func() (bool, error) {
+		return next.gatedAmong(func(id string) bool {
+			return after.Schedule.SendsFor(id) && (starts || !before.Schedule.SendsFor(id))
+		})
+	})
+	if r, ok := errors.AsType[Refusal](err); ok && r.Text == confirmFirst && before.IsManualSend() {
+		return Refusal{Blocked, "Automatic runs would write to companies before you confirmed “Before your first send”. Turn off their letters first, then confirm it on the Brokers page."} // which has no such card while sending by hand
 	}
-	if after.Schedule.Enabled && !before.Schedule.Enabled {
-		return gateBlocked(next.CycleGated)
-	}
-	return nil
+	return err
 }
+
+// UpdateStarting is Update for a change that can start automatic letters.
+func (e *Env) UpdateStarting(change func(*config.Config) error) error {
+	return e.Update(func(c *config.Config) error {
+		before := c.Clone()
+		if err := change(c); err != nil {
+			return err
+		}
+		return e.StartBlocked(before, c)
+	})
+}
+
+// runsMaySend reports whether Outis sends anything by itself under c.
+func runsMaySend(c *config.Config) bool { return !c.IsManualSend() && !c.Options.DryRun }
+
+// CycleWork is everything one automatic run does under a config. It follows
+// autoCycle in cmd/outis.
+type CycleWork struct {
+	Requests   bool // writes to companies that are due
+	Mailbox    bool // looks for answers
+	AIReads    bool // gives them to Claude
+	AILetters  bool // sends the approved letters about them
+	FormReply  bool // sends the approved reply about web forms
+	DailyEmail bool // tells the person what waits for them
+}
+
+// WorkOf leaves out whether a mail account is connected: that is done on its
+// page, and nobody is asked again then.
+func WorkOf(c *config.Config) CycleWork {
+	sends, mailbox := runsMaySend(c), len(c.ConfiguredInboxes()) > 0
+	ai := mailbox && c.AIReplies.Active()
+	return CycleWork{
+		Requests:   sends && slices.ContainsFunc(c.GetProfiles(), func(p config.NamedProfile) bool { return c.Schedule.SendsFor(p.ID) }),
+		Mailbox:    mailbox,
+		AIReads:    ai,
+		AILetters:  ai && sends && approvedLetters(c),
+		FormReply:  mailbox && sends && formreply.Approved(c),
+		DailyEmail: ai && sends && !c.AIReplies.NoDailyEmail,
+	}
+}
+
+// Adds reports whether a run does something under w that it didn't under before.
+func (w CycleWork) Adds(before CycleWork) bool {
+	return w.Requests && !before.Requests || w.Mailbox && !before.Mailbox || w.AIReads && !before.AIReads ||
+		w.AILetters && !before.AILetters || w.FormReply && !before.FormReply || w.DailyEmail && !before.DailyEmail
+}
+
+func approvedLetters(c *config.Config) bool {
+	return slices.ContainsFunc(aireply.Letters, func(l aireply.Letter) bool { return aireply.Approved(c, l.ID) })
+}
+
+// ProtectionsOff names what is off now of the things that keep a company that
+// answered from being written to again.
+func ProtectionsOff(c *config.Config) []string {
+	var off []string
+	if slices.ContainsFunc(c.GetProfiles(), func(p config.NamedProfile) bool {
+		return c.Schedule.SendsFor(p.ID) && !c.InboxForProfile(p).Enabled
+	}) {
+		off = append(off, "the mailbox check")
+	}
+	if !c.AIReplies.Active() {
+		off = append(off, "AI replies")
+	}
+	if !approvedLetters(c) {
+		off = append(off, "approved letters")
+	}
+	return off
+}
+
+const confirmFirst = "Confirm “Before your first send” on the Brokers page before turning on automation."
 
 func gateBlocked(gated func() (bool, error)) error {
 	yes, err := gated()
@@ -124,7 +206,7 @@ func gateBlocked(gated func() (bool, error)) error {
 		return Refusal{Blocked, "Outis can’t read its history, so it won’t send anything."}
 	}
 	if yes {
-		return Refusal{Blocked, "Confirm “Before your first send” on the Brokers page before turning on automation."}
+		return Refusal{Blocked, confirmFirst}
 	}
 	return nil
 }

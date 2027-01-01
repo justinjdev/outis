@@ -243,7 +243,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	// Re-running the wizard (Settings -> Edit Email Settings) updates the
 	// existing config: only the primary profile, email and send mode change;
 	// other profiles, inbox, options and schedule are kept.
-	err := s.act().Update(func(c *config.Config) error {
+	err := s.act().UpdateStarting(func(c *config.Config) error {
 		if c.HasProfile() {
 			primary := c.PrimaryProfile().ID
 			c.Profiles = slices.Clone(c.GetProfiles())

@@ -110,23 +110,28 @@ func (s *Server) handleSettingsAutomation(w http.ResponseWriter, r *http.Request
 			s.renderAutomationMessage(w, r, "Pick one of the listed intervals.", false)
 			return
 		}
-		change := []actions.Setting{{Name: "schedule.interval_hours", Value: strconv.Itoa(hours)}}
-		if task := r.FormValue("automation_task"); task != "" {
-			change = append(change, actions.Setting{Name: "schedule.send_requests", Value: strconv.FormatBool(task == "send")})
-		}
+		limit := 0
 		if r.Form.Has("daily_limit") {
-			limit, err := strconv.Atoi(strings.TrimSpace(r.FormValue("daily_limit")))
-			if err != nil || limit < 1 {
+			if limit, err = strconv.Atoi(strings.TrimSpace(r.FormValue("daily_limit"))); err != nil || limit < 1 {
 				s.renderAutomationMessage(w, r, "Most emails a day must be a positive number.", false)
 				return
 			}
-			if err := actions.CheckSetting("schedule.daily_limit", strconv.Itoa(limit)); err != nil {
-				s.renderAutomationMessage(w, r, "Most emails a day: "+err.Error(), false)
-				return
-			}
-			change = append(change, actions.Setting{Name: "schedule.daily_limit", Value: strconv.Itoa(limit)})
 		}
-		err = act.ChangeSettings(change)
+		task := r.FormValue("automation_task")
+		err = act.UpdateStarting(func(c *config.Config) error { // only its own fields, over whatever was saved since
+			c.Schedule.IntervalHours = hours
+			if task != "" {
+				c.Schedule.SendRequests = task == "send"
+			}
+			if limit == 0 || limit == c.AutoDailyLimit() { // as the form showed it
+				return nil
+			}
+			if err := actions.CheckSetting("schedule.daily_limit", strconv.Itoa(limit)); err != nil {
+				return actions.Refusal{Kind: actions.Invalid, Text: "Most emails a day: " + err.Error()}
+			}
+			c.Schedule.DailyLimit = limit
+			return nil
+		})
 		done = "Outis now runs " + schedule.EveryFor(hours) + "."
 		if s.osInstalled() {
 			done += " The scheduled job keeps its old times until you remove it and schedule it again."
