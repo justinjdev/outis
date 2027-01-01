@@ -358,7 +358,7 @@ func (s *Service) planLetters(_ context.Context, in sendLettersInput) (ask, func
 		}
 		return map[string]any{
 			"started": true, "total": job.Total, "daily_limit": limit, "sent_today": today,
-			"note": "Sending goes on in the background. get_letters shows how far it is. When this app closes, the letter being sent still goes out and the rest wait for a new yes.",
+			"note": "Sending goes on in the background. get_letters shows how far it is.",
 		}, nil
 	}, nil
 }
@@ -453,7 +453,7 @@ func (s *Service) planEveryoneIn(e *actions.Env, p config.NamedProfile, in setEv
 		}
 		switch {
 		case out["scheduled"] == true:
-			out["note"] = "This computer's own scheduler does the runs, also when Outis and this app are closed."
+			out["note"] = "This computer's own scheduler does the runs, also when Outis is closed."
 		case osSupported():
 			out["offer_scheduler"] = true
 			out["note"] = "The runs only happen while the user has Outis itself open; this app does not do them. Ask the user whether this computer's own scheduler should do them instead. If they want that, call set_everyone again with use_scheduler."
