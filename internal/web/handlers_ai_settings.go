@@ -33,6 +33,7 @@ type aiChoice struct {
 type aiSettings struct {
 	On, HasKey, Inbox, Texas, Daily bool
 	Spent, Limit, DailyTo, OwnEmail string
+	LimitMax                        string // the saved limit when the file holds more than can be set here
 	Letters                         []aiLetter
 	Choices                         []aiChoice
 }
@@ -41,6 +42,10 @@ func (s *Server) aiSettings(cfg *config.Config, p config.NamedProfile) aiSetting
 	ai := cfg.AIReplies
 	v := aiSettings{On: ai.Active(), HasKey: ai.APIKey != "", Inbox: cfg.InboxForProfile(p).Enabled, Texas: p.InTexas(), Daily: !ai.NoDailyEmail, DailyTo: ai.DailyTo, OwnEmail: p.Email,
 		Limit: strconv.FormatFloat(ai.Limit(), 'f', -1, 64), Spent: "an unknown amount"}
+	v.LimitMax = "1000"
+	if actions.CheckSetting("ai_replies.monthly_limit", v.Limit) != nil && ai.Limit() > 1000 {
+		v.LimitMax = v.Limit
+	}
 	if s.historyStore != nil {
 		if spent, err := aireply.Spent(s.historyStore, time.Now()); err == nil {
 			v.Spent = fmt.Sprintf("$%.2f", spent)

@@ -123,10 +123,11 @@ func (s *Server) handleSettingsAutomation(w http.ResponseWriter, r *http.Request
 			if task != "" {
 				c.Schedule.SendRequests = task == "send"
 			}
-			if limit == 0 || limit == c.AutoDailyLimit() { // as the form showed it
+			if limit == 0 {
 				return nil
 			}
-			if err := actions.CheckSetting("schedule.daily_limit", strconv.Itoa(limit)); err != nil {
+			// what the form showed is in effect already, even above the maximum
+			if err := actions.CheckSetting("schedule.daily_limit", strconv.Itoa(limit)); err != nil && limit != c.AutoDailyLimit() {
 				return actions.Refusal{Kind: actions.Invalid, Text: "Most emails a day: " + err.Error()}
 			}
 			c.Schedule.DailyLimit = limit

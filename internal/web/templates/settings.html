@@ -139,7 +139,7 @@
                 </fieldset>
                 <div>
                     <label for="ai-limit" class="label">Most to spend in a month, in US dollars</label>
-                    <input type="number" name="limit" id="ai-limit" class="input" min="1" max="1000" step="any" value="{{.Limit}}" required>
+                    <input type="number" name="limit" id="ai-limit" class="input" min="1" max="{{.LimitMax}}" step="any" value="{{.Limit}}" required>
                 </div>
                 <label class="flex gap-2 items-start text-secondary"><input type="checkbox" name="daily" value="1" class="mt-1"{{if .Daily}} checked{{end}}> <span>Email me when something new needs me, at most once a day</span></label>
                 <div>
