@@ -25,7 +25,7 @@ func TestAsksForAdID(t *testing.T) {
 		{"quoted with >", "", "Done.\n> your MAID is not needed", false},
 	}
 	for _, c := range cases {
-		if got := AsksForAdID(&Email{Subject: c.subject, Body: c.body}); got != c.want {
+		if got := ClassifyResponse(&Email{Subject: c.subject, Body: c.body}).AsksForAdID; got != c.want {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 	}

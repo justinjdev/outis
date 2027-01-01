@@ -218,7 +218,7 @@ func stamp(t time.Time) string {
 
 func summarize(r actions.Reply) replySummary {
 	out := replySummary{ReplyID: r.ID, BrokerID: r.BrokerID, Company: foreignLine(r.BrokerName), From: foreignLine(r.EmailFrom), Subject: foreignLine(r.EmailSubject), Received: stamp(r.ReceivedAt),
-		Kind: r.ResponseType, Needs: r.Needs, SenderUnconfirmed: r.Sender == history.SenderUnconfirmed, SenderNotChecked: r.ID > 0 && r.Sender == history.SenderNotChecked, AsksAdID: r.AsksAdID, Untrusted: true}
+		Kind: r.ResponseType, Needs: r.Needs, SenderUnconfirmed: r.Sender.Unconfirmed(), SenderNotChecked: r.ID > 0 && r.Sender == history.SenderNotChecked, AsksAdID: r.AsksAdID, Untrusted: true}
 	if r.Review != nil {
 		out.Answered = r.Review.Sent != ""
 		out.Summary, _ = foreign(strings.TrimSpace(r.Review.Summary+" "+r.Review.Reason), maxReplyNote)
@@ -416,7 +416,7 @@ func (s *Service) planSortReply(_ context.Context, in sortReplyInput) (ask, func
 				out["kind"] = now.ResponseType
 			}
 		}
-		if r.Sender == history.SenderUnconfirmed {
+		if r.Sender.Unconfirmed() {
 			out["note"] = "Outis still couldn't confirm that the company sent this email. Tell the user, so they can check it."
 		}
 		return out, nil

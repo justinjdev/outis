@@ -21,7 +21,7 @@ import (
 type Store struct {
 	db          *sql.DB
 	journalPath string  // sends that went out but could not be stored, see unrecorded.go
-	tx          *sql.Tx // set in foretell: everything goes through it
+	tx          *sql.Tx // set in Atomically and foretell: everything goes through it
 }
 
 // NewStore opens (and migrates) the database at dbPath, creating it with
@@ -151,16 +151,28 @@ func (s *Store) queryRow(query string, args ...any) *sql.Row {
 	return s.db.QueryRow(query, utcArgs(args)...)
 }
 
-// foretell runs act on a store whose changes are all taken back afterwards, so
-// what it finds is what the same code will do. act must use only that store:
-// other writers wait meanwhile.
-func (s *Store) foretell(act func(*Store) error) error {
+// Atomically keeps all that act changes, or nothing if it fails. act must use
+// only the store it gets, and do nothing slow: every other writer waits, and
+// gives up after five seconds.
+func (s *Store) Atomically(act func(*Store) error) error { return s.inTx(act, true) }
+
+// foretell is Atomically with every change taken back afterwards, so what act
+// finds is what the same code will do.
+func (s *Store) foretell(act func(*Store) error) error { return s.inTx(act, false) }
+
+func (s *Store) inTx(act func(*Store) error, keep bool) error {
+	if s.tx != nil {
+		return act(s) // part of what runs already
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	return act(&Store{db: s.db, journalPath: s.journalPath, tx: tx})
+	if err := act(&Store{db: s.db, journalPath: s.journalPath, tx: tx}); err != nil || !keep {
+		return err
+	}
+	return tx.Commit()
 }
 
 func boolInt(b bool) int {

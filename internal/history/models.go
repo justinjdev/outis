@@ -93,7 +93,11 @@ const (
 	senderHeld        SenderCheck = 1 // unconfirmed, and its verdict waits for a person: Unverified
 	SenderUnconfirmed SenderCheck = 2 // no passing DMARC or DKIM, and not in our thread
 	SenderConfirmed   SenderCheck = 3
+	SenderFailed      SenderCheck = 4 // unconfirmed, and DMARC says it is not from that domain
 )
+
+// Unconfirmed reports whether Outis looked and nothing vouched for the sender.
+func (c SenderCheck) Unconfirmed() bool { return c == SenderUnconfirmed || c == SenderFailed }
 
 func (r BrokerResponse) senderColumn() SenderCheck {
 	if r.Unverified {

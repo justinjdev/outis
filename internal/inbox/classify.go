@@ -6,6 +6,8 @@ package inbox
 import (
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // A subject-line hit is a stronger signal than a phrase in the body.
@@ -43,6 +45,9 @@ func count(list []*regexp.Regexp, texts ...string) int {
 // A success phrase right after a negation or a future/conditional word
 // ("not deleted", "will be removed once you verify") is not a completed
 // removal; same for one followed by "pending". Both checks stay in the sentence.
+// negatedWithin is longer than what successNegatedBefore can match, in bytes.
+const negatedWithin = 256
+
 var (
 	successNegatedBefore = regexp.MustCompile(`\b(not|never|unable|cannot|can't|couldn't|won't|will|once|pending|until|nicht|pas)\b[^.!?;\n]{0,40}$`)
 	successNegatedAfter  = regexp.MustCompile(`^[^.!?;\n]{0,20}?\b(pending|once|until)\b`)
@@ -55,7 +60,7 @@ func countSuccess(list []*regexp.Regexp, texts ...string) int {
 	found:
 		for _, t := range texts {
 			for _, m := range re.FindAllStringIndex(t, -1) {
-				if !successNegatedBefore.MatchString(t[:m[0]]) && !successNegatedAfter.MatchString(t[m[1]:]) {
+				if !successNegatedBefore.MatchString(t[runeStart(t, m[0]-negatedWithin):m[0]]) && !successNegatedAfter.MatchString(t[m[1]:]) {
 					n++
 					break found
 				}
@@ -90,13 +95,57 @@ func (p points) top() (ResponseType, int, int) {
 	return best, first, second
 }
 
-// emailText is the lowercase text the phrases run against.
-func emailText(e *Email) (subject, content string) {
-	content = e.Body
-	if content == "" {
-		content = PlainText(e.HTMLBody)
+// The phrase lists are hundreds of patterns, each a pass over the text, so a
+// 1 MB email took 17 seconds. An answer stands at the start: only that much of
+// the readable text is matched, and links are still taken from all of it.
+const (
+	maxReadText    = 32 << 10
+	maxReadSubject = 2 << 10
+)
+
+// readText is what the phrases run against.
+type readText struct {
+	subject, content string // lowercase
+	own              string // what the sender wrote, without the message it quotes
+	cut              bool   // there was more
+}
+
+func textOf(e *Email) readText {
+	var t readText
+	start := func(s string, limit int) string {
+		if len(s) <= limit {
+			return s
+		}
+		t.cut = true
+		s = s[:runeStart(s, limit)]
+		if i := strings.LastIndexFunc(s, unicode.IsSpace); i > limit/2 {
+			s = s[:i] // no half words
+		}
+		return s
 	}
-	return strings.ToLower(e.Subject), strings.ToLower(content)
+	content := e.Body
+	if content == "" || len(content) > maxReadText && isMarkup(content) {
+		content = PlainText(emailBody(e)) // or a page's styles would be all that is read
+	}
+	t.subject = strings.ToLower(start(e.Subject, maxReadSubject))
+	t.content = strings.ToLower(start(content, maxReadText))
+	t.own = start(OwnText(emailBody(e)), maxReadText)
+	return t
+}
+
+// isMarkup reports whether a body that should be plain text is a web page.
+func isMarkup(body string) bool {
+	body = strings.TrimSpace(body[:runeStart(body, 1000)])
+	return strings.HasPrefix(body, "<") && strings.Contains(body, ">")
+}
+
+// runeStart is the last place at or before i where a character of s starts.
+func runeStart(s string, i int) int {
+	i = min(max(i, 0), len(s))
+	for i > 0 && i < len(s) && !utf8.RuneStart(s[i]) {
+		i--
+	}
+	return i
 }
 
 // scoreReply awards points to each type for the phrases and links in a reply.
@@ -126,9 +175,20 @@ func ClassifyResponse(email *Email) ClassifiedResponse {
 // classify is ClassifyResponse plus the points behind the verdict, nil when a
 // bounce, test email or no-data reply was settled before scoring.
 func classify(email *Email) (ClassifiedResponse, points) {
+	text := textOf(email)
+	res, p := classifyText(email, text)
+	// what the rest says could take a final answer back
+	if text.cut && (res.Type == ResponseSuccess || res.Type == ResponseNoData || res.Type == ResponseRejected) {
+		res.NeedsReview, res.Confidence = true, min(res.Confidence, 0.5)
+		res.Reason += " (a long email: only its start was read)"
+	}
+	return res, p
+}
+
+func classifyText(email *Email, text readText) (ClassifiedResponse, points) {
 	res := ClassifiedResponse{Email: email, Type: ResponseUnknown, URLs: ParseEmailURLs(email)}
-	subject, content := emailText(email)
-	res.AsksForAdID = AsksForAdID(email)
+	subject, content := text.subject, text.content
+	res.AsksForAdID = adIDPattern.MatchString(email.Subject + "\n" + text.own)
 
 	if anyPattern(testEmailPatterns, subject) || anyPattern(testEmailPatterns, content) {
 		res.Type, res.Confidence = ResponseSuccess, 1.0
@@ -143,7 +203,7 @@ func classify(email *Email) (ClassifiedResponse, points) {
 		return res, nil
 	}
 
-	if matched, review := noDataVerdict(subject, emailBody(email)); matched {
+	if matched, review := noDataVerdict(subject, text.own); matched {
 		res.Type, res.Confidence, res.NeedsReview = ResponseNoData, 0.85, review
 		if review {
 			res.Confidence = 0.5
@@ -204,6 +264,7 @@ func confidenceFor(top, runnerUp int) float64 {
 // ClassifyBySubjectOnly classifies from a subject line alone, for records
 // whose body was not kept.
 func ClassifyBySubjectOnly(subject string) (ResponseType, float64, bool) {
+	subject = subject[:runeStart(subject, maxReadSubject)]
 	if matched, review := noDataVerdict(subject, ""); matched {
 		if review {
 			return ResponseNoData, 0.5, true

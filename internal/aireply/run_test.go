@@ -543,3 +543,71 @@ func TestDailyEmail(t *testing.T) {
 		t.Errorf("not sent to the chosen address: %+v", w.sender.got)
 	}
 }
+
+// "We are working on it" changes nothing, so it needs no person even when
+// nothing vouches for the sender. Everything else does, and so does mail that
+// DMARC calls forged.
+func TestRunLetsAnUnconfirmedWaitThrough(t *testing.T) {
+	sender := func(c history.SenderCheck, kind string) func(*history.BrokerResponse) {
+		return func(r *history.BrokerResponse) { r.Sender, r.ResponseType = c, kind }
+	}
+	for name, c := range map[string]struct {
+		change func(*history.BrokerResponse)
+		answer Answer
+		state  string
+	}{
+		"unclear":             {sender(history.SenderUnconfirmed, "unknown"), working, history.AIDone},
+		"pending":             {sender(history.SenderUnconfirmed, "pending"), working, history.AIDone},
+		"asks for something":  {sender(history.SenderUnconfirmed, "unknown"), Answer{Action: ActionWait, Asked: []string{"phone"}}, history.AIWaiting},
+		"rules saw a form":    {sender(history.SenderUnconfirmed, "form_required"), working, history.AIWaiting},
+		"rules saw a link":    {sender(history.SenderUnconfirmed, "confirmation_required"), working, history.AIWaiting},
+		"rules saw a refusal": {sender(history.SenderUnconfirmed, "rejected"), working, history.AIWaiting},
+		"DMARC failed":        {sender(history.SenderFailed, "pending"), working, history.AIWaiting},
+		"held":                {func(r *history.BrokerResponse) { r.ResponseType, r.Unverified = "success", true }, working, history.AIWaiting},
+	} {
+		for _, stage := range []history.PipelineStatus{history.PipelineEmailSent, history.PipelineFormRequired, history.PipelineConfirmed} {
+			w := newWorld(t)
+			w.asked("acme", 5)
+			if err := w.store.OverridePipelineStatus("default", "acme", stage); err != nil {
+				t.Fatal(err)
+			}
+			id := w.says("acme", "We got it.", time.Hour, c.answer, c.change)
+			was, _ := w.store.GetBrokerResponseByID(id, "default")
+			w.mustRun()
+			if got := w.review(id).State; got != c.state {
+				t.Errorf("%s: %s, want %s", name, got, c.state)
+			}
+			if got := w.stage("acme"); got != stage {
+				t.Errorf("%s: moved from %s to %s", name, stage, got)
+			}
+			r, _ := w.store.GetBrokerResponseByID(id, "default")
+			if r.Sender != was.Sender || c.state == history.AIDone && (r.NeedsReview || !r.Reviewed || r.ResponseType != "pending") || c.state != history.AIDone && r.ResponseType != was.ResponseType {
+				t.Errorf("%s: stored %+v", name, r)
+			}
+		}
+	}
+}
+
+func TestOverdueLetterToAnUnconfirmedSenderIsOffered(t *testing.T) {
+	w := newWorld(t)
+	w.asked("acme", 60)
+	w.says("acme", "We got it.", 24*time.Hour, working, func(r *history.BrokerResponse) { r.Sender = history.SenderUnconfirmed })
+	rep := w.mustRun()
+	w.mustRun()
+	req, err := w.store.LatestRequests("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if card := w.review(-req[0].ID); len(w.sender.got) != 0 || len(rep.Waiting) != 1 || card.State != history.AIWaiting || !strings.Contains(card.Draft, "541.052") || !strings.Contains(card.Reason, "could not verify") {
+		t.Fatalf("%d sent, %+v, %+v", len(w.sender.got), rep, card)
+	}
+	// once left, it is not offered again
+	card := w.review(-req[0].ID)
+	card.State = history.AILeft
+	if err := w.store.SaveAIReview(&card); err != nil {
+		t.Fatal(err)
+	}
+	if rep := w.mustRun(); len(rep.Waiting) != 0 || w.review(card.ResponseID).State != history.AILeft {
+		t.Errorf("offered twice: %+v", rep)
+	}
+}

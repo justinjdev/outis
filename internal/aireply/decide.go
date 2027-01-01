@@ -22,6 +22,7 @@ type Case struct {
 	Answer     Answer
 	Text       string // what Claude read
 	Unverified bool   // the sender could not be verified
+	MayWait    bool   // though Unverified, "we are working on it" changes nothing
 	Request    *history.Record
 	Taken      []string // slots of the letters this company got
 	Automatic  int      // replies it got without the person
@@ -49,7 +50,7 @@ func Decide(c Case) Decision {
 	you := func(reason string) Decision {
 		return Decision{Action: ActionYou, Reason: reason, Draft: Fill(c.Profile, strings.TrimSpace(a.Draft))}
 	}
-	if c.Unverified {
+	if c.Unverified && !(c.MayWait && a.Action == ActionWait && len(a.Asked) == 0) {
 		return you("Outis could not verify who sent this, so it recorded nothing.")
 	}
 	for _, kind := range a.Asked {

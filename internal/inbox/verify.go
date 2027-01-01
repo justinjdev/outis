@@ -19,6 +19,7 @@ var (
 	// a result is a ";"-led token: "x-dmarc=pass", a comment or a quoted
 	// reason must not count
 	dmarcPass = regexp.MustCompile(`(?i)(?:^|;)\s*dmarc=pass\b`)
+	dmarcFail = regexp.MustCompile(`(?i)(?:^|;)\s*dmarc=fail\b`)
 	dkimPass  = regexp.MustCompile(`(?i)(?:^|;)\s*dkim=pass\b[^;]*`)
 	dkimD     = regexp.MustCompile(`(?i)\bheader\.d=@?([a-z0-9.-]+)`)
 	dkimI     = regexp.MustCompile(`(?i)\bheader\.i=@?(?:[^\s;@]*@)?([a-z0-9.-]+)`)
@@ -169,6 +170,9 @@ func inRecordedThread(store *history.Store, profileID string, e *Email) bool {
 func CheckSender(store *history.Store, profileID string, e *Email) history.SenderCheck {
 	if e.Authenticated() || (!e.ThreadMatched && inRecordedThread(store, profileID, e)) {
 		return history.SenderConfirmed
+	}
+	if dmarcFail.MatchString(e.AuthResults) {
+		return history.SenderFailed
 	}
 	return history.SenderUnconfirmed
 }

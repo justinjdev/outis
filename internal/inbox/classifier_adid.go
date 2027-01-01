@@ -22,9 +22,3 @@ var adIDPattern = regexp.MustCompile(`\b(?:MAIDs?|IDFAs?|AAIDs?|GAIDs?|AdIDs?)\b
 	`identificator(?:ul)? (?:de )?publicitate|hirdetési azonosító|` +
 	`reklaami-?id|reklaamitunnus|reklāmas identifikators|reklamos identifikatori|` +
 	`reklam kimliği|рекламн\p{L}+ [иi]дентиф\p{L}+|рекламний ідентифікатор|διαφημιστικ\p{L}+ αναγνωριστικ\p{L}+)`)
-
-// AsksForAdID reports whether the broker's own text, not the request it
-// quotes, asks for a mobile advertising ID.
-func AsksForAdID(e *Email) bool {
-	return adIDPattern.MatchString(e.Subject + "\n" + noDataReplyText(emailBody(e)))
-}

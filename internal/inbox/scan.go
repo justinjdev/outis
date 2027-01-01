@@ -5,6 +5,7 @@ package inbox
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"slices"
@@ -40,7 +41,8 @@ type ScanResult struct {
 // that emailed that broker (a shared inbox serves several profiles). New
 // replies also advance the broker's pipeline status; replies seen before
 // don't, so a re-scan can't undo progress made since. With AutoArchive, the
-// INBOX replies are moved to the archive folder afterwards.
+// INBOX replies are moved to the archive folder afterwards. What it did is also
+// returned with ErrNotStored.
 func (m *Monitor) ScanAndStore(ctx context.Context, store *history.Store, opt ScanOptions) (ScanResult, error) {
 	var res ScanResult
 	m.LoadThreads(store)
@@ -78,12 +80,13 @@ func (m *Monitor) ScanAndStore(ctx context.Context, store *history.Store, opt Sc
 		emails = append(emails, archived...)
 	}
 
+	var failed []error
 	var all []ClassifiedResponse
 	var inboxUIDs []uint32
 	for i := range emails {
 		classified, outcome, err := RecordReply(store, &emails[i], opt.Reclassify)
 		if err != nil {
-			log.Printf("Warning: failed to store broker response for %s: %v", emails[i].BrokerID, err)
+			failed = append(failed, fmt.Errorf("%s: %w", emails[i].BrokerID, err))
 		} else if i < nInbox && emails[i].UID > 0 {
 			// a reply that failed to store stays in INBOX for the next scan,
 			// which an automatic cycle reads and the archive folder isn't
@@ -117,10 +120,19 @@ func (m *Monitor) ScanAndStore(ctx context.Context, store *history.Store, opt Sc
 		}
 	}
 	if matcher != nil {
-		res.AccountReplies = m.recordAccountReplies(store, matcher, accountMail)
+		var errs []error
+		res.AccountReplies, errs = m.recordAccountReplies(store, matcher, accountMail)
+		failed = append(failed, errs...)
+	}
+	if len(failed) > 0 {
+		return res, fmt.Errorf("%w (%d): %w", ErrNotStored, len(failed), errors.Join(failed...))
 	}
 	return res, nil
 }
+
+// ErrNotStored is ScanAndStore failing to keep a reply. Nothing of that reply
+// was stored and it was not moved, so the next scan takes it again.
+var ErrNotStored = errors.New("some replies could not be stored, and the next mailbox check tries them again")
 
 // ReplyOutcome is what RecordReply did with a reply.
 type ReplyOutcome int
@@ -144,7 +156,25 @@ func RecordReply(store *history.Store, e *Email, reclassify bool) (ClassifiedRes
 // callers must resolve/validate ownership first; this avoids resolving it again
 // after a concurrent send by another profile.
 func RecordReplyForProfile(store *history.Store, e *Email, profileID string, reclassify bool) (ClassifiedResponse, ReplyOutcome, error) {
-	classified := ClassifyResponse(e)
+	return RecordClassified(store, ClassifyResponse(e), profileID, reclassify)
+}
+
+// RecordClassified is RecordReplyForProfile for an email that was classified
+// already, which can take long. It stores everything about the reply or nothing.
+func RecordClassified(store *history.Store, classified ClassifiedResponse, profileID string, reclassify bool) (ClassifiedResponse, ReplyOutcome, error) {
+	outcome := ReplySeen
+	err := store.Atomically(func(t *history.Store) (err error) {
+		classified, outcome, err = recordClassified(t, classified, profileID, reclassify)
+		return err
+	})
+	if err != nil {
+		outcome = ReplySeen
+	}
+	return classified, outcome, err
+}
+
+func recordClassified(store *history.Store, classified ClassifiedResponse, profileID string, reclassify bool) (ClassifiedResponse, ReplyOutcome, error) {
+	e := classified.Email
 	sender := CheckSender(store, profileID, e)
 	unverified := markUnverified(sender, e, &classified)
 	body := e.Body
@@ -223,13 +253,14 @@ func RecordReplyForProfile(store *history.Store, e *Email, profileID string, rec
 	if classified.Type == ResponseNoData {
 		return classified, ReplyNew, nil
 	}
-	if bs, err := store.GetBrokerStatus(profileID, e.BrokerID); err == nil && !unverified &&
+	bs, err := store.GetBrokerStatus(profileID, e.BrokerID)
+	if err == nil && !unverified &&
 		!e.ReceivedAt.Before(bs.LastSent.Truncate(time.Second)) {
 		// a reply older than the latest send answers an earlier request, not
 		// the re-sent one (mail dates have whole seconds, hence the truncate)
-		_ = store.UpdatePipelineStatus(profileID, e.BrokerID, pipelineStatusFor(classified.Type))
+		err = store.UpdatePipelineStatus(profileID, e.BrokerID, pipelineStatusFor(classified.Type))
 	}
-	return classified, ReplyNew, nil
+	return classified, ReplyNew, err
 }
 
 // settles: the reply ends the request, so older open tasks for it are done.
