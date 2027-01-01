@@ -1,8 +1,8 @@
 name: Release
 
-# Pushing a tag outis-vVERSION tests that commit, builds the files and puts them
-# in a draft release. A person publishes the draft: docs/outis-release.md.
-# Started by hand it does the same for 0.0.0 and stops before the draft.
+# Pushing a tag outis-vVERSION builds that commit and publishes it, once the
+# tests of the push to outis have passed: docs/outis-release.md.
+# Started by hand it does the same for 0.0.0 and stops before publishing.
 on:
   push:
     tags: ["outis-v*"]
@@ -35,20 +35,63 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-  tests:
-    name: Tests
+  # Runs no tests, only looks at the ones that ran for the push to outis, and
+  # waits for them when they are still going.
+  tested:
+    name: Tests passed
     needs: check
-    uses: ./.github/workflows/ci.yml
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
 
-  proxmox:
-    name: Proxmox
-    needs: check
-    uses: ./.github/workflows/proxmox.yml
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # This commit, or an earlier one when only release notes came after it.
+          code=$(git log -1 --format=%H -- . ':(exclude)docs/releases')
+          commits=$(git rev-list HEAD "^$code"; echo "$code")
+          newest() {
+            gh run list --repo "$GITHUB_REPOSITORY" --branch outis --limit 1 --json status,conclusion,url "$@" \
+              -q '.[] | (if .status == "completed" then .conclusion else "running" end) + " " + .url'
+          }
+          tests() {
+            local c run
+            for c in $commits; do
+              run=$(newest --workflow ci.yml --event push --commit "$c")
+              [ -z "$run" ] || { echo "$run"; return; }
+            done
+          }
+          # Runs only when the installer changes, so the newest one counts.
+          proxmox() { newest --workflow proxmox.yml; }
+
+          for check in tests proxmox; do
+            missing=0
+            while :; do
+              run=$($check)
+              case "$run" in
+                "success "*) echo "$check: $run"; break ;;
+                "running "*) ;;
+                "") missing=$((missing + 1)); [ "$missing" -lt 8 ] || { echo "::error::No run of $check found for this commit on outis"; exit 1; } ;;
+                *) echo "::error::$check did not pass: $run"; exit 1 ;;
+              esac
+              sleep 15
+            done
+          done
 
   # Runs the repository's code, so it gets no permission to write anything.
   build:
-    name: Build
+    name: Build (${{ matrix.target }})
     needs: check
+    strategy:
+      matrix:
+        target: [linux/amd64, linux/arm64, darwin/amd64, darwin/arm64, windows/amd64, windows/arm64]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -66,7 +109,33 @@ jobs:
 
       - env:
           VERSION: ${{ needs.check.outputs.version }}
-        run: ./scripts/build-release.sh "$VERSION"
+          TARGET: ${{ matrix.target }}
+        run: ./scripts/build-release.sh "$VERSION" "$TARGET"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ strategy.job-index }}
+          path: dist/release
+          if-no-files-found: error
+          retention-days: 7
+
+  files:
+    name: Files
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: dist/release
+          merge-multiple: true
+
+      - run: ./scripts/build-release.sh --finish
 
       - uses: actions/upload-artifact@v7
         with:
@@ -75,14 +144,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  draft:
-    name: Draft release
+  publish:
+    name: Publish
     if: github.event_name == 'push'
-    needs: [check, tests, proxmox, build]
+    needs: [check, tested, files]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write # the draft
+      contents: write # the release
       id-token: write # the three for the attestation
       attestations: write
       artifact-metadata: write
@@ -102,10 +171,11 @@ jobs:
         with:
           subject-path: dist/release/*
 
-      - name: Make the draft
+      # gh uploads everything to a draft first, so nobody gets half a release.
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.check.outputs.version }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/release/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+          gh release create "$GITHUB_REF_NAME" dist/release/* --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
             --title "Outis $VERSION" --notes-file "docs/releases/outis-$VERSION.md"

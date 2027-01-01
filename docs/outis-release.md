@@ -1,17 +1,18 @@
 # Releasing Outis
 
-A release is what the Proxmox line in the README installs, so it has to work before it is published.
+A release is what the Proxmox line in the README installs. The tag publishes it, with no step in between.
 
-1. Everything is merged and pushed to `outis`.
+1. Everything is merged and pushed to `outis`. That push runs the tests (`ci.yml`), and `proxmox.yml` when the installer changed.
 2. Write `docs/releases/outis-VERSION.md` for the people who use it: what changed, and anything they have to do. Commit and push it.
 3. Tag that commit and push the tag: `git tag outis-vVERSION && git push origin outis-vVERSION`.
-4. The tag starts the **Release** workflow. It stops if the commit is not on `outis`, the notes are missing, or a test on Linux, the Proxmox check or the build fails. Otherwise it builds the files with `scripts/build-release.sh`, attests that this repository built them, and puts them in a **draft** release that only people with write access see. The tests on macOS and Windows run only on pull requests, so the extensions for those are built but not tested here.
-5. From the draft, download the extension for your computer (`outis_SYSTEM_PROCESSOR.mcpb`) in a browser, open it with the Claude desktop app and ask for `get_overview` while Outis runs. This is the one step no test covers.
-6. Publish the draft on GitHub, with "Set as the latest release" ticked. From then on the Proxmox line installs it.
 
-If the workflow fails for a tag, nothing was published. For a passing fault, run the failed jobs again. Otherwise delete the tag (`git push origin :refs/tags/outis-vVERSION` and `git tag -d outis-vVERSION`), fix it on `outis` and tag the new commit. Delete a draft that is already there first. Never move the tag of a published release: make a new version.
+The **Release** workflow then builds the files with `scripts/build-release.sh`, attests that this repository built them, and publishes them as the latest release. It refuses when the commit is not on `outis`, the notes are missing, the tests of that commit did not pass, or the newest Proxmox check did not. It waits for tests that are still running.
 
-After a change to the workflow itself, start it by hand on `outis` first. It does the same for version 0.0.0 and stops before the draft. An ordinary release does not need that: it would only run every test twice.
+- **The workflow failed.** Nothing was published. For a passing fault, run the failed jobs again. Otherwise delete the tag (`git push origin :refs/tags/outis-vVERSION` and `git tag -d outis-vVERSION`), and a draft if it left one, fix it on `outis` and tag the new commit.
+- **The release is bad.** Never move its tag: make a new version. Until then, mark the one before as the latest release on GitHub, and the Proxmox line installs that one again.
+- **The workflow changed.** Start it by hand on `outis` first. It does everything for version 0.0.0 except publishing.
+
+The tests on macOS and Windows run only on pull requests, and the Proxmox check only when the files listed in `proxmox.yml` change. Start that one by hand when another change could affect the install. No test opens the extension in the real Claude desktop app.
 
 A tag ruleset on GitHub ("Protect release tags") lets only repository admins create, move or delete `outis-v*` tags. Workflows can't.
 

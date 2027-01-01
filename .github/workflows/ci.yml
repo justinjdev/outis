@@ -2,9 +2,11 @@ name: CI
 
 on:
   pull_request:
-  workflow_call: # release.yml, which leaves out commit-lint, macOS and Windows
+  push: # without commit-lint, macOS and Windows; release.yml wants this to pass
+    branches: [outis]
+    paths-ignore: ["docs/releases/**"] # release.yml then takes the run before it
 
-# No paths-ignore: a filtered-out run never reports required-checks-passed,
+# No paths-ignore for pull requests: a filtered-out run never reports required-checks-passed,
 # which the ruleset requires, so the PR could never merge. The `changes` job
 # below gates the heavy jobs instead: a skipped job counts as passed in
 # required-checks-passed, which still always runs.
@@ -39,6 +41,7 @@ jobs:
 
       - id: diff
         run: |
+          # Everything on a push, so that a green run always means all of it passed.
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
             printf '%s=true\n' code platform workflows | tee -a "$GITHUB_OUTPUT"
             exit 0
@@ -250,8 +253,8 @@ jobs:
   # that needs cgo). On the three slowest
   # the browser tests get their own runner. At most 5 macOS jobs run at once
   # across the organisation, so split those sparingly.
-  # A release runs only the Linux one: it is made for Proxmox, and the Apple
-  # silicon machines can stay queued for longer than a release should wait.
+  # A push runs only the Linux one: a release waits for it and is made for
+  # Proxmox, and the Apple silicon machines can stay queued for long.
   cross-platform:
     name: Test on ${{ matrix.os }}${{ matrix.shard && format(' ({0})', matrix.shard) }}
     needs: changes
