@@ -319,11 +319,15 @@ func (s *state) message(b broker.Broker, r history.BrokerResponse, req *history.
 	return m, nil
 }
 
+// errNotTaken means that another send has the slot or it could not be stored.
+// This one sent nothing.
+var errNotTaken = errors.New("nothing was sent, because Outis could not reserve this letter")
+
 // send takes the slot first, so nothing can send the same letter twice. final
 // is true when it must not be tried again.
 func (s *state) send(ctx context.Context, brokerID, slot string, m email.Message) (final bool, err error) {
 	if err := s.Store.ClaimAIReply(s.p.ID, brokerID, slot); err != nil {
-		return true, err
+		return true, fmt.Errorf("%w: %w", errNotTaken, err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
@@ -523,50 +527,7 @@ func SendDraft(ctx context.Context, d Deps, p config.NamedProfile, review histor
 	if review.State != history.AIWaiting {
 		return errors.New("this reply is no longer waiting for you")
 	}
-	if why := Blocked(p.Profile, text); why != "" {
-		return errors.New(why)
-	}
-	switch {
-	case d.Cfg.Options.DryRun:
-		return errors.New("sending is off, because Outis is set to a dry run")
-	case d.Cfg.IsManualSend(), !d.Cfg.EmailForProfile(p).Configured():
-		return errors.New("Outis has no mail account to send from. Copy the text into your mail app") //nolint:staticcheck // starts with a name and is shown to the person
-	}
-	s, err := load(d, p, now)
-	if err != nil {
-		return err
-	}
-	if left, err := s.budget(); err != nil || left == 0 {
-		return errors.Join(errors.New("today's email limit is reached. Try again tomorrow"), err)
-	}
-	reply, err := d.Store.GetBrokerResponseByID(review.ResponseID, p.ID)
-	if err != nil {
-		return err
-	}
-	if review.ResponseID < 0 { // the deadline letter answers the newest email
-		reply = s.newest(review.BrokerID)
-	}
-	if reply == nil {
-		return errors.New("its email is no longer stored")
-	}
-	db := broker.BrokerDatabase{Brokers: d.Brokers}
-	i := slices.IndexFunc(db.Brokers, func(b broker.Broker) bool { return b.ID == review.BrokerID })
-	if i < 0 {
-		return errors.New("this company is no longer on the list")
-	}
-	m, err := s.message(db.Brokers[i].For(p.Country), *reply, s.request(*reply), text)
-	if err != nil {
-		return err
-	}
-	final, err := s.send(ctx, review.BrokerID, fmt.Sprintf("draft:%d", review.ResponseID), m)
-	if err != nil && !final {
-		return err
-	}
-	review.State, review.Sent = history.AISent, text
-	if err != nil {
-		review.State, review.Reason = history.AIDone, "Your reply: "+err.Error()+"."
-	}
-	return errors.Join(err, d.Store.SaveAIReview(&review), d.Store.DismissBrokerResponse(review.ResponseID, p.ID))
+	return SendReply(ctx, d, p, review.ResponseID, text, now)
 }
 
 // NotifyDaily emails the person, at most once a day, when something new waits
