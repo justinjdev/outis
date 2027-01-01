@@ -5,9 +5,11 @@ package mcpserver
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 	"testing"
 
+	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/smtptest"
 )
 
@@ -26,5 +28,37 @@ func TestSendEmailThatCannotBeWrittenIsNotClaimed(t *testing.T) {
 	s.active.Config.Options.Template = was
 	if out, err := s.send(context.Background(), sendInput{id, "one"}); err != nil || out["sent"] != true {
 		t.Errorf("next try: %+v, %v", out, err)
+	}
+}
+
+func TestSendEmailSaysWhatCouldNotBeRecorded(t *testing.T) {
+	for name, c := range map[string]struct {
+		refuse    bool
+		says, not string
+	}{
+		"refused":  {true, "was not sent", "may have been"},
+		"accepted": {false, "may have been sent", "was not sent"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			relay := smtptest.Start(t)
+			s := smtpService(t, relay)
+			id := beginTestBatch(t, s, prepareInput{BrokerIDs: []string{"one"}})
+			relay.Reject("privacy@one.example", c.refuse)
+			db, err := sql.Open("sqlite", history.DBPathFor(s.opts.ConfigPath))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = db.Close() }()
+			if _, err := db.Exec(`CREATE TRIGGER full BEFORE INSERT ON removal_requests BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+				t.Fatal(err)
+			}
+			_, err = s.send(context.Background(), sendInput{id, "one"})
+			if err == nil || !strings.Contains(err.Error(), c.says) || strings.Contains(err.Error(), c.not) || !strings.Contains(err.Error(), "disk full") {
+				t.Errorf("%v", err)
+			}
+			if tries, err := s.store.GetAutomationAttempts("alice", "send:one"); err != nil || len(tries) != 1 {
+				t.Errorf("claim: %+v, %v", tries, err)
+			}
+		})
 	}
 }

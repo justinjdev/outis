@@ -170,6 +170,9 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 	}
 	p.LastSend = time.Now()
 	if err := s.store.Add(record); err != nil {
+		if record.Status == history.StatusFailed {
+			return nil, fmt.Errorf("the email was not sent (%s), and that could not be saved to the history; review before retrying: %w", record.Error, err)
+		}
 		if record.Status == history.StatusSent {
 			_ = s.store.JournalUnrecordedSend(record) // replays as sent; without it the start replays as unconfirmed
 		}
