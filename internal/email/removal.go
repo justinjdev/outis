@@ -32,15 +32,6 @@ func SendRemoval(ctx context.Context, s *SMTPSender, eng *template.Engine, lette
 	if err != nil {
 		return nil, fmt.Errorf("failed to render template: %w", err)
 	}
-	start := &history.Record{ProfileID: np.ID, BrokerID: b.ID, BrokerName: b.Name, Email: b.Email,
-		Template: rendered.Template, SentAt: time.Now(), Details: eng.DetailsFor(np.Profile, b)}
-	if letter.store != nil {
-		if err := letter.store.StartSend(start); err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrNotStarted, err)
-		}
-	}
-	result := s.Send(ctx, Message{To: b.Email, From: from, Subject: rendered.Subject, Body: rendered.Body})
-
 	record := &history.Record{
 		ProfileID:  np.ID,
 		BrokerID:   b.ID,
@@ -49,16 +40,22 @@ func SendRemoval(ctx context.Context, s *SMTPSender, eng *template.Engine, lette
 		Template:   rendered.Template,
 		SentAt:     time.Now(),
 		Status:     history.StatusSent,
-		MessageID:  result.MessageID,
 		Details:    eng.DetailsFor(np.Profile, b),
 	}
+	if letter.store != nil {
+		if err := letter.store.StartSend(record); err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrNotStarted, err)
+		}
+	}
+	result := s.Send(ctx, Message{To: b.Email, From: from, Subject: rendered.Subject, Body: rendered.Body})
+	record.MessageID, record.SentAt = result.MessageID, time.Now()
 	if !result.Success {
 		record.Status = history.StatusFailed
 		if result.Uncertain {
 			record.Status = history.StatusUnconfirmed
 		}
 		if letter.store != nil && !result.Uncertain {
-			if err := letter.store.EndSend(start); err != nil { // storing the failed row clears it too
+			if err := letter.store.EndSend(record); err != nil { // storing the failed row clears it too
 				log.Printf("could not clear the started send to %s: %v", b.ID, err)
 			}
 		}

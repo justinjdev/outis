@@ -1,4 +1,4 @@
-// Copyright the Outis contributors.
+// Copyright the Delistd contributors.
 // SPDX-License-Identifier: MIT
 
 package mcpserver

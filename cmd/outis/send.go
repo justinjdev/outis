@@ -212,6 +212,9 @@ func sendLoop(cfg *config.Config, p config.NamedProfile, brokers []broker.Broker
 	if res.Stop == email.StopAuth {
 		return fmt.Errorf("stopped after %d consecutive authentication failures (%d sent, %d failed) - check your email settings", email.MaxAuthFailures, res.Sent, res.Failed)
 	}
+	if res.Stop == email.StopNotNoted {
+		return fmt.Errorf("stopped with %d sent: %w", res.Sent, res.Err)
+	}
 
 	summary := fmt.Sprintf("\n📊 Complete: %d sent, %d failed", res.Sent, res.Failed-res.Unconfirmed)
 	if res.Unconfirmed > 0 {

@@ -1,4 +1,4 @@
-// Copyright the Outis contributors.
+// Copyright the Delistd contributors.
 // SPDX-License-Identifier: MIT
 
 package history
@@ -53,5 +53,24 @@ func TestAccountAndBrokerStartsAreSeparate(t *testing.T) {
 	}
 	if _, ok := s.UnrecordedSendSince("broker", "alice", "plat"); !ok {
 		t.Error("the account row ended the broker letter's start")
+	}
+}
+
+func TestLateAccountOutcomeReplacesTheInterruptedRow(t *testing.T) {
+	for _, status := range []string{"sent", "failed"} {
+		s := newTestStore(t)
+		r := accountReq("", time.Now().Add(-11*time.Minute))
+		if err := s.StartAccountSend(r); err != nil {
+			t.Fatal(err)
+		}
+		s.UnrecordedSendsSince("account", "alice") // settles it
+		r.Status, r.SentAt = status, time.Now()
+		if err := s.AddAccountRequest(r); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := s.queryRow(`SELECT COUNT(*) FROM account_requests`).Scan(&n); err != nil || n != 1 {
+			t.Errorf("%s: %d rows, %v; want 1", status, n, err)
+		}
 	}
 }

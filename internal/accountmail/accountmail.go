@@ -77,7 +77,7 @@ func Check(cfg *config.Config, store *history.Store, np config.NamedProfile, pla
 		return zero, err
 	}
 	if last, ok := reqs[p.ID]; ok && time.Since(last.SentAt) < Cooldown {
-		return zero, fmt.Errorf("%s was emailed on %s; wait for a reply or 25 days", p.Name, last.SentAt.Format("2006-01-02"))
+		return zero, fmt.Errorf("%s %s emailed on %s; wait for a reply or 25 days", p.Name, map[bool]string{true: "may have been", false: "was"}[last.Status == string(history.StatusUnconfirmed)], last.SentAt.Local().Format("2006-01-02"))
 	}
 	return p, nil
 }
@@ -121,13 +121,13 @@ func Send(ctx context.Context, cfg *config.Config, store *history.Store, sender 
 			return nil, fmt.Errorf("daily limit of %d emails reached; try again later", limit)
 		}
 	}
-	start := &history.AccountRequest{ProfileID: np.ID, PlatformID: p.ID, To: p.Email.Address, Subject: subject, SentAt: time.Now()}
-	if err := store.StartAccountSend(start); err != nil {
+	rec := &history.AccountRequest{ProfileID: np.ID, PlatformID: p.ID, To: p.Email.Address, Subject: subject, Body: body,
+		Method: history.AccountMailSMTP, Status: "sent", SentAt: time.Now()}
+	if err := store.StartAccountSend(rec); err != nil {
 		return nil, fmt.Errorf("%w: %w", email.ErrNotStarted, err)
 	}
 	res := sender.Send(ctx, email.Message{To: p.Email.Address, From: from.From, Subject: subject, Body: body})
-	rec := &history.AccountRequest{ProfileID: np.ID, PlatformID: p.ID, To: p.Email.Address, Subject: subject, Body: body,
-		MessageID: res.MessageID, Method: history.AccountMailSMTP, Status: "sent", SentAt: time.Now()}
+	rec.MessageID, rec.SentAt = res.MessageID, time.Now()
 	if !res.Success {
 		rec.Status, rec.Error = "failed", "unknown error"
 		if res.Uncertain {
@@ -139,7 +139,7 @@ func Send(ctx context.Context, cfg *config.Config, store *history.Store, sender 
 	}
 	definitelyNotSent := !res.Success && !res.Uncertain
 	if definitelyNotSent {
-		if err := store.EndAccountSend(start); err != nil { // storing the failed row clears it too
+		if err := store.EndAccountSend(rec); err != nil { // storing the failed row clears it too
 			log.Printf("could not clear the started send to %s: %v", p.ID, err)
 		}
 	}

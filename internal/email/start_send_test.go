@@ -1,4 +1,4 @@
-// Copyright the Outis contributors.
+// Copyright the Delistd contributors.
 // SPDX-License-Identifier: MIT
 
 package email
@@ -136,7 +136,7 @@ func TestNothingIsSentWhenTheStartCannotBeNoted(t *testing.T) {
 	}
 	var got error
 	b.After = func(a Attempt) { got = a.Err }
-	if res := b.Run(context.Background(), brokersN(1)); res.Failed != 1 || !errors.Is(got, ErrNotStarted) {
+	if res := b.Run(context.Background(), brokersN(3)); res.Failed != 1 || res.Left != 2 || !errors.Is(got, ErrNotStarted) {
 		t.Errorf("result = %+v, err %v", res, got)
 	}
 	if n := len(relay.Recipients()); n != 0 {

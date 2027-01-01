@@ -138,12 +138,19 @@ func (s *Store) JournalUnrecordedSend(r *Record) error {
 // must not be sent: ErrMayHaveGone if an earlier one is under way or may have
 // gone out, anything else if the note can't be written. Add ends it once the
 // row is stored; one that never ends counts as sent and, after startWait,
-// becomes an unconfirmed row.
-func (s *Store) StartSend(r *Record) error { return s.start(brokerEntry(r)) }
+// becomes an unconfirmed row. Give Add or EndSend the same record, so that an
+// outcome that comes later still replaces that row.
+func (s *Store) StartSend(r *Record) error {
+	r.startedAt = r.SentAt
+	return s.start(brokerEntry(r))
+}
 
 // StartAccountSend is StartSend for an account-deletion email, which
 // AddAccountRequest ends.
-func (s *Store) StartAccountSend(r *AccountRequest) error { return s.start(accountEntry(r)) }
+func (s *Store) StartAccountSend(r *AccountRequest) error {
+	r.startedAt = r.SentAt
+	return s.start(accountEntry(r))
+}
 
 func (s *Store) start(e unrecordedEntry) error {
 	e.Start = e.TargetID
@@ -174,12 +181,28 @@ func (s *Store) start(e unrecordedEntry) error {
 
 // EndSend drops what StartSend noted: the row is stored, or the letter
 // certainly did not go out.
-func (s *Store) EndSend(r *Record) error { return s.end(brokerEntry(r)) }
+func (s *Store) EndSend(r *Record) error { return s.end(brokerEntry(r), r.startedAt) }
 
 // EndAccountSend is EndSend for an account-deletion email.
-func (s *Store) EndAccountSend(r *AccountRequest) error { return s.end(accountEntry(r)) }
+func (s *Store) EndAccountSend(r *AccountRequest) error { return s.end(accountEntry(r), r.startedAt) }
 
-func (s *Store) end(e unrecordedEntry) error {
+func (s *Store) end(e unrecordedEntry, startedAt time.Time) error {
+	if err := s.dropStart(e); err != nil || startedAt.IsZero() {
+		return err
+	}
+	// after startWait another process may have stored the start as a row: the
+	// outcome replaces it, unless a person or a reply has touched it since
+	q := `DELETE FROM removal_requests WHERE profile_id = ? AND broker_id = ? AND status = ? AND error = ? AND sent_at = ?
+		AND COALESCE(pipeline_status, '') IN ('', 'email_sent')`
+	if e.Kind == "account" {
+		q = `DELETE FROM account_requests WHERE profile_id = ? AND platform_id = ? AND status = ? AND error = ? AND sent_at = ?
+			AND NOT EXISTS (SELECT 1 FROM account_replies WHERE request_id = account_requests.id)`
+	}
+	_, err := s.exec(q, e.ProfileID, e.TargetID, string(StatusUnconfirmed), interruptedText, startedAt.Round(0)) // the journal keeps no monotonic part
+	return err
+}
+
+func (s *Store) dropStart(e unrecordedEntry) error {
 	if _, err := os.Stat(s.journalPath); os.IsNotExist(err) {
 		return nil
 	}
@@ -246,10 +269,11 @@ func journaledAsSent(all []unrecordedEntry, e unrecordedEntry) bool {
 	return false
 }
 
-// storedSince reports whether a row already rules this send out: for a broker,
-// one that settleStarts stored, that nobody has corrected and no reply has
-// answered; for an account, any email inside the cooldown, which has no
-// exceptions there.
+// storedSince reports whether a row already rules this send out. For a broker
+// that is one that settleStarts stored, that nobody has corrected and no reply
+// has answered, or any letter of the last day: no wait is shorter, so the
+// caller's list is out of date. For an account it is any email inside the
+// cooldown, which has no exceptions there.
 func (s *Store) storedSince(e unrecordedEntry) (bool, error) {
 	var n int
 	if e.Kind == "account" {
@@ -257,9 +281,10 @@ func (s *Store) storedSince(e unrecordedEntry) (bool, error) {
 			AND status IN ('sent', 'unconfirmed') AND sent_at >= ?`, e.ProfileID, e.TargetID, time.Now().Add(-ResendCooldown)).Scan(&n)
 		return n > 0, err
 	}
-	err := s.queryRow(`SELECT COUNT(*) FROM removal_requests WHERE profile_id = ? AND broker_id = ? AND status = ? AND error = ?
-		AND COALESCE(pipeline_status, '') IN ('', ?) AND sent_at >= ?`, e.ProfileID, e.TargetID, string(StatusUnconfirmed),
-		interruptedText, string(PipelineEmailSent), time.Now().Add(-ResendCooldown)).Scan(&n)
+	err := s.queryRow(`SELECT COUNT(*) FROM removal_requests WHERE profile_id = ? AND broker_id = ? AND (
+		status IN ('sent', 'unconfirmed') AND sent_at >= ?
+		OR status = 'unconfirmed' AND error = ? AND COALESCE(pipeline_status, '') IN ('', ?) AND sent_at >= ?)`, e.ProfileID, e.TargetID,
+		time.Now().Add(-24*time.Hour), interruptedText, string(PipelineEmailSent), time.Now().Add(-ResendCooldown)).Scan(&n)
 	return n > 0, err
 }
 
@@ -380,7 +405,7 @@ func (s *Store) UnrecordedSendSince(kind, profileID, targetID string) (time.Time
 // already in the database are skipped, so a crash between the inserts and the
 // rewrite does not store everything twice.
 func (s *Store) replayUnrecorded() {
-	if _, err := os.Stat(s.journalPath); err != nil {
+	if _, err := os.ReadFile(s.journalPath); err != nil { // one that can't be read must not pass for empty
 		return
 	}
 	release, err := s.journalLock()

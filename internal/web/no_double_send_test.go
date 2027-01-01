@@ -1,4 +1,4 @@
-// Copyright the Outis contributors.
+// Copyright the Delistd contributors.
 // SPDX-License-Identifier: MIT
 
 package web
@@ -111,5 +111,16 @@ func TestUnwritableJournalStopsSendingAndSaysWhy(t *testing.T) {
 	}
 	if len(relay.Recipients()) != 0 {
 		t.Errorf("sent without a note: %v", relay.Recipients())
+	}
+}
+
+func TestSettingsShowWhyTheLastCycleStopped(t *testing.T) {
+	s := smokeServer(t)
+	const why = "stopped with 0 sent: not sent: could not note the letter before sending it"
+	if err := schedule.SaveState(s.dataDir, schedule.State{LastRun: time.Now(), Mode: "os", Error: why}); err != nil {
+		t.Fatal(err)
+	}
+	if body := do(t, s, http.MethodGet, "/settings", false).Body.String(); !strings.Contains(body, why) {
+		t.Error("Settings does not show the saved error")
 	}
 }

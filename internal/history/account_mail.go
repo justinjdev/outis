@@ -27,6 +27,8 @@ type AccountRequest struct {
 	Error      string
 	SentAt     time.Time
 	ReplyType  string // type of the latest reply, empty while waiting
+
+	startedAt time.Time // as in Record
 }
 
 // AccountReply is one answer to an AccountRequest.

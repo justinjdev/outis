@@ -1,4 +1,4 @@
-// Copyright the Outis contributors.
+// Copyright the Delistd contributors.
 // SPDX-License-Identifier: MIT
 
 package history
@@ -183,5 +183,84 @@ func TestOldVersionsIgnoreAStart(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(strings.TrimSpace(string(raw))), &old); err != nil || old.Target != "" {
 		t.Errorf("target = %q, %v; an old version would replay it", old.Target, err)
+	}
+}
+
+// A laptop that slept through a send: another process settled the start, then
+// the send finished after all.
+func TestLateOutcomeReplacesTheInterruptedRow(t *testing.T) {
+	late := func(t *testing.T) (*Store, *Record) {
+		s := newTestStore(t)
+		// an earlier interrupted letter keeps its own row
+		if err := s.Add(&Record{ProfileID: "alice", BrokerID: "acme", Status: StatusUnconfirmed, Error: interruptedText, SentAt: time.Now().Add(-30 * 24 * time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		r := rec("acme", "", time.Now().Add(-11*time.Minute))
+		if err := s.StartSend(r); err != nil {
+			t.Fatal(err)
+		}
+		s.UnrecordedSendsSince("broker", "alice") // settles it
+		if n := countRows(t, s, "acme"); n != 2 {
+			t.Fatalf("rows after settling = %d, want 2", n)
+		}
+		return s, r
+	}
+	t.Run("sent", func(t *testing.T) {
+		s, r := late(t)
+		r.Status, r.MessageID, r.SentAt = StatusSent, "<1@x>", time.Now()
+		if err := s.Add(r); err != nil {
+			t.Fatal(err)
+		}
+		if st, _ := s.GetBrokerStatus("alice", "acme"); st.Status != StatusSent || countRows(t, s, "acme") != 2 {
+			t.Errorf("status %q, %d rows", st.Status, countRows(t, s, "acme"))
+		}
+		if n, _ := s.CountSentSinceProfiles([]string{"alice"}, time.Now().Add(-time.Hour)); n != 1 {
+			t.Errorf("counted %d, want 1", n)
+		}
+	})
+	t.Run("refused", func(t *testing.T) {
+		s, r := late(t)
+		if err := s.EndSend(r); err != nil {
+			t.Fatal(err)
+		}
+		if n := countRows(t, s, "acme"); n != 1 {
+			t.Errorf("rows = %d, want only the earlier letter", n)
+		}
+		if err := s.StartSend(rec("acme", "", time.Now())); err != nil {
+			t.Errorf("retry: %v", err)
+		}
+	})
+	t.Run("corrected by the person", func(t *testing.T) {
+		s, r := late(t)
+		if _, err := s.MarkFailed("alice", "acme", "not in Sent"); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.EndSend(r); err != nil || countRows(t, s, "acme") != 2 {
+			t.Errorf("%v, %d rows; a corrected row stays", err, countRows(t, s, "acme"))
+		}
+	})
+}
+
+// Two processes with the same list: the second finds the first one's row.
+func TestStartSendRefusesARowStoredToday(t *testing.T) {
+	for _, tc := range []struct {
+		status Status
+		age    time.Duration
+		ok     bool
+	}{
+		{StatusSent, time.Minute, false},
+		{StatusUnconfirmed, time.Minute, false},
+		{StatusFailed, time.Minute, true},
+		{StatusSent, 25 * time.Hour, true}, // resend_after_days can be 1
+	} {
+		s := newTestStore(t)
+		r := rec("acme", "<1@x>", time.Now().Add(-tc.age))
+		r.Status = tc.status
+		if err := s.Add(r); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.StartSend(rec("acme", "", time.Now())); (err == nil) != tc.ok || !tc.ok && !errors.Is(err, ErrMayHaveGone) {
+			t.Errorf("%s %s ago: %v", tc.status, tc.age, err)
+		}
 	}
 }

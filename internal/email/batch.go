@@ -30,6 +30,7 @@ const (
 	StopCancelled                    // the context ended
 	StopDailyLimit                   // the budget was used up
 	StopAuth                         // MaxAuthFailures authentication failures in a row
+	StopNotNoted                     // a letter could not be noted before sending it, nor could a later one
 )
 
 // Batch sends removal requests to a list of brokers one by one. The CLI's
@@ -82,7 +83,8 @@ type BatchResult struct {
 	Sent, Failed, Skipped int
 	Unconfirmed           int
 	Stop                  StopReason
-	Left                  int // brokers not handled when it stopped early
+	Err                   error // the cause, for StopNotNoted
+	Left                  int   // brokers not handled when it stopped early
 }
 
 func (b *Batch) Run(ctx context.Context, brokers []broker.Broker) BatchResult {
@@ -134,6 +136,10 @@ func (b *Batch) Run(ctx context.Context, brokers []broker.Broker) BatchResult {
 			res.Failed++
 			at.Sent, at.Failed = res.Sent, res.Failed
 			b.after(at)
+			if errors.Is(err, ErrNotStarted) {
+				res.Stop, res.Err, res.Left = StopNotNoted, err, len(brokers)-i-1
+				return res
+			}
 			continue
 		}
 		if b.Record != nil {

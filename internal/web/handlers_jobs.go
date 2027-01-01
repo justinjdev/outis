@@ -442,10 +442,6 @@ func (s *Server) processSendJob(job *Job, toSend []BrokerWithStatus, sender *ema
 			if a.Record != nil && a.Record.Status == history.StatusUnconfirmed {
 				job.AddUnconfirmed()
 			}
-			if errors.Is(a.Err, email.ErrNotStarted) { // no later letter can be noted either
-				job.StopWithError("history", fmt.Sprintf("Stopped at %s: %v", a.Broker.Name, a.Err))
-				stop()
-			}
 			if a.RecordErr != nil {
 				// Unrecorded sends would be repeated next run: stop now.
 				went := "It was sent"
@@ -470,6 +466,8 @@ func (s *Server) processSendJob(job *Job, toSend []BrokerWithStatus, sender *ema
 	case email.StopAuth:
 		job.StopWithError("auth", "Stopped due to repeated authentication failures. Your email provider may have rate-limited or blocked your account. Please check your email settings and try again later.")
 		log.Printf("Job stopped: repeated auth failures after %d sent, %d failed", res.Sent, res.Failed)
+	case email.StopNotNoted:
+		job.StopWithError("history", fmt.Sprintf("Stopped: %v", res.Err))
 	case email.StopCancelled:
 		// whoever cancelled the job already set its status
 	default:

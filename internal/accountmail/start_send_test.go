@@ -1,4 +1,4 @@
-// Copyright the Outis contributors.
+// Copyright the Delistd contributors.
 // SPDX-License-Identifier: MIT
 
 package accountmail
@@ -103,5 +103,19 @@ func TestNothingIsSentWhenTheStartCannotBeNoted(t *testing.T) {
 	_, err := Send(context.Background(), cfg, store, fs, np, p, "S", "B")
 	if !errors.Is(err, email.ErrNotStarted) || !strings.Contains(err.Error(), "could not note") || len(fs.got) != 0 {
 		t.Errorf("err = %v, %d emails", err, len(fs.got))
+	}
+}
+
+func TestCheckSaysWhatIsKnownOfTheLastEmail(t *testing.T) {
+	for status, want := range map[string]string{"sent": "Kick was emailed on ", "unconfirmed": "Kick may have been emailed on "} {
+		cfg, store, np := setup(t)
+		_ = store.SetAccountMark(np.ID, "kick", history.AccountHave)
+		at := time.Now()
+		if err := store.AddAccountRequest(&history.AccountRequest{ProfileID: np.ID, PlatformID: "kick", Method: history.AccountMailSMTP, Status: status, SentAt: at}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Check(cfg, store, np, "kick"); err == nil || !strings.Contains(err.Error(), want+at.Local().Format("2006-01-02")) {
+			t.Errorf("%s: %v", status, err)
+		}
 	}
 }
