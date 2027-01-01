@@ -50,3 +50,6 @@ vendor/
 /scripts/import-registries/review.md
 /candidates.yaml
 /review.md
+
+# Shire code search: logs and lock files
+.shire/

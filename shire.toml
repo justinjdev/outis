@@ -1,0 +1,8 @@
+# This file replaces ~/.claude/shire.toml, so its settings are repeated here.
+db_path = "~/.claude/shire/{repo}/{worktree}/index.db"
+
+[rag]
+enabled = true
+
+[symbols]
+references_enabled = true
