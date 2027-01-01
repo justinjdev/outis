@@ -15,7 +15,14 @@ import (
 
 // The "forms" routes predate the unified Action Needed page; the list moved
 // to /tasks and the two actions now set the pipeline stage.
+//
+// A form the person filled in is no answer from the company, so it isn't
+// "confirmed".
 func (s *Server) handleFormComplete(w http.ResponseWriter, r *http.Request) {
+	s.settleForm(w, r, history.PipelineFormFilled)
+}
+
+func (s *Server) handleLinkOpened(w http.ResponseWriter, r *http.Request) {
 	s.settleForm(w, r, history.PipelineConfirmed)
 }
 

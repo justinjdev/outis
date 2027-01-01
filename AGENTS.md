@@ -59,5 +59,5 @@ The web UI ([architecture.md](docs/architecture.md#web-ui-languages)) and the GD
 
 - **Acting on broker email replies** (the frequent one): classify the reply, make the matching `data/brokers.yaml` edit. [docs/broker-replies.md](docs/broker-replies.md).
 - **Keeping `data/brokers.yaml` honest**: liveness audit, dedup, growing the list from registries, and keeping the public "1,600+" broker claim (README, setup page) true to the real count: [docs/auditing.md](docs/auditing.md). Single-country bureaus and registries must carry `countries: [XX]` when added, or every profile mails them and they complain.
-- **Re-sending**: brokers re-list you continuously, so automatic cycles write again once a wait is over: 31 days without a reply, 180 days once confirmed or no data held (`options.resend_after_days`), within the daily limit ([docs/commands.md](docs/commands.md#how-it-behaves)).
+- **Re-sending**: brokers re-list you continuously, so automatic cycles write again once a wait is over: 31 days without a reply, 180 days once confirmed, no data held or its form filled in (`options.resend_after_days`), within the daily limit ([docs/commands.md](docs/commands.md#how-it-behaves)).
 - **Releases**: pushing a tag `outis-vVERSION` publishes that version to everyone, with no step in between. Ask before pushing one. Follow [docs/outis-release.md](docs/outis-release.md).

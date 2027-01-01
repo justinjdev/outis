@@ -64,7 +64,7 @@ func (e *Env) formRows(p config.NamedProfile, q BrokerQuery, takes func(broker.B
 // FormSettled reports whether req, a company's latest request, leaves nothing
 // to do at its form: it was sent, or the company has answered already.
 func FormSettled(req *history.Record) bool {
-	return req != nil && (Answered(req) || req.Template == history.MethodForm && req.Status.MayHaveGone())
+	return req != nil && (Answered(req) || req.PipelineStatus == history.PipelineFormFilled || req.Template == history.MethodForm && req.Status.MayHaveGone())
 }
 
 // Answered reports that the company said it deleted the data or holds none.

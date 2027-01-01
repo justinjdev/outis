@@ -54,6 +54,7 @@ func TestStanding(t *testing.T) {
 		"bounced":                              {waiting, stage(history.PipelineFailed), "", time.Time{}, 1, stands{GroupNew, "The last letter did not arrive", ""}},
 		"may not have gone":                    {writable, sent(func(r *history.Record) { r.Status = history.StatusUnconfirmed }), "", time.Time{}, 1, stands{GroupYou, "The letter may not have gone out. Check your Sent mail", "/history"}},
 		"its form":                             {writable, sent(func(r *history.Record) { r.Template = history.MethodForm }), "", time.Time{}, 1, stands{GroupWaiting, "You sent its form March 2", ""}},
+		"its form, after a letter":             {writable, sent(func(r *history.Record) { r.Template, r.PipelineStatus = "tdpsa", history.PipelineFormFilled }), "", time.Time{}, 60, stands{GroupWaiting, "You sent its form", ""}},
 		"Texas, on the last day":               {waiting, texas, "", time.Time{}, 45, stands{GroupWaiting, "Must answer by April 16", ""}},
 		"Texas, a day late":                    {writable, texas, "", time.Time{}, 46, stands{GroupYou, "No answer by April 16", "/letters"}},
 		"no law, so no deadline to hold it to": {writable, sent(nil), "", time.Time{}, 400, stands{GroupWaiting, "Asked March 2", ""}},
@@ -122,12 +123,13 @@ func TestFormSettled(t *testing.T) {
 		req  *history.Record
 		want bool
 	}{
-		"never asked":     {nil, false},
-		"only a letter":   {&history.Record{Status: history.StatusSent, PipelineStatus: history.PipelineFormRequired}, false},
-		"form sent":       {&history.Record{Status: history.StatusSent, Template: history.MethodForm}, true},
-		"form failed":     {&history.Record{Status: history.StatusFailed, Template: history.MethodForm}, false},
-		"deleted already": {&history.Record{PipelineStatus: history.PipelineConfirmed}, true},
-		"holds nothing":   {&history.Record{PipelineStatus: history.PipelineNoData}, true},
+		"never asked":         {nil, false},
+		"only a letter":       {&history.Record{Status: history.StatusSent, PipelineStatus: history.PipelineFormRequired}, false},
+		"form sent":           {&history.Record{Status: history.StatusSent, Template: history.MethodForm}, true},
+		"form failed":         {&history.Record{Status: history.StatusFailed, Template: history.MethodForm}, false},
+		"form after a letter": {&history.Record{Status: history.StatusSent, Template: "tdpsa", PipelineStatus: history.PipelineFormFilled}, true},
+		"deleted already":     {&history.Record{PipelineStatus: history.PipelineConfirmed}, true},
+		"holds nothing":       {&history.Record{PipelineStatus: history.PipelineNoData}, true},
 	} {
 		if got := FormSettled(c.req); got != c.want {
 			t.Errorf("%s: %v", name, got)

@@ -69,7 +69,7 @@ func TestBuildActionItemsOrdersAndFiltersRows(t *testing.T) {
 	if a := byTitle["A"].Actions; len(a) != 3 || !a[0].External || a[1].Post != "/forms/a/complete" || a[2].Post != "/forms/a/skip" {
 		t.Errorf("form actions: %+v", a)
 	}
-	if a := byTitle["G"].Actions; a[0].Href != "https://g.example/verify?t=1" || a[1].Post != "/forms/g/complete" || a[2].Post != "/forms/g/skip" {
+	if a := byTitle["G"].Actions; a[0].Href != "https://g.example/verify?t=1" || a[1].Post != "/forms/g/link-opened" || a[2].Post != "/forms/g/skip" {
 		t.Errorf("confirmation actions: %+v", a)
 	}
 	if a := byTitle["C"].Actions[0]; a.Href != "/tasks/1/helper" {
