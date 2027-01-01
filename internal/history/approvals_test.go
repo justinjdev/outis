@@ -114,6 +114,17 @@ func TestApprovedForAndDecline(t *testing.T) {
 		t.Error("another profile's no counts")
 	}
 
+	add("just-approved", "alice", "d6", time.Minute)
+	if err := s.ApproveBatch("just-approved", "web"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.WithdrawApproval("just-approved"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ApprovedFor("alice", "d6"); err != nil {
+		t.Errorf("withdrew an answered request: %v", err)
+	}
+
 	add("gone", "alice", "d5", time.Minute)
 	if err := s.WithdrawApproval("gone"); err != nil {
 		t.Fatal(err)

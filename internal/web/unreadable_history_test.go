@@ -37,6 +37,10 @@ func TestNothingIsSentWhileTheHistoryCantBeRead(t *testing.T) {
 			t.Errorf("%s: %d %s", path, rec.Code, rec.Body.String())
 		}
 	}
+	// the person sends these, and would write twice
+	if rec := get(t, s, "/export/drafts.zip"); rec.Code < 400 || !strings.Contains(rec.Body.String(), "read its history") {
+		t.Errorf("drafts: %d", rec.Code)
+	}
 
 	s = lettersServer(t, relay)
 	page := getLetters(t, s)

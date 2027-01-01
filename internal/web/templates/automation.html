@@ -11,7 +11,7 @@
     {{end}}
 
     {{range $p := .Previews}}
-    <section class="card p-6 space-y-4">
+    <section class="approval card p-6 space-y-4">
         <div>
             {{if .Ask}}<h2 class="font-semibold text-lg text-primary" translate="no" lang="en">{{.Ask.Title}}</h2>
             {{else if .Explained}}<h2 class="font-semibold text-lg text-primary">Batch {{or .BatchID .PlanID}}</h2>

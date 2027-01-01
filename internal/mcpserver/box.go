@@ -4,10 +4,12 @@
 package mcpserver
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -212,9 +214,43 @@ func quoted(v string) string {
 
 // hidesText reports whether the words the person is asked to approve hold
 // anything they can't see. Those are refused, never cleaned up: what is shown
-// must be what is sent or saved.
+// must be what is sent or saved. That goes for what only the page shows too.
+// Hidden characters in names are counted instead, see shown, but bytes that
+// aren't text are refused anywhere: encoded for the digest, they all look alike.
 func (a ask) hidesText() bool {
-	return history.HasHidden(a.Text) || slices.ContainsFunc(a.Changes, func(c change) bool { return history.HasHidden(c.After) })
+	all := slices.Concat([]string{a.Title, a.To, a.From}, a.Companies, a.Details, a.Notes)
+	for _, c := range a.Changes {
+		if history.HasHidden(c.After) {
+			return true
+		}
+		all = append(all, c.Name, c.Before)
+	}
+	return history.HasHidden(a.Text) || pageHides(a.page) || slices.ContainsFunc(all, func(v string) bool { return !utf8.ValidString(v) })
+}
+
+func pageHides(page map[string]any) bool {
+	b, err := json.Marshal(page)
+	if err != nil {
+		return true
+	}
+	var v any
+	return json.Unmarshal(b, &v) != nil || hides(v)
+}
+
+func hides(v any) bool {
+	switch v := v.(type) {
+	case string:
+		return history.HasHidden(v)
+	case []any:
+		return slices.ContainsFunc(v, hides)
+	case map[string]any:
+		for k, x := range v {
+			if history.HasHidden(k) || hides(x) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // shown is the ask as a person sees it, without State, and how many hidden

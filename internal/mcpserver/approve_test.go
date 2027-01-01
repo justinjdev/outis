@@ -507,6 +507,12 @@ func TestHiddenCharactersInTextAreRefused(t *testing.T) {
 		a.Changes = []change{{"letter", "old", "new" + c}}
 		h.refused(t, a)
 	}
+	a := testAsk()
+	a.page = map[string]any{"profile_fields": map[string]string{"phone": "555\u200b"}} // what the Automation page would refuse
+	h.refused(t, a)
+	a = testAsk()
+	a.From = "a\xff@b.example" // another invalid byte would give the same digest
+	h.refused(t, a)
 	h.want(t, "hidden characters", 0, 0)
 	if h.boxes != 0 {
 		t.Errorf("%d boxes", h.boxes)

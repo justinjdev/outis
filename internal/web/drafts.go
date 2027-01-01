@@ -7,6 +7,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 
@@ -40,7 +41,12 @@ func (s *Server) handleDraftsZip(w http.ResponseWriter, r *http.Request) {
 	}
 	q.AllCountries = q.AllCountries || len(q.Only) > 0
 	q.MissingEmail, q.ShowExcluded = false, false // drafts need an address and skip exclusions
-	rows := s.listBrokers(active.ID, q)
+	rows, err := s.act().BrokersFor(active.ID, q)
+	if err != nil {
+		log.Printf("Error: no drafts, because the history can't be read: %v", err)
+		http.Error(w, "Outis can’t read its history, so it can’t tell who you already wrote to.", http.StatusInternalServerError)
+		return
+	}
 	brokers := make([]broker.Broker, len(rows))
 	for i, b := range rows {
 		brokers[i] = b.Broker

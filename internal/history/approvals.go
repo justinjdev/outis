@@ -103,7 +103,7 @@ func (s *Store) DeclineBatch(planID string) error {
 // WithdrawApproval takes a request away that nobody answered.
 func (s *Store) WithdrawApproval(planID string) error {
 	now := time.Now().UTC()
-	_, err := s.exec(`UPDATE batch_approvals SET expires_at = ? WHERE plan_id = ? AND consumed_at IS NULL AND expires_at > ?`, now, planID, now)
+	_, err := s.exec(`UPDATE batch_approvals SET expires_at = ? WHERE plan_id = ? AND approved_at IS NULL AND consumed_at IS NULL AND expires_at > ?`, now, planID, now)
 	return err
 }
 
