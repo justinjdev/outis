@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 // covgate fails CI when coverage drops: the project total under a floor, or too
-// little of the lines a PR changed covered. It enforces what codecov.yml asks
-// for without needing Codecov's GitHub app, which posts no commit statuses here.
+// little of the lines a PR changed covered.
 //
 //	go test -coverprofile=coverage.out ./...
-//	go run ./scripts/covgate -profile coverage.out -base origin/main
+//	go run ./scripts/covgate -profile coverage.out -base origin/outis
 package main
 
 import (
@@ -20,11 +19,13 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
 const module = "github.com/justinjdev/outis/"
+
+// leftOut does not count: scripts/ is maintainer tooling, data/ is embedded
+// YAML and *test/ are test-only helpers.
+var leftOut = []string{"scripts/", "data/", "internal/imaptest/", "internal/smtptest/", "internal/testenv/"}
 
 type block struct {
 	file       string
@@ -163,43 +164,19 @@ func check(l limits, projCov, projAll, patchCov, patchAll int) []string {
 	return fails
 }
 
-// ignoreFromCodecov reads codecov.yml's ignore globs as path prefixes.
-func ignoreFromCodecov(path string) ([]string, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var cfg struct {
-		Ignore []string `yaml:"ignore"`
-	}
-	if err := yaml.Unmarshal(b, &cfg); err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, g := range cfg.Ignore {
-		out = append(out, strings.TrimRight(strings.TrimSuffix(g, "**"), "*"))
-	}
-	return out, nil
-}
-
 func main() {
 	profile := flag.String("profile", "coverage.out", "Go cover profile")
-	base := flag.String("base", "origin/main", "git revision the PR is compared with")
-	codecov := flag.String("codecov", "codecov.yml", "file whose ignore list to honour")
+	base := flag.String("base", "origin/outis", "git revision the PR is compared with")
 	projectMin := flag.Float64("project-min", 92, "minimum total coverage, percent")
 	patchMin := flag.Float64("patch-min", 80, "minimum coverage of changed lines, percent")
 	patchStmts := flag.Int("patch-min-statements", 10, "smaller patches are reported, not gated")
 	flag.Parse()
 
-	ignore, err := ignoreFromCodecov(*codecov)
-	if err != nil {
-		log.Fatal(err)
-	}
 	f, err := os.Open(*profile)
 	if err != nil {
 		log.Fatal(err)
 	}
-	blocks, err := parseProfile(f, ignore)
+	blocks, err := parseProfile(f, leftOut)
 	_ = f.Close()
 	if err != nil {
 		log.Fatal(err)

@@ -1,6 +1,6 @@
 # Design: Outis, a hands-off fork of Delistd
 
-One Go service that runs unattended in a Proxmox container. It began as a fork of Delistd v3.10.3 (MIT). The earlier plan for a separate TypeScript browser worker is dropped; `worker/` holds the read-only page checker that led to that decision.
+One Go service that runs unattended in a Proxmox container. It began as a fork of Delistd v3.10.3 (MIT). The earlier plan for a separate TypeScript browser worker is dropped.
 
 ## How a site is handled
 

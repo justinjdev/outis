@@ -16,8 +16,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// healthcheckCmd is what the Docker HEALTHCHECK runs: the distroless image has
-// no shell or curl, so the binary asks its own web server.
+// healthcheckCmd is how scripts/install.sh waits for the web server to answer.
 func healthcheckCmd() *cobra.Command {
 	var port int
 	var https bool
