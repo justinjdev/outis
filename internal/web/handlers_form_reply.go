@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/justinjdev/outis/internal/email"
 	"github.com/justinjdev/outis/internal/formreply"
 )
 
@@ -64,8 +63,7 @@ func (s *Server) sendFormReplies(w io.Writer, r *http.Request) {
 	defer release()
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	from := cfg.EmailForProfile(active)
-	sent, err := formreply.Run(ctx, cfg, s.historyStore, active, s.brokers().Brokers, email.NewSMTPSender(from.SMTP, from.From), time.Now())
+	sent, err := s.act().SendFormReplies(ctx, active)
 	if len(sent) > 0 {
 		_, _ = fmt.Fprintf(w, `<div class="alert alert-success mb-2" translate="no" lang="en">Asked %s to handle your request by email, not on a web form.</div>`, template.HTMLEscapeString(strings.Join(sent, ", ")))
 	}
