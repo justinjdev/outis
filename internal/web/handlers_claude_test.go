@@ -63,9 +63,9 @@ func TestClaudeCardOnThisComputer(t *testing.T) {
 	text, markup := claudeCardOf(t, s)
 	wants(t, text, []string{
 		"claude mcp add --scope user outis -- /Applications/Outis.app/outis mcp",
-		"Claude can connect", "Outis must be running", "goes to Anthropic under your own Claude account",
+		"ready for Claude", "Outis must be running", "goes to Anthropic under your own Claude account",
 		"can’t send anything without your yes", "answer such questions by itself, you give that up",
-		"comes with each release",
+		"outis_darwin_arm64.mcpb from the newest release",
 	}, []string{"--config", "--profile", "docker", "Proxmox", "can’t connect"})
 	wants(t, markup, []string{`translate="no" lang="en"`, `data-value="claude mcp add --scope user outis -- /Applications/Outis.app/outis mcp"`}, []string{"style="})
 }
@@ -91,10 +91,10 @@ func TestClaudeCardLinksTheExtensionOfItsOwnRelease(t *testing.T) {
 	Version = "0.4.0"
 	text, markup := claudeCardOf(t, s)
 	wants(t, markup, []string{`href="https://github.com/justinjdev/outis/releases/download/outis-v0.4.0/outis_darwin_arm64.mcpb"`}, nil)
-	wants(t, text, []string{"double-click"}, []string{"built from source"})
+	wants(t, text, []string{"double-click"}, []string{"newest release"})
 	for _, v := range []string{"dev", "0.4.0-3-gabc", "", "../../x"} {
 		Version = v
-		if _, markup := claudeCardOf(t, s); strings.Contains(markup, ".mcpb") {
+		if _, markup := claudeCardOf(t, s); strings.Contains(markup, "/releases/download/") {
 			t.Errorf("version %q links a file no release has", v)
 		}
 	}
@@ -102,22 +102,25 @@ func TestClaudeCardLinksTheExtensionOfItsOwnRelease(t *testing.T) {
 
 func TestClaudeCardInAContainerOrOnANetwork(t *testing.T) {
 	const here, docker, proxmox = "-- /opt/outis/outis mcp", "-- docker exec -i <container> outis mcp", "Proxmox section"
+	const ssh, sshRoot = "-- ssh -T <user>@<server> '/opt/outis/outis mcp'", "-- ssh -T root@<server> '/usr/local/bin/outis mcp'"
 	for _, tc := range []struct {
 		name              string
 		container, docker bool
+		installed         bool // by scripts/install.sh
 		listen            string
 		yes, no           []string
 	}{
-		{"a container", true, false, "0.0.0.0", []string{docker, proxmox}, []string{here, ".mcpb"}},
-		{"a container that listens on itself only", true, false, "127.0.0.1", []string{docker, proxmox}, []string{here}},
-		{"surely Docker", true, true, "0.0.0.0", []string{docker}, []string{here, proxmox}},
-		{"a network", false, false, "0.0.0.0", []string{here, docker, proxmox}, nil},
+		{"a container", true, false, false, "0.0.0.0", []string{docker, proxmox}, []string{here, ".mcpb", "ssh"}},
+		{"a container that listens on itself only", true, false, false, "127.0.0.1", []string{docker, proxmox}, []string{here}},
+		{"surely Docker", true, true, false, "0.0.0.0", []string{docker}, []string{here, proxmox, "ssh"}},
+		{"a server from install.sh, in Proxmox or not", true, false, true, "0.0.0.0", []string{proxmox, sshRoot, "on a server"}, []string{here, docker, "runs in a container"}},
+		{"a network", false, false, false, "0.0.0.0", []string{here, docker, proxmox, ssh}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := claudeServer(t)
 			s.ListenHost = tc.listen
 			s.claudeHost = func() claudeHost {
-				return claudeHost{program: "/opt/outis/outis", defaultConfig: s.configPath, goos: "linux", goarch: "amd64", container: tc.container, docker: tc.docker}
+				return claudeHost{program: "/opt/outis/outis", defaultConfig: s.configPath, goos: "linux", goarch: "amd64", container: tc.container, docker: tc.docker, installed: tc.installed}
 			}
 			text, _ := claudeCardOf(t, s)
 			wants(t, text, tc.yes, tc.no)
@@ -129,10 +132,10 @@ func TestClaudeCardSaysWhyTheConnectionIsClosed(t *testing.T) {
 	s := claudeServer(t)
 	s.ClaudeLink = func() error { return errors.New("the path is too long") }
 	text, _ := claudeCardOf(t, s)
-	wants(t, text, []string{"Claude can’t connect to this Outis: the path is too long"}, []string{"Claude can connect"})
+	wants(t, text, []string{"Claude can’t connect to this Outis: the path is too long"}, []string{"ready for Claude"})
 	s.ClaudeLink = nil
 	text, _ = claudeCardOf(t, s)
-	wants(t, text, []string{"Claude can’t connect to this Outis"}, []string{"Claude can connect"})
+	wants(t, text, []string{"Claude can’t connect to this Outis"}, []string{"ready for Claude"})
 }
 
 func TestShellQuote(t *testing.T) {
@@ -142,7 +145,8 @@ func TestShellQuote(t *testing.T) {
 		{"linux", "/home/pat/it's $HOME/outis", `'/home/pat/it'\''s $HOME/outis'`},
 		{"linux", "", "''"},
 		{"windows", `C:\outis\outis.exe`, `C:\outis\outis.exe`},
-		{"windows", `C:\Program Files (x86)\Pat & Co\outis.exe`, `"C:\Program Files (x86)\Pat & Co\outis.exe"`},
+		{"windows", `C:\Program Files (x86)\Pat & Co\outis.exe`, `'C:\Program Files (x86)\Pat & Co\outis.exe'`},
+		{"windows", `C:\a$b %TEMP% o'c\outis.exe`, `'C:\a$b %TEMP% o''c\outis.exe'`},
 	} {
 		if got := shellQuote(tc.goos, tc.in); got != tc.want {
 			t.Errorf("%s %s: %s, want %s", tc.goos, tc.in, got, tc.want)

@@ -43,6 +43,18 @@ this where Docker runs:
 claude mcp add --scope user outis -- docker exec -i <container> outis mcp
 ```
 
+With Outis on another computer or server that you can already log in to over SSH
+with a key, and without being asked anything:
+
+```bash
+claude mcp add --scope user outis -- ssh -T <user>@<server> '/absolute/path/to/outis mcp'
+```
+
+If `install.sh` put it there, that is `root@<server> '/usr/local/bin/outis mcp'`.
+Claude then uses your own login, which can do more there than run Outis. In the
+Proxmox container a [key that can do nothing else](#outis-in-a-proxmox-container)
+is the better way.
+
 ### The Claude desktop app
 
 Each [release](https://github.com/justinjdev/outis/releases) has a file for your
@@ -141,7 +153,7 @@ there. This is off until you ask for it, and Claude needs no login to Proxmox.
 While it is on, the container answers SSH on port 22 in your network, only for the
 user `outis` and only with this key: no password, no root, no shell, no files and no
 forwarding. An SSH login you set up in that container yourself doesn't work
-until you turn this off. Whoever has the private key can use all of Outis's tools for
+while this is on. If SSH was off before, turning this off turns all of it off again. Whoever has the private key can use all of Outis's tools for
 assistants and read what they show, so keep it like a password. `open_page`
 gives the address of the container for you to open. With several profiles in
 one Outis this doesn't work yet, because the key can't say which one is meant.

@@ -167,13 +167,25 @@ $(declare -f claude_on claude_off)
 claude_on() {
 	local conf=/etc/ssh/sshd_config.d/00-outis.conf keys=/etc/ssh/outis_claude_key was_off=/etc/ssh/outis_ssh_was_off
 	local want user have
-	trap '[ $? = 0 ] || { echo "Outis: SSH could not be set up safely, so it is off again." >&2; claude_off; }' EXIT
+	trap '[ $? = 0 ] || { echo "Outis: SSH could not be set up safely, so Claude is not let in and SSH is as it was before." >&2; claude_off; }' EXIT
+	install -d -m 755 /etc/ssh/sshd_config.d
 	if [ ! -e "$conf" ] && ! systemctl -q is-active ssh.service && ! systemctl -q is-active ssh.socket; then
 		touch "$was_off"
 	fi
 
+	# A Match block wins over the settings below for some people or addresses, and
+	# sshd tells only about the ones it is asked for. Ones in files from elsewhere
+	# can't be looked for, so those are refused too.
+	if grep -rqiE --exclude='ssh_config' --exclude-dir='ssh_config.d' '^[[:space:]]*"?match["[:space:]=]' /etc/ssh 2>/dev/null ||
+		grep -rhiE --exclude='ssh_config' --exclude-dir='ssh_config.d' '^[[:space:]]*"?include["[:space:]=]' /etc/ssh 2>/dev/null |
+		grep -qvxE '[[:space:]]*[Ii]nclude[[:space:]]+/etc/ssh/sshd_config\.d/\*\.conf[[:space:]]*'; then
+		echo "Outis: the SSH settings in /etc/ssh of the container have a Match or Include of their own. Remove it first." >&2
+		exit 1
+	fi
+
 	# before the install, which starts SSH at once
-	want="allowusers outis
+	want="port 22
+allowusers outis
 permitrootlogin no
 authenticationmethods publickey
 pubkeyauthentication yes
@@ -188,7 +200,6 @@ disableforwarding yes
 permittty no
 permituserrc no
 permituserenvironment no"
-	install -d -m 755 /etc/ssh/sshd_config.d
 	printf '# Made by proxmox.sh of Outis, for Claude. OUTIS_CLAUDE_KEY=off removes it.\n%s\n' "$want" > "$conf"
 	chmod 644 "$conf"
 	if [ ! -x /usr/sbin/sshd ]; then
@@ -203,7 +214,7 @@ permituserenvironment no"
 	# Newer ones write the names with capitals.
 	for user in outis root; do
 		have=$(sshd -T -C "user=$user,host=localhost,addr=127.0.0.1")
-		if [ "$(grep -ci '^allowusers ' <<<"$have")" != 1 ] || grep -qivxF -f <(echo "$have") <<<"$want"; then
+		if [ "$(grep -ci '^allowusers ' <<<"$have")" != 1 ] || grep -qiE '^(deny(users|groups)|allowgroups) ' <<<"$have" || grep -qivxF -f <(echo "$have") <<<"$want"; then
 			echo "Outis: other settings in /etc/ssh of the container are in the way." >&2
 			exit 1
 		fi
@@ -227,7 +238,6 @@ permituserenvironment no"
 claude_off() {
 	local conf=/etc/ssh/sshd_config.d/00-outis.conf was_off=/etc/ssh/outis_ssh_was_off unit
 	rm -f /etc/ssh/outis_claude_key
-	usermod --shell /usr/sbin/nologin outis
 	if [ -e "$was_off" ]; then
 		for unit in ssh.socket ssh.service; do
 			systemctl -q disable --now "$unit" 2>/dev/null || true
@@ -242,6 +252,7 @@ claude_off() {
 		systemctl try-reload-or-restart ssh.service
 	fi
 	pkill -u outis -f '^sshd' || [ $? = 1 ]
+	usermod --shell /usr/sbin/nologin outis # last: no way in depends on it
 }
 
 connect_claude() {

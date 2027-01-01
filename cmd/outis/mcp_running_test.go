@@ -421,7 +421,7 @@ func TestOutisRunsWithoutTheLink(t *testing.T) {
 	}
 	first.kill()
 	waitUntil(t, "the second takes over", func() bool { return strings.Contains(second.out.String(), "can connect to this Outis now") })
-	if card := second.get("/settings"); !strings.Contains(card, "Claude can connect now") {
+	if card := second.get("/settings"); !strings.Contains(card, "This Outis is ready for Claude") {
 		t.Error("its Settings page does not say that it took over")
 	}
 	_, _ = a.cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "get_overview"}) // may fail before the end is noticed

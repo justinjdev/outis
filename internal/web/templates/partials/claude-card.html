@@ -9,7 +9,7 @@
     </div>
     <div class="space-y-4">
         {{if .Problem}}<div class="alert alert-warning">Claude can’t connect to this Outis: {{.Problem}}.</div>
-        {{else}}<p class="emph">Claude can connect now.</p>{{end}}
+        {{else}}<p class="emph">This Outis is ready for Claude. Connect it in one of these ways.</p>{{end}}
 
         <div class="note">
             <p>Outis must be running whenever you use it from Claude. Claude doesn’t start it.</p>
@@ -22,33 +22,42 @@
         {{if .Line}}
         <div>
             <h3 class="emph">Claude Code</h3>
-            <p class="note mb-2">Paste this line into a terminal once, then open a new chat and ask “What needs me in Outis?”</p>
+            <p class="note mb-2">Paste this line into {{if .PowerShell}}PowerShell{{else}}a terminal{{end}} once, then open a new chat and ask “What needs me in Outis?”</p>
             {{template "partials/copy-line.html" .Line}}
         </div>
         {{end}}
         <div>
             <h3 class="emph">Claude desktop app</h3>
-            {{if .File}}
+            {{if .FileURL}}
             <p class="note">Download <a href="{{.FileURL}}" class="link">{{.File}}</a> and double-click it. Claude then asks whether to install it. The program inside isn’t signed, so your computer may warn you about it.</p>
             {{if or .Config .Profile}}<p class="note mt-2">In the extension’s settings, enter{{if .Config}} this as the settings file: <code class="break-all">{{.Config}}</code>{{end}}{{if and .Config .Profile}}, and{{end}}{{if .Profile}} this as the profile: <code class="break-all">{{.Profile}}</code>{{end}}</p>{{end}}
             {{else}}
-            <p class="note">You install it by double-clicking a file that comes with each release. This Outis was built from source, so it has none of its own. See the <a href="{{.ReleasesURL}}" target="_blank" rel="noopener noreferrer" class="link">releases</a>.</p>
+            <p class="note">Download <code class="break-all">{{.File}}</code> from the newest <a href="{{.ReleasesURL}}" target="_blank" rel="noopener noreferrer" class="link">release</a> and double-click it. Claude then asks whether to install it. The program inside isn’t signed, so your computer may warn you about it. If Claude then says that the versions differ, update this Outis too.</p>
             {{end}}
         </div>
         {{end}}
 
         {{if .Away}}
-        <p class="note">{{if .Container}}This Outis runs in a container, where the Claude on your computer can’t start its program directly.{{else}}If Outis runs in a container or on another computer, use this instead.{{end}} The extension for the Claude desktop app works only with an Outis on the same computer.</p>
+        <p class="note">{{if .Server}}This Outis runs on a server, where the Claude on your computer can’t start its program directly.{{else if .Container}}This Outis runs in a container, where the Claude on your computer can’t start its program directly.{{else}}If Outis runs in a container or on another computer, use this instead.{{end}} The extension for the Claude desktop app works only with an Outis on the same computer.</p>
+        {{if not .Server}}
         <div>
             <h3 class="emph">Claude Code, with Outis in Docker</h3>
             <p class="note mb-2">Paste this on the computer that runs Docker, with the name of the container in place of <code>&lt;container&gt;</code>.</p>
             {{template "partials/copy-line.html" .DockerLine}}
         </div>
+        {{end}}
         {{if not .Docker}}
         <div>
             <h3 class="emph">Claude Code, with Outis on Proxmox</h3>
             <p class="note">Follow the <a href="https://github.com/justinjdev/outis/blob/outis/docs/mcp.md#outis-in-a-proxmox-container" target="_blank" rel="noopener noreferrer" class="link">Proxmox section of docs/mcp.md</a>.</p>
         </div>
+        {{if .ServerLine}}
+        <div>
+            <h3 class="emph">Claude Code, with Outis on another computer or server</h3>
+            <p class="note mb-2">If you can already log in there over SSH with a key and no question, paste this on your own computer, with your server in place of the words in <code>&lt;&gt;</code>. Claude then uses that login, which can do more there than run Outis.</p>
+            {{template "partials/copy-line.html" .ServerLine}}
+        </div>
+        {{end}}
         {{end}}
         {{end}}
     </div>

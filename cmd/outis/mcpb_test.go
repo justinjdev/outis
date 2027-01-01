@@ -120,7 +120,7 @@ func TestExtensionRunsTheProgramInside(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir, m := extension(t, runtime.GOOS, exe)
-	if m.ManifestVersion != "0.4" || m.Name != "outis" || m.Version != "1.2.3" || m.Server.Type != "binary" || !slices.Equal(m.Compatibility.Platforms, []string{runtime.GOOS}) {
+	if m.ManifestVersion != "0.3" || m.Name != "outis" || m.Version != "1.2.3" || m.Server.Type != "binary" || !slices.Equal(m.Compatibility.Platforms, []string{runtime.GOOS}) {
 		t.Errorf("manifest: %+v", m)
 	}
 	if m.Server.MCPConfig.Command != "${__dirname}/"+m.Server.EntryPoint {

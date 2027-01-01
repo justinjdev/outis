@@ -277,7 +277,7 @@ func (l *link) serve(conn net.Conn) {
 // problem says why no assistant can connect now, nil when one can.
 func (l *link) problem() error {
 	if l.ctx.Err() != nil {
-		return errors.New("Outis is closing")
+		return errors.New("this Outis is closing")
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()

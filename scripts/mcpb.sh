@@ -28,7 +28,7 @@ cp "$root/LICENSE" "$root/THIRD_PARTY_NOTICES.md" "$work/"
 # an empty argument, which it takes as not given.
 cat > "$work/manifest.json" <<JSON
 {
-  "manifest_version": "0.4",
+  "manifest_version": "0.3",
   "name": "outis",
   "display_name": "Outis (experimental)",
   "version": "$version",
@@ -69,4 +69,7 @@ JSON
 mkdir -p "$(dirname "$file")"
 file=$(cd "$(dirname "$file")" && pwd)/$(basename "$file")
 rm -f "$file"
-(cd "$work" && zip -q -X -r "$file" manifest.json LICENSE THIRD_PARTY_NOTICES.md server)
+# One fixed time and order, so that the same program always makes the same file.
+export TZ=UTC
+find "$work" -exec touch -t 202601010000 {} +
+(cd "$work" && zip -q -X "$file" manifest.json LICENSE THIRD_PARTY_NOTICES.md "server/$name")

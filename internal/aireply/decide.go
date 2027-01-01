@@ -50,7 +50,7 @@ func Decide(c Case) Decision {
 	you := func(reason string) Decision {
 		return Decision{Action: ActionYou, Reason: reason, Draft: Fill(c.Profile, strings.TrimSpace(a.Draft))}
 	}
-	if c.Unverified && !(c.MayWait && a.Action == ActionWait && len(a.Asked) == 0) {
+	if c.Unverified && (!c.MayWait || a.Action != ActionWait || len(a.Asked) != 0) {
 		return you("Outis could not verify who sent this, so it recorded nothing.")
 	}
 	for _, kind := range a.Asked {

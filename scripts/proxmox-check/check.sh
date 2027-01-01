@@ -136,6 +136,16 @@ refuse "its end missing" "ssh-ed25519 ${blob:0:40}"
 refuse "a quote in it" "ssh-ed25519 $blob\" x"
 ok "refuses anything but one public key, and does not repeat it"
 
+in_ct install -d /etc/ssh/sshd_config.d
+for other in 'Match Address 192.168.0.0/16\n  AllowUsers root' '  match=user justin' 'Include /root/more.conf' 'DenyUsers outis'; do
+	in_ct sh -c "printf '$other\n' > /etc/ssh/sshd_config.d/50-other.conf"
+	if run_key "$one"; then fail "went on beside: $other"; fi
+	in_ct sh -c '! ls /etc/ssh/outis_* /etc/ssh/sshd_config.d/00-outis.conf 2>/dev/null' || fail "left files behind beside: $other"
+	if in_ct systemctl -q is-active ssh.service || in_ct systemctl -q is-active ssh.socket; then fail "SSH stays on beside: $other"; fi
+done
+in_ct rm /etc/ssh/sshd_config.d/50-other.conf
+ok "refuses to go on beside SSH settings it can't vouch for"
+
 run_key "$one" || fail "turning Claude on"
 cat "$log"
 ssh-keyscan -t ed25519 "$ct_ip" 2>/dev/null > "$keys/known"
