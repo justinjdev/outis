@@ -92,11 +92,13 @@
     <section id="everyone" class="mt-6" aria-labelledby="everyone-title">
         <h2 id="everyone-title" class="emph">{{.Total}} other data broker{{if ne .Total 1}}s{{end}}</h2>
         {{if .On}}
-        <p class="note mb-2">Written to {{.Written}} of {{.Total}}. Outis sends up to {{.Limit}} a day by itself, while it is running.</p>
+        <p class="note mb-2">Written to {{.Written}} of {{.Total}}. {{if $.Local}}<span translate="no" lang="en">Outis sends up to {{.Limit}} a day when your computer’s scheduler runs it.</span>{{else}}Outis sends up to {{.Limit}} a day by itself, while it is running.{{end}}</p>
         <div class="bg-elevated h-2 mb-4 overflow-hidden rounded-full w-full" aria-hidden="true"><svg class="h-2 w-full" viewBox="0 0 {{.Total}} 1" preserveAspectRatio="none"><rect class="meter-fill" width="{{.Written}}" height="1"/></svg></div>
-        {{if not .Automatic}}<div class="alert alert-warning mb-4">Automatic runs are off, so nothing goes out. Turn them on in <a href="/settings#automation" class="underline">Settings</a>.</div>
+        {{if $.NoRuns}}{{template "only-os-runs"}}
+        {{else if not .Automatic}}<div class="alert alert-warning mb-4">Automatic runs are off, so nothing goes out. Turn them on in <a href="/settings#automation" class="underline">Settings</a>.</div>
         {{else if .Left}}<p class="mb-4">{{if .Next.IsZero}}The next letters go out in a minute or so.{{else}}The next letters go out around {{formatTime .Next}}.{{end}} About {{.Days}} day{{if ne .Days 1}}s{{end}} to go.</p>{{end}}
         {{else}}
+        {{if $.NoRuns}}{{template "only-os-runs"}}{{end}}
         <p class="note mb-2">Nobody can tell which of them have you, so each one gets the same short letter. It carries less about you than the letters above.</p>
         {{end}}
         {{if .Left}}
@@ -164,3 +166,4 @@
 {{end}}
 
 {{template "layout" .}}
+{{define "only-os-runs"}}<div class="alert alert-warning mb-4" role="note" translate="no" lang="en">Claude started this page, and it closes with Claude. It runs nothing by itself, so only your computer’s own scheduler can run Outis by itself from here. Set that up in <a href="/settings#automation" class="underline">Settings</a>.</div>{{end}}

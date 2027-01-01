@@ -24,9 +24,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/fsutil"
 	"github.com/justinjdev/outis/internal/schedule"
 )
@@ -61,25 +63,19 @@ func addressProof(secret []byte, address string) string {
 	return hex.EncodeToString(m.Sum(nil))
 }
 
-// loopbackURL is where this computer reaches a server listening at addr, or ""
-// when it listens only on another address.
+// loopbackURL is the address of a server listening at addr, or "" unless only
+// this computer reaches it. One that listens on every address counts as not:
+// another program can hold 127.0.0.1 on the same port and be reached instead.
 func loopbackURL(addr net.Addr, https bool) string {
 	tcp, ok := addr.(*net.TCPAddr)
-	if !ok {
-		return ""
-	}
-	host := tcp.IP.String()
-	switch {
-	case tcp.IP.IsUnspecified():
-		host = "127.0.0.1"
-	case !tcp.IP.IsLoopback():
+	if !ok || !tcp.IP.IsLoopback() {
 		return ""
 	}
 	scheme := "http://"
 	if https {
 		scheme = "https://"
 	}
-	return scheme + net.JoinHostPort(host, fmt.Sprint(tcp.Port))
+	return scheme + net.JoinHostPort(tcp.IP.String(), fmt.Sprint(tcp.Port))
 }
 
 // isLoopbackURL accepts only what loopbackURL writes.
@@ -97,6 +93,7 @@ func (s *Server) publishAddress(address string) (remove func()) {
 	if s.configPath == "" || address == "" { // no data folder of its own in tests
 		return func() {}
 	}
+	removeOldChecks(s.dataDir)
 	file := filepath.Join(s.dataDir, addressFile)
 	data, err := json.Marshal(webAddress{address})
 	if err == nil {
@@ -109,6 +106,16 @@ func (s *Server) publishAddress(address string) (remove func()) {
 	return func() {
 		if readAddress(s.dataDir) == address { // another web app may have taken over
 			_ = os.Remove(file)
+		}
+	}
+}
+
+// removeOldChecks takes away the files of programs that ended while asking.
+func removeOldChecks(dir string) {
+	files, _ := filepath.Glob(filepath.Join(dir, checkFile+"*"))
+	for _, f := range files {
+		if st, err := os.Lstat(f); err == nil && time.Since(st.ModTime()) > time.Minute {
+			_ = os.Remove(f)
 		}
 	}
 }
@@ -157,6 +164,7 @@ func RunningAt(dir string) string {
 	if address == "" {
 		return ""
 	}
+	removeOldChecks(dir)
 	name, secret := rand.Text(), []byte(rand.Text())
 	file := filepath.Join(dir, checkFile+name)
 	if err := os.WriteFile(file, secret, 0o600); err != nil {
@@ -201,6 +209,9 @@ func (s *Server) StartLocal() (string, error) {
 		return "", err
 	}
 	s.port, s.local = ln.Addr().(*net.TCPAddr).Port, true
+	if s.login != nil { // the person may be logged in to an Outis of their own
+		s.login.cookie = fmt.Sprintf("%s_%d", loginCookie, s.port)
+	}
 	srv := newHTTPServer(ln.Addr().String(), s.setupRouter())
 	s.lifeMu.Lock()
 	defer s.lifeMu.Unlock()
@@ -239,9 +250,52 @@ func (s *Server) StopLocal(ctx context.Context) {
 	}
 }
 
-// LeaveOSAlone keeps a server on made-up data away from this computer's own
-// scheduler, where the person's real schedule may be.
-func (s *Server) LeaveOSAlone() {
+const (
+	claudeCloses = "Claude started this page, and it closes with Claude."
+	noOwnRuns    = claudeCloses + " It runs nothing by itself, so only your computer’s own scheduler can run Outis by itself from here."
+	demoNoMail   = "This is the demo, with made-up people. It takes no mail account and sends nothing."
+)
+
+// refuseHere stops what an ordinary web app does but the one Claude started, or
+// the demo, can't.
+func (s *Server) refuseHere(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || !s.local && !s.demo {
+			next.ServeHTTP(w, r)
+			return
+		}
+		limitFormBody(w, r)
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "invalid form", http.StatusBadRequest)
+			return
+		}
+		path := r.URL.Path
+		switch {
+		case s.local && path == "/settings/automation" && r.PostFormValue("action") == "enable":
+			s.renderAutomationMessage(w, r, noOwnRuns, false)
+		case s.demo && path == "/setup/test/send":
+			writeFragment(w, http.StatusForbidden, `<div class="alert alert-error" translate="no" lang="en">`+demoNoMail+`</div>`)
+		case s.demo && path == "/settings/inbox" && r.PostFormValue("disable") != "1":
+			s.renderSettingsWithMessage(w, r, demoNoMail, false)
+		case s.demo && r.PostFormValue("manual") != "1" && r.PostFormValue("mail_address")+r.PostFormValue("mail_username")+r.PostFormValue("mail_password") != "":
+			http.Error(w, demoNoMail+" Go back to leave the account out.", http.StatusForbidden)
+		default:
+			next.ServeHTTP(w, r)
+		}
+	})
+}
+
+func hasMailAccount(cfg *config.Config) bool {
+	if cfg.Email.Configured() || len(cfg.ConfiguredInboxes()) > 0 {
+		return true
+	}
+	return slices.ContainsFunc(cfg.GetProfiles(), func(p config.NamedProfile) bool { return p.Mail != nil })
+}
+
+// StayDemo keeps a server on made-up data away from real mail servers, and from
+// this computer's own scheduler, where the person's real schedule may be.
+func (s *Server) StayDemo() {
+	s.demo = true
 	no := errors.New("the demo can't change this computer's schedule")
 	s.osInstalled = func() bool { return false }
 	s.installOS = func(schedule.Job) error { return no }

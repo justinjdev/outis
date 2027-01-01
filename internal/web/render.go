@@ -179,6 +179,8 @@ func (s *Server) renderWithCSRF(w http.ResponseWriter, r *http.Request, name str
 	}
 	data["Version"] = Version
 	data["HasLogin"] = s.login != nil
+	data["Local"] = s.local
+	data["NoRuns"] = s.local && !s.osInstalled() // nothing would run by itself
 	data["Lang"] = requestLang(r)
 	data["LangOptions"] = langOptions
 	if cfg := s.getConfig(); cfg != nil {

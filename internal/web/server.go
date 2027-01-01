@@ -62,6 +62,7 @@ type Server struct {
 	jobManager   *JobManager
 	port         int
 	local        bool   // started by StartLocal: it ends with the program that started it
+	demo         bool   // made-up data: no real mail account or OS schedule (StayDemo)
 	login        *login // nil when only this computer can reach the web UI
 
 	brokerUpdateURL string // broker.DefaultUpdateURL; tests point it at a local server

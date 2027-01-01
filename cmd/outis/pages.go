@@ -94,7 +94,7 @@ func (p *pages) start() (address string, err error) {
 	web.Version = version
 	server.BrokerOverride = p.brokerPath
 	if p.demo {
-		server.LeaveOSAlone()
+		server.StayDemo()
 	}
 	// its request log goes to stdout, where only the assistant's protocol may go
 	middleware.DefaultLogger = func(next http.Handler) http.Handler { return next }
@@ -105,14 +105,15 @@ func (p *pages) start() (address string, err error) {
 	return address, nil
 }
 
-// close stops the web app started here. It lets a letter that is being sent finish.
+// close stops the web app started here. It lets a letter that is being sent
+// finish, for longer than one may take.
 func (p *pages) close() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.server == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
 	p.server.StopLocal(ctx)
 	_ = p.store.Close()

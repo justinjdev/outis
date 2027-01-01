@@ -55,6 +55,7 @@ func (s *Server) setupRouter() *chi.Mux {
 	// rather than tokens. A DNS-rebound name still looks same-origin to it,
 	// which is why requireAllowedHost checks Host too.
 	r.Use(http.NewCrossOriginProtection().Handler)
+	r.Use(s.refuseHere)
 
 	assets, _ := fs.Sub(staticFS, "static")
 	r.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(http.FS(assets))))

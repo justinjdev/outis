@@ -57,6 +57,7 @@
             </div>
         </form>
         {{end}}
+        {{if .Local}}<p class="note mb-4" role="note" translate="no" lang="en">Claude started this page, and it closes with Claude. Letters you send from here then stop after the one in hand.</p>{{end}}
         {{template "content" .}}
     </main>
 

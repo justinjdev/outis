@@ -63,6 +63,9 @@ func (s *Server) update(change func(*config.Config) error) error {
 	if err != nil {
 		return actions.AsRefusal(err)
 	}
+	if s.demo && hasMailAccount(next) {
+		return actions.Refusal{Kind: actions.Blocked, Text: demoNoMail}
+	}
 	list, err := actions.Relist(s.BrokerOverride, was, next)
 	if err != nil {
 		return err

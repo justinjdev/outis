@@ -307,10 +307,10 @@ func TestStopLocalFinishesTheLetterInHand(t *testing.T) {
 	}
 }
 
-func TestLeaveOSAlone(t *testing.T) {
+func TestStayDemo(t *testing.T) {
 	s := smokeServer(t)
 	s.osInstalled = func() bool { return true }
-	s.LeaveOSAlone()
+	s.StayDemo()
 	if s.osInstalled() || s.installOS(schedule.Job{}) == nil || s.removeOS() == nil {
 		t.Error("the demo reaches the computer's scheduler")
 	}
