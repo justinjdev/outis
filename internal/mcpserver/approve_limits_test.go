@@ -22,7 +22,7 @@ func TestUnencodableAskIsRefused(t *testing.T) {
 	a.page = map[string]any{"x": math.NaN()}
 	h.refused(t, a)
 	h.want(t, "page that can't be encoded", 0, 0)
-	if digest(math.NaN()) == digest(math.NaN()) {
+	if a, b := digest(math.NaN()), digest(math.NaN()); a == b {
 		t.Error("two values that can't be encoded have the same digest")
 	}
 }
