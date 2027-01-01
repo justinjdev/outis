@@ -43,7 +43,7 @@ func scanRecord(row scanner) (*Record, error) {
 		return nil, err
 	}
 	r.MessageID, r.Error, r.SentMethod = messageID.String, errText.String, method.String
-	r.SentAt, r.CreatedAt = sentAt.Time, createdAt.Time
+	r.SentAt, r.CreatedAt = localTime(sentAt.Time), localTime(createdAt.Time)
 	return &r, nil
 }
 
@@ -80,7 +80,7 @@ func scanFullRecord(row scanner) (Record, error) {
 		return r, err
 	}
 	r.MessageID, r.Error, r.SentMethod, r.PipelineActor = messageID.String, errText.String, method.String, actor.String
-	r.SentAt, r.CreatedAt, r.PipelineStatus = sentAt.Time, createdAt.Time, PipelineStatus(stage.String)
+	r.SentAt, r.CreatedAt, r.PipelineStatus = localTime(sentAt.Time), localTime(createdAt.Time), PipelineStatus(stage.String)
 	return r, nil
 }
 
