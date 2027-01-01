@@ -57,6 +57,11 @@
 
     function showProgress(job) {
         if ($('current-broker')) $('current-broker').textContent = job.current_broker ? t('Sending to: {}', job.current_broker) : '';
+        if (job.stopping) { // after Cancel, until the letter in hand is done
+            if ($('current-broker')) $('current-broker').innerHTML = '<span translate="no" lang="en">Stopping once the letter being sent is done.</span>';
+            const cancel = document.querySelector('[data-cancel-job]');
+            if (cancel) cancel.disabled = true;
+        }
         if ($('progress-bar')) $('progress-bar').style.width = job.progress + '%';
         if ($('progress-text')) {
             $('progress-text').textContent = t('{} of {} complete ({} sent, {} failed)', job.sent + job.failed, job.total, job.sent, job.failed - (job.unconfirmed || 0)) + maybeSent(job);
@@ -83,7 +88,7 @@
     const skipped = (job) => (job.skipped || []).map((c) => `<p class="text-sm mt-1" translate="no" lang="en">Not written to: ${esc(c.name)}. ${esc(c.why)}</p>`).join('');
 
     function showFinished(job) {
-        const left = job.total - job.sent - job.failed;
+        const left = job.total - job.sent - job.failed - (job.skipped || []).length;
         if (job.error_type === 'auth') {
             showMessage(`
                 <div class="alert alert-error">
@@ -104,6 +109,7 @@
                             <p class="text-sm mt-3 text-secondary">
                                 <strong>${esc(t('{} brokers remaining.', left))}</strong> ${esc(t('Filter by "Pending" status to send to them later.'))}
                             </p>
+                            ${skipped(job)}
                         </div>
                     </div>
                 </div>`);
@@ -116,6 +122,7 @@
                             <h3 class="font-semibold text-primary">${esc(t('Daily Limit Reached'))}</h3>
                             <p class="text-sm mt-1">${esc(t('Sent {} emails today.', job.sent))}</p>
                             <p class="text-sm mt-2 text-secondary">${esc(t('{} brokers left. They go out with the next automatic run ({}), or click Send all again tomorrow.', left, '\u0001')).replace('\u0001', `<a href="/settings#automation" class="underline">${esc(t('Settings → Automation'))}</a>`)}</p>
+                            ${skipped(job)}
                         </div>
                     </div>
                 </div>`);
