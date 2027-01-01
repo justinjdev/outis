@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Outis asks data brokers to delete a person's data. Everything is done in its web app. It began as a fork of [Delistd](https://github.com/drumandbytes/delistd) (MIT) and no longer follows it: changes from there are not merged. Keep the credit in the README, the copyright headers, `LICENSE` and `THIRD_PARTY_NOTICES.md`. User-facing docs are in [README.md](README.md).
+Outis asks data brokers to delete a person's data. Everything is done in its web app. It began as a fork of [Delistd](https://github.com/drumandbytes/delistd) (MIT) and no longer follows it. Its code isn't merged; its company contact fixes (`data/brokers*.yaml`) can be picked one commit at a time with `git cherry-pick -x`, after reading them, because those addresses decide where people's details go. Keep the credit in the README, the copyright headers, `LICENSE` and `THIRD_PARTY_NOTICES.md`. User-facing docs are in [README.md](README.md).
 
 ## Docs map
 
