@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/browser"
 	"github.com/justinjdev/outis/internal/config"
@@ -65,6 +66,7 @@ type Service struct {
 	prompts       []time.Time             // when a box or page was last put in front of the person
 	boxes         map[string]openBox      // open questions, by the random state only the client program holds
 	approvalPages map[string]approvalPage // where a stored request was shown, by its ID
+	jobs          *actions.JobManager     // sends this process runs itself
 }
 
 // actor names the agent client that recorded a change, for the Tasks page and export.
@@ -78,7 +80,7 @@ func New(opts Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{opts: opts, store: store, plans: make(map[string]*batchPlan), pages: make(map[string]*taskPage), boxes: make(map[string]openBox), approvalPages: make(map[string]approvalPage)}
+	s := &Service{opts: opts, store: store, plans: make(map[string]*batchPlan), pages: make(map[string]*taskPage), boxes: make(map[string]openBox), approvalPages: make(map[string]approvalPage), jobs: actions.NewJobManager()}
 	s.newPage = func(c browser.BrowserConfig, policy browser.URLPolicy) (pageSession, error) {
 		return browser.NewAutomationSession(c, policy)
 	}
