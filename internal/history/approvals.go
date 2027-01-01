@@ -104,6 +104,22 @@ func (s *Store) DeclineBatch(planID string) error {
 	return nil
 }
 
+// takenBack stands in approved_by of a request that a stop ended.
+const takenBack = "stopped"
+
+// TakeBackOpen ends every request of one kind (AskKinds) the profile has open,
+// approved ones that were not used included: what they ask for was stopped, by
+// the person or by an assistant for them. That is no answer, so the same may be
+// asked again at once.
+func (s *Store) TakeBackOpen(profileID, kind string) error {
+	now := time.Now().UTC()
+	_, err := s.exec(`UPDATE batch_approvals SET consumed_at = ?, approved_at = NULL, approved_by = '`+takenBack+`'
+		WHERE profile_id = ? AND consumed_at IS NULL AND expires_at > ?
+		AND CASE WHEN json_valid(preview) THEN json_extract(preview, '$.ask.kind') END = ?`, now, normalizeProfileID(profileID), now, kind)
+	s.forgetEnded()
+	return err
+}
+
 // WithdrawApproval takes a request away that nobody answered.
 func (s *Store) WithdrawApproval(planID string) error {
 	now := time.Now().UTC()
@@ -127,7 +143,7 @@ func (s *Store) forgetEnded() {
 func (s *Store) DeclinedSince(profileID, digest string, t time.Time) (bool, error) {
 	var n int
 	err := s.queryRow(`SELECT COUNT(*) FROM batch_approvals
-		WHERE profile_id = ? AND digest = ? AND approved_at IS NULL AND consumed_at > ?`, normalizeProfileID(profileID), digest, t.UTC()).Scan(&n)
+		WHERE profile_id = ? AND digest = ? AND approved_at IS NULL AND consumed_at > ? AND approved_by <> '`+takenBack+`'`, normalizeProfileID(profileID), digest, t.UTC()).Scan(&n)
 	return n > 0, err
 }
 

@@ -38,6 +38,8 @@ type Env struct {
 	// Afterwards Cfg is the saved one, and Brokers the list it picks. It is not
 	// reentrant.
 	Update func(func(*config.Config) error) error
+	// Reload reads the current config during a long send; nil reads ConfigPath.
+	Reload func() (*config.Config, error)
 	// Busy reports a send of the caller's own; nil means it has none.
 	Busy func(profileID string) bool
 	OS   OSSchedule

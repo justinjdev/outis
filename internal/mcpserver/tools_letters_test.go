@@ -7,18 +7,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
-	"net"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/justinjdev/outis/internal/actions"
+	"github.com/justinjdev/outis/internal/aireply"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/formreply"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/schedule"
 	"github.com/justinjdev/outis/internal/smtptest"
@@ -244,67 +243,58 @@ func TestSendLettersChecksAgainWhenItActs(t *testing.T) {
 		t.Errorf("err = %v, wrote to %v", err, relay.Recipients())
 	}
 
+	// another process is sending: seen when acting, not by taking its lock
+	_, act, err = s.planLetters(context.Background(), sendLettersInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	release, ok, err := schedule.TryLock(filepath.Dir(s.opts.ConfigPath))
 	if err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 	defer release()
-	if _, _, err := s.planLetters(context.Background(), sendLettersInput{}); !isRefusal(err, actions.Busy) {
+	if _, _, err := s.planLetters(context.Background(), sendLettersInput{}); err != nil {
+		t.Errorf("planning took the lock: %v", err)
+	}
+	if _, err := act(context.Background()); !isRefusal(err, actions.Busy) {
 		t.Errorf("while another process sends: %v", err)
 	}
 }
 
-// slowRelay holds each connection for a while before it reaches relay.
-func slowRelay(t *testing.T, relay *smtptest.Relay, hold time.Duration) (port int, connections *atomic.Int32) {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = ln.Close() })
-	connections = &atomic.Int32{}
-	to := relay.Email("").SMTP
-	go func() {
-		for {
-			in, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			connections.Add(1)
-			go func() {
-				defer func() { _ = in.Close() }()
-				time.Sleep(hold)
-				out, err := net.DialTCP("tcp", nil, &net.TCPAddr{IP: net.ParseIP(to.Host), Port: to.Port})
-				if err != nil {
-					return
-				}
-				defer func() { _ = out.Close() }()
-				go func() { _, _ = io.Copy(out, in) }()
-				_, _ = io.Copy(in, out)
-			}()
-		}
-	}()
-	return ln.Addr().(*net.TCPAddr).Port, connections
-}
-
-// Claude closes while a letter is on its way: that one is sent and recorded,
-// and the rest wait for a new yes.
+// A service with sends of its own closes while a letter is on its way: that one
+// is sent and recorded, and the rest wait for a new yes.
 func TestCloseFinishesTheLetterInHand(t *testing.T) {
 	relay := smtptest.Start(t)
 	s := lettersService(t, relay)
-	port, connections := slowRelay(t, relay, 300*time.Millisecond)
-	changeConfig(t, s, func(c *config.Config) { c.Email.SMTP.Port = port })
+	held := relay.Hold(t)
+	changeConfig(t, s, func(c *config.Config) { c.Email.SMTP.Port = held.Port })
 	cs, _ := boxes(t, s, func() string { return "Send" })
 	if out, problem := callTool(t, cs, "send_letters", nil); out["started"] != true {
 		t.Fatalf("send_letters = %v %s", out, problem)
 	}
-	for connections.Load() == 0 {
+	for held.Connections.Load() == 0 {
 		time.Sleep(time.Millisecond)
 	}
-	if len(relay.Data()) != 0 {
-		t.Fatal("the letter was already out")
+	// a tool call still running must not hold up the stop
+	s.mu.Lock()
+	closed := make(chan error, 1)
+	go func() { closed <- s.Close() }()
+	job := s.jobs.Latest("alice")
+	stops := func() (stops bool) { job.Locked(func() { stops = job.Stopping }); return stops }
+	for i := 0; i < 500 && !stops(); i++ {
+		time.Sleep(time.Millisecond)
 	}
-	if err := s.Close(); err != nil {
+	if !stops() {
+		t.Error("closing waits for the tool call before it stops the send")
+	}
+	s.mu.Unlock()
+	select {
+	case err := <-closed:
+		t.Fatalf("closed with a letter in hand: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	held.Release()
+	if err := <-closed; err != nil {
 		t.Fatal(err)
 	}
 	if n := len(relay.Data()); n != 1 {
@@ -324,8 +314,8 @@ func TestCloseFinishesTheLetterInHand(t *testing.T) {
 	if err != nil || a.Count != 2 || len(pendingRows(t, again)) != 0 {
 		t.Errorf("still to ask about: %+v, %v", a, err)
 	}
-	if connections.Load() != 1 {
-		t.Errorf("%d connections", connections.Load())
+	if n := held.Connections.Load(); n != 1 {
+		t.Errorf("%d connections", n)
 	}
 }
 
@@ -542,6 +532,10 @@ func TestSetEveryoneOffersTheComputersScheduler(t *testing.T) {
 	if _, err := call(setEveryoneInput{On: true}); !isRefusal(err, actions.Blocked) {
 		t.Errorf("already on: %v", err)
 	}
+	a, _, err = s.planWithOS(t, os)(context.Background(), setEveryoneInput{On: true, UseScheduler: true})
+	if err != nil || !slices.Contains(a.Notes, "This computer's own scheduler will start the runs, also when Outis is closed.") {
+		t.Errorf("the question doesn't name the scheduler: %v, %v", a.Notes, err)
+	}
 	out, err = call(setEveryoneInput{On: true, UseScheduler: true})
 	if err != nil || out["scheduled"] != false || !strings.Contains(out["note"].(string), osFails.Error()) {
 		t.Errorf("a scheduler that fails: %v, %v", out, err)
@@ -562,5 +556,228 @@ func TestSetEveryoneOffersTheComputersScheduler(t *testing.T) {
 	fakeOSJob(t, errors.New("a made-up reason"))
 	if _, err := call(setEveryoneInput{On: true, UseScheduler: true}); !isRefusal(err, actions.Blocked) || !strings.Contains(err.Error(), "a made-up reason") {
 		t.Errorf("can't be scheduled: %v", err)
+	}
+}
+
+// pageCall is a tool call by a client without boxes.
+func pageCall[I any](s *Service, tool string, in I, plan planFunc[I]) (map[string]any, error) {
+	_, out, err := approveAndRun(context.Background(), s, tool, in, in, boxCall{}, plan)
+	return out, err
+}
+
+func waits(err error) bool {
+	_, ok := errors.AsType[*refusal](err)
+	return ok
+}
+
+// Approved on the page, then stopped: the yes is gone.
+func TestStopTakesBackAnUnusedYes(t *testing.T) {
+	relay := smtptest.Start(t)
+	s := lettersService(t, relay)
+	letters := func() error { _, err := pageCall(s, "send_letters", sendLettersInput{}, s.planLetters); return err }
+	every := func() error {
+		_, err := pageCall(s, "set_everyone", setEveryoneInput{On: true}, s.planWithOS(t, noScheduler()))
+		return err
+	}
+	if !waits(letters()) || !waits(every()) {
+		t.Fatal("not asked")
+	}
+	approveAllPending(t, s)
+	if _, err := s.stopLetters(); err != nil {
+		t.Fatal(err)
+	}
+	if err := letters(); !waits(err) {
+		t.Errorf("send_letters used the old yes: %v", err)
+	}
+	if _, err := s.stopEveryone(); err != nil {
+		t.Fatal(err)
+	}
+	if err := every(); !waits(err) {
+		t.Errorf("set_everyone used the old yes: %v", err)
+	}
+	if len(relay.Recipients()) != 0 {
+		t.Errorf("wrote to %v", relay.Recipients())
+	}
+}
+
+// Who stops a send has not said no to the next one.
+func TestAskingAgainAfterAStopShowsTheBox(t *testing.T) {
+	relay := smtptest.Start(t)
+	s := lettersService(t, relay)
+	changeConfig(t, s, func(c *config.Config) { c.Options.RateLimitMs = 60_000 })
+	if _, err := pageCall(s, "send_letters", sendLettersInput{}, s.planLetters); !waits(err) {
+		t.Fatalf("not asked: %v", err)
+	}
+	approveAllPending(t, s)
+	if _, err := s.stopLetters(); err != nil {
+		t.Fatal(err)
+	}
+	cs, shown := boxes(t, s, func() string { return "Send" })
+	if out, problem := callTool(t, cs, "send_letters", nil); problem != "" || out["started"] != true || out["declined"] != nil || len(*shown) != 1 {
+		t.Errorf("after the stop: %v %s, %d boxes", out, problem, len(*shown))
+	}
+}
+
+// The running Outis has one job manager for its pages and every chat.
+func TestStopLeavesOtherProfilesAlone(t *testing.T) {
+	s := lettersService(t, smtptest.Start(t))
+	mine, _ := s.jobs.CreateIfNoActive(1, "alice")
+	other, _ := s.jobs.CreateIfNoActive(1, "bob")
+	if out, err := s.stopLetters(); err != nil || out["stopped"] != true {
+		t.Errorf("stop: %v, %v", out, err)
+	}
+	if mine.GetStatus() != actions.JobStatusCancelled || other.GetStatus() != actions.JobStatusRunning {
+		t.Errorf("mine %s, the other %s", mine.GetStatus(), other.GetStatus())
+	}
+}
+
+func TestSetEveryoneNamesWhatElseStarts(t *testing.T) {
+	s := lettersService(t, smtptest.Start(t))
+	ask := func() []string {
+		a, _, err := s.planWithOS(t, noScheduler())(context.Background(), setEveryoneInput{On: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.Notes
+	}
+	const runs = "Starting turns on automatic runs for every profile. "
+	if notes := strings.Join(ask(), "\n"); strings.Contains(notes, runs) {
+		t.Errorf("nothing else to start: %s", notes)
+	}
+	changeConfig(t, s, func(c *config.Config) {
+		c.Inbox = config.InboxConfig{Enabled: true, Email: "a@example.org", Password: "made-up", Server: "127.0.0.1", Port: 1}
+		c.AIReplies = config.AIReplies{On: true, APIKey: "made-up", Letters: []string{aireply.Digest("appeal")}}
+		c.Options.FormReplyApproved = formreply.Digest()
+	})
+	want := runs + "They also check your mailbox, give the answers to Claude, send companies the letters you approved, send companies your approved reply about web forms and email you once a day about answers that need you."
+	if notes := ask(); !slices.Contains(notes, want) {
+		t.Errorf("notes = %q", notes)
+	}
+	changeConfig(t, s, func(c *config.Config) { c.Schedule.Enabled = true })
+	if notes := strings.Join(ask(), "\n"); strings.Contains(notes, runs) {
+		t.Errorf("the runs are on already: %s", notes)
+	}
+}
+
+// A yes covers the account too, which the letters don't show.
+func TestApprovalCoversTheSendingAccount(t *testing.T) {
+	s := lettersService(t, smtptest.Start(t))
+	elsewhere := smtptest.Start(t)
+	letters := func() error { _, err := pageCall(s, "send_letters", sendLettersInput{}, s.planLetters); return err }
+	every := func() error {
+		_, err := pageCall(s, "set_everyone", setEveryoneInput{On: true}, s.planWithOS(t, noScheduler()))
+		return err
+	}
+	if !waits(letters()) || !waits(every()) {
+		t.Fatal("not asked")
+	}
+	approveAllPending(t, s)
+	changeConfig(t, s, func(c *config.Config) { c.Email.SMTP.Port = elsewhere.Port })
+	if err := letters(); !waits(err) {
+		t.Errorf("send_letters: %v", err)
+	}
+	if err := every(); !waits(err) {
+		t.Errorf("set_everyone: %v", err)
+	}
+}
+
+// The process was killed with a letter in hand.
+func TestInterruptedLetterIsLeftOutAndNamed(t *testing.T) {
+	s := lettersService(t, smtptest.Start(t))
+	id := broker.OperatorIDs[0]
+	if err := s.store.StartSend(&history.Record{ProfileID: "alice", BrokerID: id, Email: "privacy@" + id + ".example", SentAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	a, _, err := s.planLetters(context.Background(), sendLettersInput{})
+	if err != nil || a.Count != 2 || slices.Contains(a.Companies, id+" Inc") {
+		t.Errorf("question = %+v, %v", a, err)
+	}
+	out, err := s.getLetters(context.Background(), emptyInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if others := out["others"].([]otherLetter); len(others) != 1 || others[0].BrokerID != id || !strings.Contains(others[0].Why, "may already have gone") {
+		t.Errorf("others = %+v", others)
+	}
+}
+
+func TestSetEveryoneLeavesOutAnInterruptedCompany(t *testing.T) {
+	s := lettersService(t, smtptest.Start(t))
+	if err := s.store.StartSend(&history.Record{ProfileID: "alice", BrokerID: "acme", Email: "privacy@acme.example", SentAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	a, _, err := s.planWithOS(t, noScheduler())(context.Background(), setEveryoneInput{On: true})
+	if err != nil || a.Count != 1 || !slices.Equal(a.Companies, []string{"Globex"}) {
+		t.Errorf("question = %+v, %v", a, err)
+	}
+	out, err := s.getLetters(context.Background(), emptyInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := out["everyone"].(everyoneOut); v.Left != 1 || !slices.Equal(v.MayBeGone, []string{"Acme Data"}) {
+		t.Errorf("everyone = %+v", v)
+	}
+}
+
+func TestGetLettersWordsTheResultForTheAssistant(t *testing.T) {
+	s := lettersService(t, smtptest.Start(t))
+	job, _ := s.jobs.CreateIfNoActive(3, "alice")
+	job.SetDailyLimit(1)
+	job.Locked(func() { job.Skipped = []actions.SkippedCompany{{Name: "Acme Data", Why: actions.MayHaveGone}} })
+	job.Pause(1, "Daily limit of 1 emails reached. 2 brokers remaining. Click Send all again tomorrow to send the rest.")
+	cs, _ := boxes(t, s, func() string { return "Send" }) // the client checks the schema
+	out, problem := callTool(t, cs, "get_letters", nil)
+	if problem != "" {
+		t.Fatal(problem)
+	}
+	sending := out["sending"].(m)
+	if text := sending["problem"].(string); strings.Contains(text, "Click") || !strings.Contains(text, "Daily limit of 1 emails reached.") || !strings.Contains(text, "send_letters") {
+		t.Errorf("problem = %q", text)
+	}
+	if skipped := sending["skipped"].([]any); len(skipped) != 1 || skipped[0].(m)["name"] != "Acme Data" {
+		t.Errorf("skipped = %v", skipped)
+	}
+}
+
+func TestEveryoneStopsWithoutABrokerList(t *testing.T) {
+	s := lettersService(t, smtptest.Start(t))
+	changeConfig(t, s, func(c *config.Config) { c.Schedule.Enabled, c.Schedule.AllBrokers = true, []string{"alice", "bob"} })
+	s.opts.BrokerPath = filepath.Join(t.TempDir(), "gone.yaml")
+	if _, _, err := s.env(); err == nil {
+		t.Fatal("the list can be read")
+	}
+	if _, err := s.stopEveryone(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := config.Load(s.opts.ConfigPath); err != nil || cfg.Schedule.SendsFor("alice") || !cfg.Schedule.SendsFor("bob") {
+		t.Errorf("schedule after the stop: %v", err)
+	}
+}
+
+func TestSetEveryoneIsOnlyForThisProfile(t *testing.T) {
+	s := lettersService(t, smtptest.Start(t))
+	changeConfig(t, s, func(c *config.Config) { c.Schedule.AllBrokers = []string{"bob"} })
+	if _, _, err := s.planWithOS(t, noScheduler())(context.Background(), setEveryoneInput{On: true}); !isRefusal(err, actions.Blocked) || !strings.Contains(err.Error(), `"bob"`) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestSetEveryoneShowsEachDifferentLetter(t *testing.T) {
+	s := lettersService(t, smtptest.Start(t))
+	db, err := broker.LoadList(s.opts.BrokerPath, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Brokers = append(db.Brokers, broker.Broker{ID: "ai", Name: "Made-up AI", Email: "privacy@ai.example", Region: "us", Category: "ai-provider"})
+	if err := db.Save(s.opts.BrokerPath); err != nil {
+		t.Fatal(err)
+	}
+	changeConfig(t, s, func(c *config.Config) { c.Options.AIProviders = true })
+	a, _, err := s.planWithOS(t, noScheduler())(context.Background(), setEveryoneInput{On: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if emails := a.page["emails"].([]emailDraft); a.Count != 3 || len(emails) != 2 || emails[1].BrokerID != "ai" || !slices.Contains(a.Notes, `Letter 2 goes to: "Made-up AI".`) {
+		t.Errorf("question = %+v", a)
 	}
 }

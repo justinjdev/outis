@@ -4,16 +4,20 @@
 package actions
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/justinjdev/outis/internal/aireply"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/formreply"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/schedule"
 	"github.com/justinjdev/outis/internal/smtptest"
@@ -200,6 +204,17 @@ func TestStartSendRefusals(t *testing.T) {
 	}
 	if got := relay.Recipients(); len(got) != 0 {
 		t.Errorf("wrote to %v", got)
+	}
+}
+
+// The caller read the profile before somebody saved it.
+func TestStartSendUsesTheProfileOfTheJob(t *testing.T) {
+	relay := smtptest.Start(t)
+	e := sendEnv(t, relay)
+	old, shown := person(e), letters(t, e).Shown
+	save(t, e, func(c *config.Config) { c.Profiles[0].Address = "1 Made-up Street" })
+	if _, err := e.StartSend(old, broker.OperatorIDs[:1], shown, NewJobManager()); refusal(err) != Changed {
+		t.Errorf("err = %v", err)
 	}
 }
 
@@ -409,5 +424,353 @@ func TestSetEveryone(t *testing.T) {
 	e.Brokers = &broker.BrokerDatabase{}
 	if v, err := (&Env{Cfg: e.Cfg, Brokers: e.Brokers, OS: e.OS, Engine: &template.Engine{}}).Everyone(p); v != nil || err != nil {
 		t.Errorf("an empty list: %v %v", v, err)
+	}
+}
+
+// slowly sends through a relay that holds each letter until it is released.
+func slowly(t *testing.T, e *Env, relay *smtptest.Relay) *smtptest.Held {
+	t.Helper()
+	h := relay.Hold(t)
+	save(t, e, func(c *config.Config) { c.Email.SMTP.Port = h.Port })
+	return h
+}
+
+func save(t *testing.T, e *Env, change func(*config.Config)) {
+	t.Helper()
+	if err := e.Update(func(c *config.Config) error { change(c); return nil }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for range 1000 {
+		if ok() {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("still waiting until %s", what)
+}
+
+func sendAll(t *testing.T, e *Env, jobs *JobManager) *Job {
+	t.Helper()
+	job, err := e.StartSend(person(e), broker.OperatorIDs[:3], letters(t, e).Shown, jobs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return job
+}
+
+// A cancelled job runs until its letter is recorded, so the count is right.
+func TestCancelledJobIsStoppingUntilTheLetterIsRecorded(t *testing.T) {
+	relay := smtptest.Start(t)
+	e := sendEnv(t, relay)
+	held := slowly(t, e, relay)
+	jobs := NewJobManager()
+	job := sendAll(t, e, jobs)
+	eventually(t, "the first letter is on its way", func() bool { return held.Connections.Load() == 1 })
+	job.Cancel()
+	if !job.Stopping || job.GetStatus() != JobStatusRunning || jobs.GetActive("default") != job || job.Sent != 0 {
+		t.Errorf("in hand: %+v", job)
+	}
+	held.Release()
+	jobs.sends.Wait()
+	if job.Stopping || job.GetStatus() != JobStatusCancelled || job.Sent != 1 || len(relay.Data()) != 1 {
+		t.Errorf("afterwards: %+v, %d out", job, len(relay.Data()))
+	}
+}
+
+// What the settings say when a letter's turn comes counts, not what they said
+// at the start.
+func TestSettingsAreReadAgainBeforeEachLetter(t *testing.T) {
+	second := broker.OperatorIDs[1]
+	for _, c := range []struct {
+		name    string
+		change  func(*config.Config)
+		sent    int
+		status  JobStatus
+		error   string
+		skipped string
+	}{
+		{"dry run", func(c *config.Config) { c.Options.DryRun = true }, 1, JobStatusCompleted, "options.dry_run is now on. 2 not written to.", ""},
+		{"by hand", func(c *config.Config) { c.Options.SendMode = "manual" }, 1, JobStatusCompleted, "send mail yourself. 2 not", ""},
+		{"no such profile", func(c *config.Config) { c.Profiles[0].ID = "other" }, 1, JobStatusCompleted, "no longer exists", ""},
+		{"a lower limit", func(c *config.Config) { c.Options.DailySendLimit = 1 }, 1, JobStatusPaused, "Daily limit of 1 emails reached. 2 brokers remaining.", ""},
+		{"no account", func(c *config.Config) { c.Email = config.EmailConfig{} }, 1, JobStatusCompleted, "the email account was removed. 2 not written to.", ""},
+		{"another sender", func(c *config.Config) { c.Email.From = "other@example.com" }, 1, JobStatusCompleted, "the email account was changed. 2 not written to.", ""},
+		{"another server", func(c *config.Config) { c.Email.SMTP.Host = "localhost" }, 1, JobStatusCompleted, "the email account was changed. 2 not", ""},
+		{"another user name", func(c *config.Config) { c.Email.SMTP.Username = "other" }, 1, JobStatusCompleted, "the email account was changed. 2 not", ""},
+		{"an account of their own", func(c *config.Config) {
+			c.Profiles[0].Mail = &config.MailConfig{Email: &config.EmailConfig{From: "own@example.com", SMTP: config.SMTPConfig{Host: "127.0.0.1", Port: 1}}}
+		}, 1, JobStatusCompleted, "the email account was changed. 2 not", ""},
+		{"one excluded", func(c *config.Config) { c.Options.ExcludedBrokers = []string{second} }, 2, JobStatusCompleted, "", second + " Inc"},
+		{"its kind excluded", func(c *config.Config) { c.Options.ExcludedCategories = []string{"people-search"} }, 1, JobStatusCompleted, "", second + " Inc"},
+		{"its region excluded", func(c *config.Config) { c.Options.Regions = []string{"eu"} }, 1, JobStatusCompleted, "", second + " Inc"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			relay := smtptest.Start(t)
+			e := sendEnv(t, relay)
+			held := slowly(t, e, relay)
+			jobs := NewJobManager()
+			job := sendAll(t, e, jobs)
+			eventually(t, "the first letter is on its way", func() bool { return held.Connections.Load() == 1 })
+			if err := config.Update(e.ConfigPath, func(cfg *config.Config) error { c.change(cfg); return nil }); err != nil {
+				t.Fatal(err)
+			}
+			held.Release()
+			jobs.sends.Wait()
+			if len(relay.Data()) != c.sent || job.Sent != c.sent || job.Failed != 0 || job.GetStatus() != c.status || !strings.Contains(job.Error, c.error) || c.error == "" && job.Error != "" {
+				t.Errorf("%d out, job %+v", len(relay.Data()), job)
+			}
+			if c.skipped != "" && (len(job.Skipped) != 3-c.sent || job.Skipped[0].Name != c.skipped || !strings.Contains(job.Skipped[0].Why, "excluded")) || c.skipped == "" && len(job.Skipped) != 0 {
+				t.Errorf("skipped = %+v", job.Skipped)
+			}
+		})
+	}
+}
+
+// startLetter leaves what a killed process does: a start with no end.
+func startLetter(t *testing.T, e *Env, id string) {
+	t.Helper()
+	if err := e.Store.StartSend(&history.Record{ProfileID: "default", BrokerID: id, BrokerName: id + " Inc", Email: "privacy@" + id + ".example", SentAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInterruptedLettersAreNotOfferedAgain(t *testing.T) {
+	e := sendEnv(t, smtptest.Start(t))
+	before := letters(t, e).Shown
+	startLetter(t, e, broker.OperatorIDs[0])
+	l := letters(t, e)
+	if len(l.Ready) != 2 || len(l.Others) != 1 || !l.Others[0].Interrupted || l.Others[0].Sending || l.Others[0].ID != broker.OperatorIDs[0] || l.Shown == before {
+		t.Errorf("letters = %+v", l)
+	}
+}
+
+// Only a letter nobody works on any more may have gone unnoticed.
+func TestTheLetterBeingSentIsNotInterrupted(t *testing.T) {
+	relay := smtptest.Start(t)
+	e := sendEnv(t, relay)
+	held := slowly(t, e, relay)
+	jobs := NewJobManager()
+	sendAll(t, e, jobs)
+	eventually(t, "the first letter is on its way", func() bool { return held.Connections.Load() == 1 })
+	for name, env := range map[string]*Env{"here": e, "from another process": otherProcess(t, e)} {
+		l := letters(t, env)
+		if len(l.Ready) != 2 || len(l.Others) != 1 || !l.Others[0].Sending || l.Others[0].Interrupted || !l.Others[0].Waiting {
+			t.Errorf("%s: %+v", name, l.Others)
+		}
+	}
+	held.Release()
+	jobs.sends.Wait()
+	if l := letters(t, e); len(l.Others) != 3 || l.Others[0].Sending || l.Others[0].Interrupted {
+		t.Errorf("afterwards: %+v", l.Others)
+	}
+}
+
+// A send under way now says nothing about a letter begun long before it.
+func TestAnOldInterruptedLetterStaysSoDuringASend(t *testing.T) {
+	e := sendEnv(t, smtptest.Start(t))
+	id := broker.OperatorIDs[0]
+	if err := e.Store.StartSend(&history.Record{ProfileID: "default", BrokerID: id, Email: "privacy@" + id + ".example", SentAt: time.Now().Add(-time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	release, err := e.Hold("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if l := letters(t, e); len(l.Others) != 1 || !l.Others[0].Interrupted || l.Others[0].Sending {
+		t.Errorf("letters = %+v", l.Others)
+	}
+}
+
+func TestEveryoneLeavesOutInterruptedCompanies(t *testing.T) {
+	e := sendEnv(t, smtptest.Start(t))
+	p := person(e)
+	before, err := e.Everyone(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	startLetter(t, e, "acme")
+	v, err := e.Everyone(p)
+	if err != nil || v.Total != 2 || v.Left != 1 || v.Written != 0 || len(v.Letters) != 1 || len(v.Letters[0].Brokers) != 1 || v.Sample.ID != "beta" || !slices.Equal(v.MayHaveGone, []string{"Acme Data"}) || v.Token == before.Token {
+		t.Errorf("everyone = %+v, %v", v, err)
+	}
+	release, err := e.Hold("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if v, err = e.Everyone(p); err != nil || v.Left != 1 || len(v.MayHaveGone) != 0 {
+		t.Errorf("while it is being sent: %+v, %v", v, err)
+	}
+}
+
+func TestSendStopsWhenTheSettingsCantBeRead(t *testing.T) {
+	relay := smtptest.Start(t)
+	e := sendEnv(t, relay)
+	held := slowly(t, e, relay)
+	jobs := NewJobManager()
+	job := sendAll(t, e, jobs)
+	eventually(t, "the first letter is on its way", func() bool { return held.Connections.Load() == 1 })
+	if err := os.WriteFile(e.ConfigPath, []byte("options: ["), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	held.Release()
+	jobs.sends.Wait()
+	if len(relay.Data()) != 1 || !strings.Contains(job.Error, "can’t read its settings any more. 2 not written to.") {
+		t.Errorf("%d out, job %+v", len(relay.Data()), job)
+	}
+}
+
+func TestJobReportsWhoItSkipped(t *testing.T) {
+	relay := smtptest.Start(t)
+	e := sendEnv(t, relay)
+	startLetter(t, e, "acme")
+	job := run(t, e, "default", false, "acme", "beta")
+	if job.GetStatus() != JobStatusCompleted || job.Sent != 1 || !slices.Equal(job.Skipped, []SkippedCompany{{"Acme Data", MayHaveGone}}) {
+		t.Errorf("job = %+v", job)
+	}
+}
+
+// A rate limit of 0 in the config means the default, never no pause.
+func TestNoRateLimitMeansTheDefault(t *testing.T) {
+	relay := smtptest.Start(t)
+	e := sendEnv(t, relay)
+	e.Cfg.Options.RateLimitMs = 0
+	jobs := NewJobManager()
+	sendAll(t, e, jobs)
+	eventually(t, "the first letter is out", func() bool { return len(relay.Data()) == 1 })
+	time.Sleep(300 * time.Millisecond)
+	jobs.Stop(10 * time.Second)
+	if n := len(relay.Data()); n != 1 {
+		t.Errorf("%d letters in the first moments, want 1", n)
+	}
+}
+
+// A letter that can't be recorded ends the job: the next would be lost too.
+func TestSendStopsAfterAnUnrecordedLetter(t *testing.T) {
+	relay := smtptest.Start(t)
+	e := sendEnv(t, relay)
+	db, err := sql.Open("sqlite", history.DBPathFor(e.ConfigPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.Exec(`CREATE TRIGGER full BEFORE INSERT ON removal_requests BEGIN SELECT RAISE(ABORT, 'made-up: disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	ids := broker.OperatorIDs[:3]
+	job := run(t, e, "default", false, ids...)
+	if n := len(relay.Data()); n != 1 || job.ErrorType != "history" || !strings.Contains(job.Error, "don't resend it") {
+		t.Errorf("%d out, job %+v", n, job)
+	}
+}
+
+func TestStartJobLetsGoOfTheLockOnPanic(t *testing.T) {
+	e := sendEnv(t, smtptest.Start(t))
+	func() {
+		defer func() { _ = recover() }()
+		_, _ = e.StartJob(person(e), func() ([]BrokerWithStatus, error) { panic("made-up") }, false, NewJobManager())
+	}()
+	release, err := e.Hold("default")
+	if err != nil {
+		t.Fatalf("still taken: %v", err)
+	}
+	release()
+}
+
+// Starting turns automatic runs on for everybody they are set up to send for.
+func TestEveryoneStartsOnlyForThisPerson(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		change func(*config.Config)
+		os     bool
+		want   string // empty: allowed
+	}{
+		{"nobody else", func(*config.Config) {}, false, ""},
+		{"another profile would start again", func(c *config.Config) { c.Schedule.AllBrokers = []string{"spouse"} }, false, `"spouse"`},
+		{"another profile is being written for already", func(c *config.Config) { c.Schedule.AllBrokers, c.Schedule.Enabled = []string{"spouse"}, true }, false, ""},
+		{"by the computer's scheduler", func(c *config.Config) { c.Schedule.AllBrokers = []string{"spouse"} }, true, ""},
+		{"the whole list for every profile", func(c *config.Config) { c.Schedule.SendRequests = true }, false, "Check my mailbox only"},
+	} {
+		e := sendEnv(t, smtptest.Start(t))
+		e.OS.Installed = func() bool { return c.os }
+		save(t, e, func(cfg *config.Config) {
+			cfg.Profiles = append(slices.Clone(cfg.Profiles), config.NamedProfile{ID: "spouse", Profile: config.Profile{FirstName: "Other", LastName: "Person", Email: "other@example.com"}})
+			c.change(cfg)
+		})
+		v, err := e.Everyone(person(e))
+		if err != nil {
+			t.Fatal(err)
+		}
+		was := e.Cfg.Schedule.Enabled
+		err = e.SetEveryone(person(e), true, v.Token)
+		if c.want == "" && err != nil || c.want != "" && (refusal(err) != Blocked || !strings.Contains(err.Error(), c.want) || e.Cfg.Schedule.Enabled != was) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}
+
+// The runs do everything that is set up, for every profile.
+func TestEveryoneSaysWhatElseStarts(t *testing.T) {
+	e := sendEnv(t, smtptest.Start(t))
+	p := person(e)
+	before, err := e.Everyone(p)
+	if err != nil || before.Also != (CycleWork{Requests: true}) {
+		t.Fatalf("nothing else is set up: %+v, %v", before, err)
+	}
+	save(t, e, func(c *config.Config) {
+		c.Inbox = config.InboxConfig{Enabled: true, Email: "a@example.org", Password: "made-up", Server: "127.0.0.1", Port: 1}
+		c.AIReplies = config.AIReplies{On: true, APIKey: "made-up", Letters: []string{aireply.Digest("appeal")}}
+		c.Options.FormReplyApproved = formreply.Digest()
+	})
+	if err := e.SetEveryone(p, true, before.Token); refusal(err) != Changed || e.Cfg.Schedule.Enabled {
+		t.Errorf("a yes from before: %v", err)
+	}
+	want := CycleWork{Requests: true, Mailbox: true, AIReads: true, AILetters: true, FormReply: true, DailyEmail: true}
+	v, err := e.Everyone(p)
+	also, refused := e.OnlyStarts(e.Cfg, p.ID)
+	if err != nil || refused != nil || v.Also != want || also != want {
+		t.Errorf("also = %+v, %+v, %v %v", v.Also, also, err, refused)
+	}
+	e.OS.Installed = func() bool { return true }
+	if v, err := e.Everyone(p); err != nil || v.Also != (CycleWork{}) {
+		t.Errorf("with the runs on already: %+v, %v", v.Also, err)
+	}
+}
+
+func TestStopEveryone(t *testing.T) {
+	e := sendEnv(t, smtptest.Start(t))
+	save(t, e, func(c *config.Config) {
+		c.Schedule.Enabled, c.Schedule.SendRequests, c.Schedule.AllBrokers = true, true, []string{"default", "spouse"}
+	})
+	if err := e.Store.CreateBatchApproval(history.BatchApproval{PlanID: "p", ProfileID: "default", Digest: "d", Preview: `{"ask":{"kind":"everyone"}}`, ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(e.Store.ApproveBatch("p", "web"), e.SetEveryone(person(e), false, "")); err != nil {
+		t.Fatal(err)
+	}
+	if s := e.Cfg.Schedule; s.SendRequests || s.SendsFor("default") || !s.SendsFor("spouse") || !s.Enabled {
+		t.Errorf("schedule = %+v", s)
+	}
+	if _, err := e.Store.ApprovedFor("default", "d"); !errors.Is(err, history.ErrNoPendingApproval) {
+		t.Errorf("the unused approval still counts: %v", err)
+	}
+}
+
+func TestEveryoneShowsEachDifferentLetter(t *testing.T) {
+	e := sendEnv(t, smtptest.Start(t))
+	save(t, e, func(c *config.Config) { c.Options.AIProviders = true })
+	e.Brokers.Brokers = append([]broker.Broker{{ID: "ai", Name: "Made-up AI", Email: "privacy@ai.example", Region: "global", Category: "ai-provider"}}, e.Brokers.Brokers...)
+	v, err := e.Everyone(person(e))
+	if err != nil || len(v.Letters) != 2 {
+		t.Fatalf("letters = %+v, %v", v, err)
+	}
+	common, ai := v.Letters[0], v.Letters[1]
+	if len(common.Brokers) != 2 || v.Sample.ID != common.ID || len(ai.Brokers) != 1 || ai.Brokers[0].ID != "ai" || !strings.Contains(ai.Subject, "AI Services") || ai.Body == common.Body {
+		t.Errorf("letters = %+v", v.Letters)
 	}
 }

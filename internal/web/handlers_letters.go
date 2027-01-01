@@ -62,7 +62,7 @@ func (s *Server) renderLetters(w http.ResponseWriter, r *http.Request, code int,
 		data["Running"] = job.ID
 	} else if job := s.jobManager.Get(r.URL.Query().Get("job")); job != nil && job.ProfileID == active.ID {
 		job.Locked(func() {
-			data["Result"] = map[string]any{"Sent": job.Sent, "Failed": job.Failed - job.Unconfirmed, "Unconfirmed": job.Unconfirmed, "Error": job.Error, "Cancelled": job.Status == JobStatusCancelled}
+			data["Result"] = map[string]any{"Sent": job.Sent, "Failed": job.Failed - job.Unconfirmed, "Unconfirmed": job.Unconfirmed, "Error": job.Error, "Cancelled": job.Status == JobStatusCancelled, "Skipped": job.Skipped}
 		})
 	}
 	if code != http.StatusOK {
@@ -89,13 +89,16 @@ func (s *Server) handleLettersSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	active := s.activeProfile(r)
-	if !s.rateLimiter.Allow(rateKey(r, "send-all")) {
+	shown := r.PostFormValue("shown")
+	_, err := s.act().Due(active, picked, shown)
+	if err == nil && !s.rateLimiter.Allow(rateKey(r, "send-all")) { // a form that can't be sent is not a try
 		refuse(http.StatusTooManyRequests, "Nothing was sent. Too many tries in a short time, so wait a minute first.")
 		return
 	}
-	job, err := s.startSend(func(e *actions.Env) (*Job, error) {
-		return e.StartSend(active, picked, r.PostFormValue("shown"), s.jobManager)
-	})
+	var job *Job
+	if err == nil {
+		job, err = s.startSend(func(e *actions.Env) (*Job, error) { return e.StartSend(active, picked, shown, s.jobManager) })
+	}
 	var refused actions.Refusal
 	switch {
 	case err == nil:

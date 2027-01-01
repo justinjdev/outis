@@ -52,11 +52,24 @@ type Job struct {
 	DailyLimit int    `json:"daily_limit,omitempty"` // emails allowed per day
 	DaySent    int    `json:"day_sent,omitempty"`    // emails sent today
 
+	// Stopping: cancelled, but the letter in hand is not recorded yet. Status
+	// stays running until then, so the counts a page ends on are right.
+	Stopping bool `json:"stopping,omitempty"`
+	// Skipped are companies that got no letter although the job was for them.
+	Skipped []SkippedCompany `json:"skipped,omitempty"`
+
 	IgnoreLimit bool `json:"-"` // set before the job starts sending: go past the daily limit
 
-	mu     sync.Mutex
-	ctx    context.Context
-	cancel context.CancelFunc
+	sending bool // a goroutine works on it, and calls ended
+	mu      sync.Mutex
+	ctx     context.Context
+	cancel  context.CancelFunc
+}
+
+// SkippedCompany is one a job left out, and why.
+type SkippedCompany struct {
+	Name string `json:"name"`
+	Why  string `json:"why"`
 }
 
 // Locked runs fn with the job locked, for a consistent read of several fields.
@@ -117,17 +130,29 @@ func (j *Job) Pause(daySent int, message string) {
 // SetDailyLimit records the limit the job runs under.
 func (j *Job) SetDailyLimit(limit int) { j.Locked(func() { j.DailyLimit = limit }) }
 
-// Cancel stops a running job and cancels its context. A job in any other state
-// is left alone.
+// Cancel stops a running job and cancels its context. While it is being sent it
+// is Stopping, until ended. A job in any other state is left alone.
 func (j *Job) Cancel() {
 	j.Locked(func() {
 		if j.Status != JobStatusRunning {
 			return
 		}
-		j.finish(JobStatusCancelled)
+		if j.Stopping = j.sending; !j.sending {
+			j.finish(JobStatusCancelled)
+		}
 		if j.cancel != nil {
 			j.cancel()
 		}
+	})
+}
+
+// ended is for the goroutine that sent the job: a cancelled one is over now.
+func (j *Job) ended() {
+	j.Locked(func() {
+		if j.sending = false; j.Status == JobStatusRunning {
+			j.finish(JobStatusCancelled)
+		}
+		j.Stopping = false
 	})
 }
 
@@ -235,6 +260,16 @@ func (jm *JobManager) AnyActive() bool {
 	jm.mu.RLock()
 	defer jm.mu.RUnlock()
 	return jm.running("") != nil
+}
+
+// AnyStopping reports whether a cancelled job still has a letter in hand.
+func (jm *JobManager) AnyStopping() (stopping bool) {
+	jm.mu.RLock()
+	defer jm.mu.RUnlock()
+	for _, j := range jm.jobs {
+		j.Locked(func() { stopping = stopping || j.Stopping })
+	}
+	return stopping
 }
 
 // evict drops finished jobs older than maxAge. The caller holds jm.mu.
