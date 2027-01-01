@@ -93,22 +93,22 @@ func TestJournalUnrecordedAccountReplays(t *testing.T) {
 	}
 }
 
-func TestSetBrokerResponseUnverifiedScopedToProfile(t *testing.T) {
+func TestSetBrokerResponseSenderScopedToProfile(t *testing.T) {
 	s := newTestStore(t)
 	r := addBrokerResponseForProfile(t, s, "alice", "acme")
-	if err := s.SetBrokerResponseUnverified(r.ID, "alice", true); err != nil {
+	if err := s.SetBrokerResponseSender(r.ID, "alice", SenderUnconfirmed, true); err != nil {
 		t.Fatal(err)
 	}
 	if !findBrokerResponseByID(t, s, r.ID).Unverified {
 		t.Fatal("unverified not stored")
 	}
-	if err := s.SetBrokerResponseUnverified(r.ID, "bob", false); err != nil {
+	if err := s.SetBrokerResponseSender(r.ID, "bob", SenderConfirmed, false); err != nil {
 		t.Fatal(err)
 	}
 	if !findBrokerResponseByID(t, s, r.ID).Unverified {
 		t.Fatal("another profile cleared the flag")
 	}
-	if err := s.SetBrokerResponseUnverified(r.ID, "alice", false); err != nil {
+	if err := s.SetBrokerResponseSender(r.ID, "alice", SenderConfirmed, false); err != nil {
 		t.Fatal(err)
 	}
 	if findBrokerResponseByID(t, s, r.ID).Unverified {
@@ -253,11 +253,11 @@ func TestMoreQueriesFailOnAClosedDatabase(t *testing.T) {
 	}
 	now := time.Now()
 	calls := map[string]func() error{
-		"SetBrokerResponseType":       func() error { return s.SetBrokerResponseType(r.ID, "p", "success") },
-		"MarkBrokerResponseReviewed":  func() error { return s.MarkBrokerResponseReviewed(r.ID, "p") },
-		"SetBrokerResponseUnverified": func() error { return s.SetBrokerResponseUnverified(r.ID, "p", true) },
-		"UpdateBrokerResponseBody":    func() error { return s.UpdateBrokerResponseBody(r.ID, "p", "x") },
-		"AddBrokerResponse":           func() error { return s.AddBrokerResponse(&BrokerResponse{ProfileID: "p", ReceivedAt: now}) },
+		"SetBrokerResponseType":      func() error { return s.SetBrokerResponseType(r.ID, "p", "success") },
+		"MarkBrokerResponseReviewed": func() error { return s.MarkBrokerResponseReviewed(r.ID, "p") },
+		"SetBrokerResponseSender":    func() error { return s.SetBrokerResponseSender(r.ID, "p", SenderUnconfirmed, true) },
+		"UpdateBrokerResponseBody":   func() error { return s.UpdateBrokerResponseBody(r.ID, "p", "x") },
+		"AddBrokerResponse":          func() error { return s.AddBrokerResponse(&BrokerResponse{ProfileID: "p", ReceivedAt: now}) },
 		"AddBrokerResponseIfNew": func() error {
 			_, err := s.AddBrokerResponseIfNew(&BrokerResponse{ProfileID: "p", ReceivedAt: now})
 			return err

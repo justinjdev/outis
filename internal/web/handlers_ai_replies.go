@@ -83,6 +83,7 @@ type aiCard struct {
 	Warnings []string
 	Blocked  string // why Text can't be sent as it is
 	Notice   string // why the last click sent nothing
+	Earlier  string // that the company already got an answer since this email
 }
 
 // aiCards is the list of them. Manual means there is no account to send from.
@@ -100,16 +101,30 @@ func (s *Server) aiCards(p config.NamedProfile) (aiCards, error) {
 	reviews, err := s.historyStore.AIReviews(p.ID, history.AIWaiting, -1)
 	for _, r := range reviews {
 		c := aiCard{AIReview: r}
+		if c.Earlier, err = s.earlierAnswer(r); err != nil {
+			return v, err
+		}
 		c.show(cfg, p.Profile, r.Draft)
 		v.Cards = append(v.Cards, c)
 	}
 	return v, err
 }
 
+func (s *Server) earlierAnswer(r history.AIReview) (string, error) {
+	reply, err := s.historyStore.GetBrokerResponseByID(r.ResponseID, r.ProfileID)
+	if err != nil || reply == nil { // a deadline card closes once its email is answered
+		return "", err
+	}
+	return aireply.EarlierAnswer(s.historyStore, *reply, r.ResponseID)
+}
+
 func (c *aiCard) show(cfg *config.Config, p config.Profile, text string) {
 	c.Text, c.Warnings, c.Blocked = text, nil, ""
 	if text != "" {
 		c.Warnings, c.Blocked = aireply.Warnings(cfg, p, text), aireply.Blocked(p, text)
+	}
+	if c.Earlier != "" {
+		c.Warnings = append(c.Warnings, c.Earlier)
 	}
 }
 
@@ -236,6 +251,11 @@ func (s *Server) handleReplySend(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg, active := s.getConfig(), s.activeProfile(r)
 	card := aiCard{AIReview: *review}
+	var err error
+	if card.Earlier, err = s.earlierAnswer(*review); err != nil {
+		http.Error(w, "Could not read the reply: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 	card.show(cfg, active.Profile, strings.TrimSpace(strings.ReplaceAll(r.PostFormValue("text"), "\r\n", "\n")))
 	refuse := func(why string) {
 		card.Notice = "Nothing was sent. " + why

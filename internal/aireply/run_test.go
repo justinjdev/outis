@@ -231,17 +231,28 @@ func TestRunHandsOverWhatNeedsAPerson(t *testing.T) {
 }
 
 func TestRunRecordsNothingFromAnUnknownSender(t *testing.T) {
-	w := newWorld(t)
-	w.asked("acme", 5)
-	before := w.stage("acme")
-	id := w.says("acme", "We deleted your data.", time.Hour, Answer{Action: ActionRemoved, Quote: "We deleted your data."},
-		func(r *history.BrokerResponse) { r.ResponseType, r.Unverified = "success", true })
-	w.mustRun()
-	if w.stage("acme") != before || w.review(id).State != history.AIWaiting {
-		t.Errorf("stage %s, %+v", w.stage("acme"), w.review(id))
-	}
-	if r, _ := w.store.GetBrokerResponseByID(id, "default"); !r.Unverified {
-		t.Error("the reply now counts as verified")
+	for name, c := range map[string]struct {
+		change func(*history.BrokerResponse)
+		answer Answer
+	}{
+		"held":                 {func(r *history.BrokerResponse) { r.ResponseType, r.Unverified = "success", true }, Answer{Action: ActionRemoved, Quote: "We deleted your data."}},
+		"unconfirmed":          {func(r *history.BrokerResponse) { r.Sender = history.SenderUnconfirmed }, Answer{Action: ActionRemoved, Quote: "We deleted your data."}},
+		"unconfirmed, no data": {func(r *history.BrokerResponse) { r.Sender = history.SenderUnconfirmed }, Answer{Action: ActionNoData, Quote: "We deleted your data."}},
+		"unconfirmed, form":    {func(r *history.BrokerResponse) { r.Sender = history.SenderUnconfirmed }, Answer{Action: ActionFormOnly}},
+		"unconfirmed, refusal": {func(r *history.BrokerResponse) { r.Sender = history.SenderUnconfirmed }, Answer{Action: ActionRefused, Quote: "We deleted your data."}},
+	} {
+		w := newWorld(t)
+		w.asked("acme", 5)
+		before := w.stage("acme")
+		id := w.says("acme", "We deleted your data.", time.Hour, c.answer, c.change)
+		was, _ := w.store.GetBrokerResponseByID(id, "default")
+		w.mustRun()
+		if w.stage("acme") != before || w.review(id).State != history.AIWaiting {
+			t.Errorf("%s: stage %s, %+v", name, w.stage("acme"), w.review(id))
+		}
+		if r, _ := w.store.GetBrokerResponseByID(id, "default"); r.Unverified != was.Unverified || r.Sender != was.Sender || r.ResponseType != was.ResponseType {
+			t.Errorf("%s: the reply now counts as %+v", name, r)
+		}
 	}
 }
 

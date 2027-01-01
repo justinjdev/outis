@@ -40,8 +40,8 @@ and enforces that batch's scope afterward.
 
 ### How approval works
 
-`begin_batch` and `retry_action` only work after you said yes to exactly what
-they are about to do. Outis asks you itself, in one of two places:
+`begin_batch`, `retry_action`, `send_reply`, `sort_reply` and `file_reply` only
+work after you said yes to exactly what they are about to do. Outis asks you itself, in one of two places:
 
 - **A box in the chat**, when your client can show one and the whole question
   fits in it. Claude Code shows 3 lines and hides the rest, so only short
@@ -57,7 +57,7 @@ same question gets no box for 5 minutes, and after 6 boxes or opened pages witho
 a yes in 10 minutes the rest only waits on the page. Text with
 characters you couldn't see is refused. No tool takes an approval as an argument (the old `approval_id` of
 `retry_action` is ignored), so a client that auto-approves every tool cannot
-start a batch or release a retry by itself.
+start a batch, release a retry, or answer, sort or file a reply by itself.
 
 The separation has limits. The box is answered through your client, so a client
 set up to answer such boxes by itself (Claude Code's `Elicitation` hook) gives up
@@ -128,8 +128,8 @@ Ask **“Handle my pending removal tasks.”** The agent should:
 Letters in a broker's language carry the English copy when `options.english_copy` lists their kind (off by default), in the preview and in `send_email` alike; changing the setting ends an approved batch. MCP does not write complaint letters.
 
 A batch can contain up to 100 explicit items
-and have at most five browser sessions open. The approval digest covers the options, the profile, the sending account (from address, SMTP host, port, username and TLS; never a password) and the broker entries, so a change to any of them requires a new preview. Ending the batch, disconnecting STDIO, or restarting the
-process closes its browsers and revokes authorization. Cookies and intermediate
+and have at most five browser sessions open. The approval digest covers the options, the profile, the sending account (from address, SMTP host, port, username and TLS; never a password) and the broker entries, so a change to any of them requires a new preview. Ending the batch or restarting Outis
+closes its browsers and revokes authorization. Cookies and intermediate
 form state live only for the current browser session.
 
 ## Tools
@@ -139,7 +139,11 @@ form state live only for the current browser session.
 | `get_status`, `list_brokers`, `list_tasks`, `get_task` | Inspect the selected profile, eligible brokers, task details, source replies, and previous attempts. Lists are paginated: `offset` and `limit` (at most 100; a larger value is clamped), and `next_offset` is present only when another page exists. `list_brokers` returns `id`, `name`, `has_email`, `website`, `opt_out_url`, `region`, `category`, `countries` and `language` for each broker; the address itself and the research notes are not part of it. |
 | `prepare_batch`, `begin_batch`, `end_batch` | Preview explicit work, start it once you said yes, and revoke authorization. |
 | `scan_inbox` | Read the configured inbox and classify replies for the selected owner; never archive or open links. |
-| `list_unmatched_replies` | Read-only: recent mail that looks like a reply but matched no broker, for the person to file under a broker on the Pipeline page. There is deliberately no attach tool: attaching vouches for a sender. |
+| `list_unmatched_replies` | Read-only: recent mail that looks like a reply but matched no broker, newest first, at most 100 emails with long fields cut. |
+| `list_replies`, `get_reply` | Read-only: the stored replies, or only those that need you, and one reply with its conversation. Long texts are cut. `sender_unconfirmed` marks an email whose sender nobody confirmed, and `sender_not_checked` one stored before Outis kept the result. |
+| `send_reply` | After your yes, answer one email. The box shows the address, the whole text, whether the sender was confirmed, and whether an answer already went out. Outis picks the address; the tool has no argument for it. Refuses while a send is running, in a dry run, and for dates of birth, ID numbers and advertising IDs. |
+| `sort_reply` | After your yes, correct what a reply means, or leave it unanswered with `leave`. The box says how it is sorted now and what follows, such as no more letters until a date or an approved form reply that may go out. |
+| `file_reply` | After your yes, file one email from `list_unmatched_replies` under its company. The email then counts as the company's answer, so the box shows who sent it, whether the sender could be confirmed and how it starts. An unconfirmed sender stays marked. An email Outis already stored is refused. |
 | `send_email` | Send one reviewed email through the existing sender, respecting manual mode, dry-run, cooldown, daily cap, and rate limit. The result always has `sent` and `outcome` (`submitted`, `unknown`, `skipped`, `dry_run`, `demo` or `needs_user`); when a rule stopped it, `reason` is `cooldown`, `daily_limit` or `manual_send`; `problem` explains a `needs_user`. |
 | `get_profile`, `save_profile` | Read your details, and save changed ones after your yes. They also work before setup. A field left out stays, an empty one is cleared. A saved date of birth, ID number or advertising ID is mentioned but never returned; ID numbers, advertising IDs and mail accounts are entered in the web app only. |
 | `get_settings`, `change_settings` | Read and change limits, regions, exclusions, automation and which fixed letters are approved. A change that sends or tells companies less is saved at once. Anything else needs your yes, once for the whole call, and then all of it is saved or nothing. Mail servers, passwords, keys and your own broker list file are changed in the web app only. If a change lets automatic runs do more, the question names what they do and which protections against a second letter are off. |

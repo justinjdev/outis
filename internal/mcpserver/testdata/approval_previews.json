@@ -230,5 +230,34 @@
     },
     "hidden": 1,
     "profile_id": "alice"
+  },
+  "sort": {
+    "ask": {
+      "kind": "sort",
+      "title": "Title-sort",
+      "to": "to@one.example",
+      "from": "from@example.com",
+      "count": 42,
+      "companies": [
+        "Company-A",
+        "Company-B"
+      ],
+      "details": [
+        "detail-phone"
+      ],
+      "text": "Line-one\nLine-two",
+      "changes": [
+        {
+          "name": "change-name",
+          "before": "before-value",
+          "after": "after-value"
+        }
+      ],
+      "notes": [
+        "note-one"
+      ]
+    },
+    "hidden": 1,
+    "profile_id": "alice"
   }
 }

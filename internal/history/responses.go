@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -19,7 +20,7 @@ func (s *Store) AddBrokerResponse(resp *BrokerResponse) error {
 			form_url, confirm_url, confidence, needs_review, unverified, asks_ad_id, received_at, processed_at, created_at, message_id)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		resp.ProfileID, resp.BrokerID, resp.BrokerName, resp.ResponseType, resp.EmailFrom, resp.EmailSubject, resp.EmailBody,
-		resp.FormURL, resp.ConfirmURL, resp.Confidence, boolInt(resp.NeedsReview), boolInt(resp.Unverified), boolInt(resp.AsksAdID), resp.ReceivedAt, now, now, resp.MessageID)
+		resp.FormURL, resp.ConfirmURL, resp.Confidence, boolInt(resp.NeedsReview), resp.senderColumn(), boolInt(resp.AsksAdID), resp.ReceivedAt, now, now, resp.MessageID)
 	if err != nil {
 		return fmt.Errorf("failed to insert broker response: %w", err)
 	}
@@ -44,7 +45,7 @@ func (s *Store) AddBrokerResponseIfNew(resp *BrokerResponse) (inserted bool, err
 		WHERE NOT EXISTS (SELECT 1 FROM broker_responses
 			WHERE profile_id = ? AND broker_id = ? AND email_subject = ? AND received_at = ?)`,
 		resp.ProfileID, resp.BrokerID, resp.BrokerName, resp.ResponseType, resp.EmailFrom, resp.EmailSubject, resp.EmailBody,
-		resp.FormURL, resp.ConfirmURL, resp.Confidence, boolInt(resp.NeedsReview), boolInt(resp.Unverified), boolInt(resp.AsksAdID), resp.ReceivedAt, now, now, resp.MessageID,
+		resp.FormURL, resp.ConfirmURL, resp.Confidence, boolInt(resp.NeedsReview), resp.senderColumn(), boolInt(resp.AsksAdID), resp.ReceivedAt, now, now, resp.MessageID,
 		resp.ProfileID, resp.BrokerID, resp.EmailSubject, resp.ReceivedAt)
 	if err != nil {
 		return false, fmt.Errorf("failed to insert broker response: %w", err)
@@ -75,14 +76,18 @@ const (
 
 func scanBrokerResponse(row scanner) (*BrokerResponse, error) {
 	var r BrokerResponse
-	var review, unverified, reviewed, asksAdID int
+	var review, sender, reviewed, asksAdID int
 	var received, processed, created, body, formURL, confirmURL sql.NullString
 	if err := row.Scan(&r.ID, &r.ProfileID, &r.BrokerID, &r.BrokerName, &r.ResponseType, &r.EmailFrom, &r.EmailSubject, &body,
-		&formURL, &confirmURL, &r.Confidence, &review, &unverified, &received, &processed, &created, &reviewed, &asksAdID, &r.MessageID); err != nil {
+		&formURL, &confirmURL, &r.Confidence, &review, &sender, &received, &processed, &created, &reviewed, &asksAdID, &r.MessageID); err != nil {
 		return nil, err
 	}
 	r.EmailBody, r.FormURL, r.ConfirmURL = body.String, formURL.String, confirmURL.String
-	r.NeedsReview, r.Unverified, r.Reviewed, r.AsksAdID = review == 1, unverified == 1, reviewed == 1, asksAdID == 1
+	r.NeedsReview, r.Reviewed, r.AsksAdID = review == 1, reviewed == 1, asksAdID == 1
+	r.Sender, r.Unverified = SenderCheck(sender), SenderCheck(sender) == senderHeld
+	if r.Unverified {
+		r.Sender = SenderUnconfirmed
+	}
 	r.ReceivedAt, r.ProcessedAt, r.CreatedAt = parseFlexibleTimeString(received), parseFlexibleTimeString(processed), parseFlexibleTimeString(created)
 	return &r, nil
 }
@@ -102,6 +107,18 @@ func (s *Store) queryBrokerResponses(query string, args ...any) ([]BrokerRespons
 		out = append(out, *r)
 	}
 	return out, rows.Err()
+}
+
+// RepliesByMessageID groups the stored replies of every profile, without
+// bodies, by their Message-ID (see NormalizeMessageID).
+func (s *Store) RepliesByMessageID() (map[string][]BrokerResponse, error) {
+	all, err := s.queryBrokerResponses(`SELECT ` + brokerResponseColsNoBody + ` FROM broker_responses WHERE message_id <> ''`)
+	out := map[string][]BrokerResponse{}
+	for _, r := range all {
+		id := NormalizeMessageID(r.MessageID)
+		out[id] = append(out[id], r)
+	}
+	return out, err
 }
 
 // oneBrokerResponse runs a query for a single reply: nil, nil when there is none.
@@ -147,10 +164,11 @@ func (s *Store) UpdateBrokerResponseClassification(id int64, profileID string, r
 	return nil
 }
 
-// SetBrokerResponseUnverified records whether the reply's sender was
-// unverified when it was classified. Another profile's reply is left alone.
-func (s *Store) SetBrokerResponseUnverified(id int64, profileID string, unverified bool) error {
-	if _, err := s.exec(`UPDATE broker_responses SET unverified = ? WHERE id = ? AND profile_id = ?`, boolInt(unverified), id, normalizeProfileID(profileID)); err != nil {
+// SetBrokerResponseSender records what was found out about a reply's sender,
+// and whether its verdict is held for that. Another profile's reply is left
+// alone.
+func (s *Store) SetBrokerResponseSender(id int64, profileID string, sender SenderCheck, held bool) error {
+	if _, err := s.exec(`UPDATE broker_responses SET unverified = ? WHERE id = ? AND profile_id = ?`, BrokerResponse{Sender: sender, Unverified: held}.senderColumn(), id, normalizeProfileID(profileID)); err != nil {
 		return fmt.Errorf("failed to update broker response: %w", err)
 	}
 	return nil
@@ -164,6 +182,10 @@ func (s *Store) UpdateBrokerResponseBody(id int64, profileID string, body string
 	}
 	return nil
 }
+
+// releaseSender ends the hold on a verdict once a person decided. That nobody
+// confirmed the sender stays on record.
+const releaseSender = `CASE unverified WHEN 1 THEN 2 ELSE unverified END`
 
 // MarkBrokerResponseReviewed is a person accepting a reply: the review flags
 // clear, a rescan will not set them again, and a success or no-data verdict
@@ -179,7 +201,7 @@ func (s *Store) MarkBrokerResponseReviewed(id int64, profileID string) error {
 	if r == nil {
 		return sql.ErrNoRows
 	}
-	if _, err := s.exec(`UPDATE broker_responses SET needs_review = 0, unverified = 0, reviewed = 1,
+	if _, err := s.exec(`UPDATE broker_responses SET needs_review = 0, unverified = `+releaseSender+`, reviewed = 1,
 		confidence = CASE WHEN response_type = 'no_data_held' THEN 1.0 ELSE confidence END WHERE id = ? AND profile_id = ?`, id, profileID); err != nil {
 		return fmt.Errorf("failed to mark broker response reviewed: %w", err)
 	}
@@ -218,6 +240,9 @@ var manualReplyStatus = map[string]PipelineStatus{
 // cannot assign.
 var ErrBadReplyType = errors.New("unknown reply type")
 
+// CanSortAs reports whether a person can assign this reply type.
+func CanSortAs(responseType string) bool { _, ok := manualReplyStatus[responseType]; return ok }
+
 // SetBrokerResponseType is a person classifying a reply the classifier could
 // not (or got wrong): the type is stored with full confidence, the review
 // flags clear, a rescan leaves it alone, and the broker's request moves to the
@@ -236,7 +261,7 @@ func (s *Store) SetBrokerResponseType(id int64, profileID, responseType string) 
 		return sql.ErrNoRows
 	}
 	if _, err := s.exec(`UPDATE broker_responses SET response_type = ?, confidence = 1.0, needs_review = 0,
-		unverified = 0, reviewed = 1, processed_at = ? WHERE id = ? AND profile_id = ?`, responseType, time.Now(), id, profileID); err != nil {
+		unverified = `+releaseSender+`, reviewed = 1, processed_at = ? WHERE id = ? AND profile_id = ?`, responseType, time.Now(), id, profileID); err != nil {
 		return fmt.Errorf("failed to set broker response type: %w", err)
 	}
 	if err := s.settleAIReview(id, profileID); err != nil {
@@ -253,19 +278,51 @@ func (s *Store) applyReplyStatus(r *BrokerResponse, responseType string) error {
 	if responseType == "no_data_held" {
 		return s.ResolveFinalReply(r.ProfileID, r.BrokerID, false)
 	}
-	bs, err := s.GetBrokerStatus(r.ProfileID, r.BrokerID)
-	if err != nil || r.ReceivedAt.Before(bs.LastSent.Truncate(time.Second)) {
-		return nil
-	}
-	var newer int
-	if err := s.queryRow(`SELECT COUNT(*) FROM broker_responses WHERE profile_id = ? AND broker_id = ? AND id != ? AND received_at > ?`,
-		r.ProfileID, r.BrokerID, r.ID, r.ReceivedAt).Scan(&newer); err != nil || newer > 0 {
+	if latest, err := s.answersLatest(r); err != nil || !latest {
 		return err
 	}
 	if err := s.OverridePipelineStatus(r.ProfileID, r.BrokerID, manualReplyStatus[responseType]); err != nil || responseType != "success" {
 		return err
 	}
 	return s.ResolveFinalReply(r.ProfileID, r.BrokerID, false)
+}
+
+// answersLatest reports whether r came in after the latest request and no
+// reply came in after r.
+func (s *Store) answersLatest(r *BrokerResponse) (bool, error) {
+	bs, err := s.GetBrokerStatus(r.ProfileID, r.BrokerID)
+	if err != nil || r.ReceivedAt.Before(bs.LastSent.Truncate(time.Second)) {
+		return false, nil
+	}
+	var newer int
+	err = s.queryRow(`SELECT COUNT(*) FROM broker_responses WHERE profile_id = ? AND broker_id = ? AND id != ? AND received_at > ?`,
+		r.ProfileID, r.BrokerID, r.ID, r.ReceivedAt).Scan(&newer)
+	return newer == 0, err
+}
+
+// StageAfter is where the company's latest request stands, and where it would
+// stand once act has run. Both are "" without a request. act gets a store of
+// its own, and nothing it does there stays.
+func (s *Store) StageAfter(profileID, brokerID string, act func(*Store) error) (now, after PipelineStatus, err error) {
+	err = s.foretell(func(t *Store) error {
+		stage := func() (PipelineStatus, error) {
+			latest, err := t.LatestRequests(profileID)
+			if i := slices.IndexFunc(latest, func(q Record) bool { return q.BrokerID == brokerID }); i >= 0 {
+				return latest[i].PipelineStatus, err
+			}
+			return "", err
+		}
+		var err error
+		if now, err = stage(); err != nil {
+			return err
+		}
+		if err = act(t); err != nil {
+			return err
+		}
+		after, err = stage()
+		return err
+	})
+	return now, after, err
 }
 
 // GetAllBrokerResponses returns every reply of every profile, for

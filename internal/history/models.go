@@ -84,6 +84,24 @@ type Record struct {
 	startedAt time.Time // set by StartSend, so the outcome finds the row a late settling left
 }
 
+// SenderCheck is what Outis found out about who sent a reply. It is stored in
+// the column unverified, where older versions wrote only 0 and 1.
+type SenderCheck int
+
+const (
+	SenderNotChecked  SenderCheck = 0 // stored before Outis kept this
+	senderHeld        SenderCheck = 1 // unconfirmed, and its verdict waits for a person: Unverified
+	SenderUnconfirmed SenderCheck = 2 // no passing DMARC or DKIM, and not in our thread
+	SenderConfirmed   SenderCheck = 3
+)
+
+func (r BrokerResponse) senderColumn() SenderCheck {
+	if r.Unverified {
+		return senderHeld
+	}
+	return r.Sender
+}
+
 type BrokerResponse struct {
 	ID           int64
 	ProfileID    string
@@ -98,9 +116,10 @@ type BrokerResponse struct {
 	ConfirmURL   string // the confirmation link in the reply, if any
 	Confidence   float64
 	NeedsReview  bool
-	Unverified   bool // arrived with no passing DMARC/DKIM and outside our thread; stays under review
-	Reviewed     bool // a person marked it reviewed: its status was applied, and a rescan leaves it alone
-	AsksAdID     bool // the broker's own text asks for a mobile advertising ID
+	Unverified   bool        // a final verdict held for review, because nobody vouched for its sender
+	Sender       SenderCheck `json:",omitempty"`
+	Reviewed     bool        // a person marked it reviewed: its status was applied, and a rescan leaves it alone
+	AsksAdID     bool        // the broker's own text asks for a mobile advertising ID
 	ReceivedAt   time.Time
 	ProcessedAt  time.Time
 	CreatedAt    time.Time

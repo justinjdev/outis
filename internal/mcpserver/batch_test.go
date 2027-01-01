@@ -5,6 +5,7 @@ package mcpserver
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/schedule"
 )
 
@@ -286,5 +288,44 @@ func TestEnglishCopyInPrepareAndDigest(t *testing.T) {
 	}
 	if _, err := s.checkConfig(plan); err == nil {
 		t.Error("changing english_copy did not invalidate the approved batch")
+	}
+}
+
+func TestBatchNamesLinksFromUnconfirmedSenders(t *testing.T) {
+	for name, c := range map[string]struct {
+		senders []history.SenderCheck
+		want    string
+	}{
+		"unconfirmed":               {[]history.SenderCheck{history.SenderUnconfirmed}, "couldn't confirm"},
+		"not checked":               {[]history.SenderCheck{history.SenderNotChecked}, "did not keep whether"},
+		"confirmed":                 {[]history.SenderCheck{history.SenderConfirmed}, ""},
+		"also in a confirmed email": {[]history.SenderCheck{history.SenderConfirmed, history.SenderUnconfirmed}, ""},
+	} {
+		for _, stored := range []bool{true, false} {
+			s, _ := repliesService(t)
+			const link = "https://one.example/confirm?t=1"
+			var id int64
+			for _, sender := range c.senders {
+				id = gotReply(t, s, "one", "Open the link", func(r *history.BrokerResponse) {
+					r.ResponseType, r.NeedsReview, r.ConfirmURL, r.Sender = "confirmation_required", false, link, sender
+				})
+			}
+			task := fmt.Sprintf("response:%d", id)
+			if stored {
+				pending := &history.PendingTask{ProfileID: "alice", BrokerID: "one", BrokerName: "One", TaskType: history.TaskConfirm, FormURL: link, Status: "pending"}
+				if err := s.store.AddPendingTask(pending); err != nil {
+					t.Fatal(err)
+				}
+				task = fmt.Sprintf("task:%d", pending.ID)
+			}
+			out, err := s.prepare(context.Background(), prepareInput{TaskIDs: []string{task}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			notes := strings.Join(s.plans[out["batch_id"].(string)].Ask.Notes, " ")
+			if c.want == "" && strings.Contains(notes, "came in an email") || !strings.Contains(notes, c.want) {
+				t.Errorf("%s: %q", name, notes)
+			}
+		}
 	}
 }

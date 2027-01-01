@@ -100,16 +100,19 @@ var finalReplies = map[string]struct {
 // tasks when the latest reply is a final one that is confident or accepted by a
 // person. Call after inserting or reclassifying a reply; repeated calls are safe.
 func (s *Store) ResolveFinalReply(profileID, brokerID string, reclassified bool) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
+	tx := s.tx
+	if tx == nil {
+		var err error
+		if tx, err = s.db.Begin(); err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback() }()
 	}
-	defer func() { _ = tx.Rollback() }()
 	// Obtain the writer lock before reading, avoiding a WAL read/write upgrade.
 	if _, err := tx.Exec(`UPDATE broker_responses SET response_type = response_type WHERE profile_id = ? AND broker_id = ? AND response_type IN ('no_data_held', 'success')`, normalizeProfileID(profileID), brokerID); err != nil {
 		return err
 	}
-	if err := resolveFinalReply(tx, normalizeProfileID(profileID), brokerID, reclassified); err != nil {
+	if err := resolveFinalReply(tx, normalizeProfileID(profileID), brokerID, reclassified); err != nil || s.tx != nil {
 		return err
 	}
 	return tx.Commit()

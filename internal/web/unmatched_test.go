@@ -57,6 +57,10 @@ func TestUnmatchedListAndAttach(t *testing.T) {
 	if out := do(t, s, http.MethodPost, "/api/inbox/unmatched/attach", true, url.Values{"message_id": {id}, "broker": {"acme"}}).Body.String(); !strings.Contains(out, "Filed under acme") {
 		t.Fatalf("attach: %s", out)
 	}
+	pick := regexp.MustCompile(`name="pick" value="([^"]+)"`).FindStringSubmatch(body)
+	if pick == nil || !strings.Contains(pick[1], ".") {
+		t.Errorf("the row does not say which email it is:\n%s", body)
+	}
 	if body := do(t, s, http.MethodPost, "/api/inbox/unmatched", true).Body.String(); !strings.Contains(body, "No unmatched replies found") {
 		t.Errorf("filed reply still listed:\n%s", body)
 	}
