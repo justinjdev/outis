@@ -187,7 +187,12 @@ func (l *link) listen() error {
 	}
 	l.mu.Lock()
 	l.ln, l.file, l.err, l.release = ln, file, err, release
+	closed := l.ctx.Err()
 	l.mu.Unlock()
+	if closed != nil { // while this got the socket, so close may have found nothing to shut
+		l.shut()
+		return closed
+	}
 	if ln != nil {
 		l.conns.Go(func() { l.accept(ln) })
 	}
@@ -203,6 +208,7 @@ func (l *link) takeOver() {
 		case <-time.After(linkRetry):
 		}
 		switch err := l.listen(); {
+		case l.ctx.Err() != nil:
 		case errors.Is(err, errLinkTaken):
 			continue
 		case err != nil:
@@ -411,7 +417,7 @@ func whyUnreachable(configPath string, err error) string {
 	case !errors.Is(err, os.ErrNotExist) && !nobodyListens(err):
 		return fmt.Sprintf("Outis can't be reached: %v. Restart Outis, then ask again.", err)
 	case outisRuns(configPath):
-		return "Outis runs, but assistants can't connect to it. Its log says why, and so does its Settings page. Restart Outis, then ask again."
+		return "Outis runs, but assistants can't connect to it. Its Settings page says why. Restart Outis, then ask again."
 	}
 	return notRunning
 }

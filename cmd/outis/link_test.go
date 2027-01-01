@@ -5,6 +5,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"io"
 	"log"
@@ -232,6 +233,31 @@ func TestLinkClosesWhileItWaits(t *testing.T) {
 	}
 }
 
+// The other Outis closes just when this one does, so this one gets the socket
+// after it stopped.
+func TestLinkTakenWhileClosingIsGivenBack(t *testing.T) {
+	path := linkPath(filepath.Join(shortDir(t), "config.yaml"))
+	l := &link{path: path}
+	l.ctx, l.stop = context.WithCancel(t.Context())
+	l.stop()
+	l.conns.Go(func() { _ = l.listen() })
+	done := make(chan struct{})
+	go func() { l.conns.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("still listens after it was closed")
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the socket is left: %v", err)
+	}
+	if release, ok, err := holdLinkLock(path); !ok || err != nil {
+		t.Errorf("the lock is kept: %v", err)
+	} else {
+		release()
+	}
+}
+
 // Many start at once over a socket that a crash left behind: one listens.
 func TestOnlyOneLinkReplacesADeadSocket(t *testing.T) {
 	for range 10 {
@@ -359,7 +385,7 @@ func TestWhyOutisCannotBeReached(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
-	want(noSocket, "Its log says why")
+	want(noSocket, "Its Settings page says why")
 
 	taken := folder()
 	if err := os.WriteFile(linkPath(taken), nil, 0o600); err != nil {
