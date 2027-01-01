@@ -60,8 +60,8 @@ func (s *Server) handleAPISendOne(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.sendGated(cfg, activeProfile.ID) {
-		writeFragment(w, http.StatusConflict, `<span class="text-warning">`+sendGateMessage+`</span>`)
+	if msg := s.sendRefusal(cfg, activeProfile.ID); msg != "" {
+		writeFragment(w, http.StatusConflict, `<span class="text-warning" translate="no" lang="en">`+msg+`</span>`)
 		return
 	}
 	if br.Email == "" {
@@ -196,9 +196,9 @@ func (s *Server) handleAPISendAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.sendGated(cfg, activeProfile.ID) {
+	if msg := s.sendRefusal(cfg, activeProfile.ID); msg != "" {
 		w.WriteHeader(http.StatusConflict)
-		_ = json.NewEncoder(w).Encode(map[string]string{"error": sendGateMessage})
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
 		return
 	}
 

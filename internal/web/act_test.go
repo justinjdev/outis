@@ -5,18 +5,25 @@ package web
 
 import (
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/smtptest"
 	"github.com/justinjdev/outis/internal/testenv"
 )
+
+func (s *Server) sendGated(cfg *config.Config, profileID string) bool {
+	return s.sendRefusal(cfg, profileID) != ""
+}
 
 // startJob starts a job for a profile that has none running.
 func startJob(s *Server, total int, profileID string) *Job {
@@ -200,16 +207,67 @@ func TestActUpdateNeedsTheConfigLock(t *testing.T) {
 	}
 }
 
-// An unread history must not let a send through.
-func TestUnreadableHistoryCountsAsGated(t *testing.T) {
+// A copy restored with its old time and size looks like the broken file the
+// server saw before.
+func TestActUpdateSeesAFileThatIsReadableAgain(t *testing.T) {
 	s := smokeServer(t)
-	p := s.getConfig().GetProfiles()[0]
-	_ = s.historyStore.Close()
-	if !s.sendGated(s.getConfig(), p.ID) || !s.anySendGated(s.getConfig()) {
-		t.Error("not gated")
+	s.refreshConfig()
+	if err := config.Update(s.configPath, func(c *config.Config) error { c.Options.DailySendLimit = 7; return nil }); err != nil {
+		t.Fatal(err)
 	}
+	edited, err := os.ReadFile(s.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().Add(2 * time.Second)
+	write := func(b []byte) {
+		t.Helper()
+		if err := errors.Join(os.WriteFile(s.configPath, b, 0o600), os.Chtimes(s.configPath, at, at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write([]byte("[" + string(edited[1:])))
+	s.refreshConfig()
+	write(edited)
+	if err := s.act().Update(func(c *config.Config) error { c.Options.FollowUp = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := config.Load(s.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := saved.Options.DailySendLimit; got != 7 || !saved.Options.FollowUp {
+		t.Errorf("the edit was lost: daily limit %d", got)
+	}
+}
+
+// An unread history must not let a send through, and the message must not send
+// the person to a card that isn't there.
+func TestUnreadableHistoryStopsSending(t *testing.T) {
+	relay := smtptest.Start(t)
+	s := gatedServer(t, relay)
+	_ = s.historyStore.Close()
+	p := s.getConfig().GetProfiles()[0]
 	if s.sendGateFor(s.getConfig(), p) != nil {
 		t.Error("the card would let the person confirm past it")
+	}
+	setOptions(s, func(c *config.Config) { c.Schedule.AllBrokers = []string{p.ID} })
+	for target, form := range map[string]url.Values{
+		"/api/send-all": nil, "/api/send/spokeo": nil,
+		"/settings/automation": {"action": {"run"}},
+	} {
+		body := post(t, s, target, form).Body.String()
+		if !strings.Contains(body, "Outis can’t read its history") || strings.Contains(body, "Confirm “Before") {
+			t.Errorf("%s: %.300s", target, body)
+		}
+	}
+	setOptions(s, func(c *config.Config) { c.Schedule.AllBrokers = nil })
+	body := post(t, s, "/settings/automation", url.Values{"action": {"interval"}, "interval_hours": {"6"}, "automation_task": {"send"}}).Body.String()
+	if !strings.Contains(body, "Outis can’t read its history") || s.getConfig().Schedule.SendRequests {
+		t.Error("automation was set to send")
+	}
+	if len(relay.Recipients()) != 0 {
+		t.Error("something was sent")
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 
 	"github.com/justinjdev/outis/internal/broker"
@@ -21,50 +22,67 @@ func Change(cfg *config.Config, change func(*config.Config) error) (*config.Conf
 	if cfg != nil {
 		next = cfg.Clone()
 	}
-	profiles, whole := profileProblem(next), problem(next.Validate())
-	letter := letterProblem(next)
+	before := problems(next)
 	if err := change(next); err != nil {
 		return nil, err
 	}
-	// Only what the change broke: a mail account that isn't connected yet must
-	// not stand in the way of other settings.
-	now := profileProblem(next)
-	if now == profiles && profiles == "" {
-		now, profiles = problem(next.Validate()), whole
-	}
-	if now != "" && now != profiles {
-		return nil, Refusal{Invalid, now}
-	}
-	if now := letterProblem(next); now != "" && now != letter {
-		return nil, Refusal{Invalid, now}
+	// Only what the change broke: a mail account that isn't connected yet, or
+	// someone else's profile, must not stand in the way.
+	for _, p := range problems(next) {
+		if !slices.Contains(before, p) {
+			return nil, Refusal{Invalid, p}
+		}
 	}
 	return next, nil
 }
 
-func problem(err error) string {
-	if err != nil {
-		return err.Error()
-	}
-	return ""
-}
-
-// profileProblem is config.Validate without the mail account.
-func profileProblem(cfg *config.Config) string {
-	c := *cfg
-	c.Options.SendMode = "manual"
-	return problem(c.Validate())
-}
-
-func letterProblem(cfg *config.Config) string {
-	text := cfg.Options.CustomTemplate
-	if strings.TrimSpace(text) != "" {
-		if err := template.CheckCustom(text); err != nil {
-			return "Custom template: " + err.Error()
+// problems is everything wrong with cfg. config.Validate stops at the first
+// problem, so it gets one thing at a time to look at, with the rest filled in.
+func problems(cfg *config.Config) []string {
+	var found []string
+	add := func(err error) {
+		if err != nil {
+			found = append(found, err.Error())
 		}
-	} else if cfg.Options.Template == template.CustomName {
-		return "Write the custom template text first, or pick a built-in template"
 	}
-	return ""
+	check := func(profiles ...config.NamedProfile) {
+		c := *cfg
+		c.Options.EnglishCopy, c.Profiles = nil, profiles
+		add(c.Validate())
+	}
+	var bare []config.NamedProfile // named, reachable and on the shared account
+	for _, p := range cfg.GetProfiles() {
+		named, reachable := p, p
+		named.FirstName, named.LastName = "x", "x"
+		reachable.Email = "x"
+		whole := named
+		whole.Email = "x"
+		check(named)
+		check(reachable)
+		check(whole)
+		whole.Mail = nil
+		check(whole)
+		for _, other := range bare {
+			check(other, whole) // the same ID twice
+		}
+		bare = append(bare, whole)
+	}
+	for _, kind := range cfg.Options.EnglishCopy {
+		add(config.Options{EnglishCopy: []string{kind}}.CheckEnglishCopy())
+	}
+
+	o := cfg.Options
+	if strings.TrimSpace(o.CustomTemplate) != "" {
+		if err := template.CheckCustom(o.CustomTemplate); err != nil {
+			found = append(found, "Custom template: "+err.Error())
+		}
+	} else if o.Template == template.CustomName {
+		found = append(found, "Write the custom template text first, or pick a built-in template")
+	}
+	if o.Template != "" && o.Template != template.CustomName && !slices.Contains(config.BuiltinTemplates, o.Template) {
+		found = append(found, "Unknown template")
+	}
+	return found
 }
 
 // Relist loads the broker list when the settings that pick it differ between

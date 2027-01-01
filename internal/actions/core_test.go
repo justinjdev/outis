@@ -357,3 +357,44 @@ func TestLettersBlockAndLimits(t *testing.T) {
 		t.Error("the ID is saved in configs, so it can't change")
 	}
 }
+
+// Each problem counts for itself, whoever's it is and whatever comes first.
+func TestChangeComparesEveryProblem(t *testing.T) {
+	person := func(id, name, email string) config.NamedProfile {
+		return config.NamedProfile{ID: id, Profile: config.Profile{FirstName: name, LastName: "Person", Email: email}}
+	}
+	good := config.EmailConfig{From: "a@example.com", SMTP: config.SMTPConfig{Host: "mail.example", Port: 587}}
+	badMail := person("c", "Cy", "c@example.com")
+	badMail.Mail = &config.MailConfig{Email: &config.EmailConfig{SMTP: config.SMTPConfig{Host: "mail.example", Port: 587}}}
+	a, b := person("a", "Ann", "a@example.com"), person("b", "Bo", "b@example.com")
+	noA, noB, blankA := person("a", "", "a@example.com"), person("b", "", "b@example.com"), person("a", "", "")
+	for _, c := range []struct {
+		name        string
+		before      []config.NamedProfile
+		beforeEmail config.EmailConfig
+		change      func(*config.Config)
+		ok          bool
+	}{
+		{"fix a while b is broken", []config.NamedProfile{noA, noB}, good, func(c *config.Config) { c.Profiles[0] = a }, true},
+		{"fix b while a is broken", []config.NamedProfile{noA, noB}, good, func(c *config.Config) { c.Profiles[1] = b }, true},
+		{"break b while a is broken", []config.NamedProfile{noA, b}, good, func(c *config.Config) { c.Profiles[1] = noB }, false},
+		{"fix one of two problems", []config.NamedProfile{blankA}, good, func(c *config.Config) { c.Profiles[0].FirstName = "Ann" }, true},
+		{"add a second problem", []config.NamedProfile{noA}, good, func(c *config.Config) { c.Profiles[0].Email = "" }, false},
+		{"lose the account while a is broken", []config.NamedProfile{noA}, good, func(c *config.Config) { c.Email = config.EmailConfig{} }, false},
+		{"lose the account while another one is broken", []config.NamedProfile{a, badMail}, good, func(c *config.Config) { c.Email = config.EmailConfig{} }, false},
+		{"break one's own account while the shared one is missing", []config.NamedProfile{a, b}, config.EmailConfig{}, func(c *config.Config) { c.Profiles[1].Mail = badMail.Mail }, false},
+		{"reuse an ID while a is broken", []config.NamedProfile{noA, b}, good, func(c *config.Config) { c.Profiles = append(c.Profiles, b) }, false},
+		{"an unknown letter", []config.NamedProfile{a}, good, func(c *config.Config) { c.Options.Template = "nope" }, false},
+		{"another setting with everything broken", []config.NamedProfile{noA, noB, badMail}, config.EmailConfig{}, func(c *config.Config) { c.Options.FollowUp = true }, true},
+	} {
+		cfg := &config.Config{Profiles: c.before, Email: c.beforeEmail}
+		_, err := Change(cfg, func(next *config.Config) error { c.change(next); return nil })
+		if c.ok != (err == nil) || !c.ok && refusal(err) != Invalid {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+	old := &config.Config{Profiles: []config.NamedProfile{a}, Options: config.Options{Template: "nope"}}
+	if _, err := Change(old, func(c *config.Config) error { c.Options.FollowUp = true; return nil }); err != nil {
+		t.Errorf("a letter name that was already wrong: %v", err)
+	}
+}

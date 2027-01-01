@@ -30,6 +30,7 @@ type automationView struct {
 	Message   string
 	Success   bool
 	Gated     bool // it sends, and a profile has not confirmed its first send yet
+	NoHistory bool // it sends, and the history can't be read
 	Sends     bool // cycles also email the broker list (schedule.send_requests)
 	Approved  bool // cycles write to the brokers for who approved it on the Letters page
 	NoInbox   bool // cycles only read the mailbox, and there is none
@@ -54,7 +55,8 @@ func (s *Server) automationView() automationView {
 		v.Enabled = cfg.Schedule.Enabled
 		v.Hours = cfg.Schedule.IntervalHours
 		v.Sends = cfg.Schedule.SendRequests
-		v.Gated = s.cycleGated(cfg)
+		refusal := gateRefusal(sendGateScheduleBlock, s.gateFor(cfg).CycleGated)
+		v.Gated, v.NoHistory = refusal == sendGateScheduleBlock, refusal == historyUnreadable
 		v.Approved = !v.Sends && cfg.Schedule.Sends()
 		v.NoInbox = !cfg.Schedule.Sends() && len(cfg.ConfiguredInboxes()) == 0
 		v.Limit = cfg.AutoDailyLimit()
@@ -94,8 +96,8 @@ func (s *Server) handleSettingsAutomation(w http.ResponseWriter, r *http.Request
 
 	switch r.FormValue("action") {
 	case "enable", "install", "run":
-		if s.cycleGated(s.getConfig()) {
-			s.renderAutomationMessage(w, r, sendGateScheduleBlock, false)
+		if msg := gateRefusal(sendGateScheduleBlock, s.gateFor(s.getConfig()).CycleGated); msg != "" {
+			s.renderAutomationMessage(w, r, msg, false)
 			return
 		}
 	}
@@ -146,9 +148,11 @@ func (s *Server) handleSettingsAutomation(w http.ResponseWriter, r *http.Request
 			}
 			newCfg.Schedule.DailyLimit = limit
 		}
-		if newCfg.Schedule.SendRequests && !cfg.Schedule.SendRequests && s.anySendGated(cfg) {
-			s.renderAutomationMessage(w, r, sendGateScheduleBlock, false)
-			return
+		if newCfg.Schedule.SendRequests && !cfg.Schedule.SendRequests {
+			if msg := gateRefusal(sendGateScheduleBlock, s.gateFor(cfg).AnySendGated); msg != "" {
+				s.renderAutomationMessage(w, r, msg, false)
+				return
+			}
 		}
 		if err := s.saveConfig(&newCfg); err != nil {
 			s.renderAutomationMessage(w, r, "Failed to save configuration: "+err.Error(), false)

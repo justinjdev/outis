@@ -53,7 +53,7 @@ func (s *Server) update(change func(*config.Config) error) error {
 		return err
 	}
 	defer release()
-	// refreshConfig only logs a broken file, and only the first time
+	// refreshConfig only logs a broken file
 	if _, err := config.Load(s.configPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}

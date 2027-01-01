@@ -19,6 +19,7 @@ import (
 const (
 	sendGateMessage       = "Confirm “Before your first send” on the Brokers page first."
 	sendGateScheduleBlock = "Confirm “Before your first send” on the Brokers page before turning on automation."
+	historyUnreadable     = "Outis can’t read its history, so it won’t send anything."
 )
 
 func sendGateID(profileID string) string { return actions.SendGateID(profileID) }
@@ -30,21 +31,23 @@ func (s *Server) gateFor(cfg *config.Config) *actions.Env {
 	return e
 }
 
-// gated logs why the history can't tell, which counts as gated: nothing is sent.
-func gated(yes bool, err error) bool {
-	if err != nil {
+// gateRefusal is why nothing may be sent yet, or empty: confirm, or that the
+// history can't tell whether there is anything to confirm.
+func gateRefusal(confirm string, gated func() (bool, error)) string {
+	yes, err := gated()
+	switch {
+	case err != nil:
 		log.Printf("Error: not sending, because the history can't be read: %v", err)
+		return historyUnreadable
+	case yes:
+		return confirm
 	}
-	return yes || err != nil
+	return ""
 }
 
-func (s *Server) sendGated(cfg *config.Config, profileID string) bool {
-	return gated(s.gateFor(cfg).SendGated(profileID))
+func (s *Server) sendRefusal(cfg *config.Config, profileID string) string {
+	return gateRefusal(sendGateMessage, func() (bool, error) { return s.gateFor(cfg).SendGated(profileID) })
 }
-
-func (s *Server) anySendGated(cfg *config.Config) bool { return gated(s.gateFor(cfg).AnySendGated()) }
-
-func (s *Server) cycleGated(cfg *config.Config) bool { return gated(s.gateFor(cfg).CycleGated()) }
 
 // sendGate is what the card on the Brokers page shows.
 type sendGate struct {

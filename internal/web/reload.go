@@ -25,7 +25,7 @@ func fileStamp(path string) string {
 // refreshConfig reloads config.yaml when it changed on disk, so edits made
 // outside this server (by hand, an automatic run) show up in a running
 // `outis serve` without a restart. A file that fails to load keeps the
-// current config; the next change is tried again. The broker list follows when
+// current config and is tried again each time. The broker list follows when
 // the settings that pick it changed.
 func (s *Server) refreshConfig() {
 	if s.configPath == "" {
@@ -44,10 +44,14 @@ func (s *Server) refreshConfig() {
 	if stamp == s.cfgStamp {
 		return
 	}
-	s.cfgStamp = stamp
 	cfg, err := config.Load(s.configPath)
 	if err != nil {
-		log.Printf("config reload: %v", err)
+		// Tried again each time, even if the file looks the same once it can be
+		// read, but logged once.
+		if failed := "failed " + stamp; s.cfgStamp != failed {
+			s.cfgStamp = failed
+			log.Printf("config reload: %v", err)
+		}
 		return
 	}
 	list, err := actions.Relist(s.BrokerOverride, s.getConfig(), cfg)

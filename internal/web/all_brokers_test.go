@@ -76,7 +76,7 @@ func TestLettersApproveEveryOtherBroker(t *testing.T) {
 	if err != nil || !saved.Schedule.Enabled || !slices.Equal(saved.Schedule.AllBrokers, []string{"default"}) {
 		t.Fatalf("saved %+v, %v", saved.Schedule, err)
 	}
-	if s.cycleGated(s.getConfig()) {
+	if gated, err := s.act().CycleGated(); gated || err != nil {
 		t.Error("the first-send card still blocks automation for the person who approved")
 	}
 
