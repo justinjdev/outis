@@ -79,6 +79,8 @@ For the approval itself: the box above, with the Automation page as fallback. Re
 | Any setting that sends more, or tells companies more | Settings that send or tell less | |
 | Filing an unmatched reply under a company | Correcting how a reply was sorted | |
 
+One exception, found while building: while automatic sending is on, turning off AI replies or the mailbox check, removing an approved letter, or lowering the AI budget also asks. Each can lead to more letters, because Outis then no longer sees that a company answered.
+
 The mail account is page-only for more than the password. If Claude could change the mail server, a hostile email could talk it into pointing Outis, and your saved password, at someone else's server.
 
 A setting not listed in the code as harmless needs the box, so a new one is safe by default.
