@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Prefer a PR? Edit `data/brokers.yaml` (see [CONTRIBUTING.md](https://github.com/justinjdev/outis/blob/outis/CONTRIBUTING.md#adding-or-updating-a-broker)). Responding to a broker's reply? [docs/broker-replies.md](https://github.com/justinjdev/outis/blob/outis/docs/broker-replies.md) explains what each reply type means.
+        Prefer a PR? Edit `data/brokers.yaml` (see [CONTRIBUTING.md](https://github.com/justinjdev/outis/blob/main/CONTRIBUTING.md#adding-or-updating-a-broker)). Responding to a broker's reply? [docs/broker-replies.md](https://github.com/justinjdev/outis/blob/main/docs/broker-replies.md) explains what each reply type means.
         **Redact your personal data** (name, address, email, case numbers) from anything you paste.
   - type: dropdown
     id: change

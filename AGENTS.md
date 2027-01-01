@@ -46,7 +46,7 @@ The risks in full are in [docs/ai-assistants.md](docs/ai-assistants.md#risks).
 ## Conventions
 
 - **Commits**: Conventional Commits with a scope: `feat(brokers):`, `fix(web):`, `fix(audit):`, `chore(ci):`, `docs:`. No `Co-Authored-By` / attribution trailers.
-- **Branches & PRs**: `outis` is the main branch and stays releasable. Work on a branch; every commit must be a Conventional Commit (the `commit-lint` job checks them). `main` is the Delistd code the fork started from: leave it alone.
+- **Branches & PRs**: `main` stays releasable and takes changes only by pull request, once `Required checks passed` is green; they are squashed, so the title must be a Conventional Commit, and so must every commit (the `commit-lint` job checks them). `outis` is where `main` was until 2027-01-01, frozen because Outis 0.4.0 reads the company list there. `delistd` is the code the fork started from. Leave both alone.
 - **Go code**: conventions and the gotchas per area (sending, the reply classifier, the history store and profile scoping, the web server, browser automation) are in [docs/code-patterns.md](docs/code-patterns.md); read the matching section before touching one. The web UI's CSS rules (no inline styles, no toolchain, class tests) are in [docs/architecture.md](docs/architecture.md#web-ui-static-assets).
 
 ## Translations

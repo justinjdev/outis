@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push: # without commit-lint, macOS and Windows; release.yml wants this to pass
-    branches: [outis]
+    branches: [main]
     paths-ignore: ["docs/releases/**"] # release.yml then takes the run before it
 
 # No paths-ignore for pull requests: a filtered-out run never reports required-checks-passed,

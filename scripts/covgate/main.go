@@ -5,7 +5,7 @@
 // little of the lines a PR changed covered.
 //
 //	go test -coverprofile=coverage.out ./...
-//	go run ./scripts/covgate -profile coverage.out -base origin/outis
+//	go run ./scripts/covgate -profile coverage.out -base origin/main
 package main
 
 import (
@@ -166,7 +166,7 @@ func check(l limits, projCov, projAll, patchCov, patchAll int) []string {
 
 func main() {
 	profile := flag.String("profile", "coverage.out", "Go cover profile")
-	base := flag.String("base", "origin/outis", "git revision the PR is compared with")
+	base := flag.String("base", "origin/main", "git revision the PR is compared with")
 	projectMin := flag.Float64("project-min", 92, "minimum total coverage, percent")
 	patchMin := flag.Float64("patch-min", 80, "minimum coverage of changed lines, percent")
 	patchStmts := flag.Int("patch-min-statements", 10, "smaller patches are reported, not gated")

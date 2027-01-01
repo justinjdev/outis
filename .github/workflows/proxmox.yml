@@ -3,7 +3,7 @@ name: Proxmox
 # Runs the Proxmox installer against a real unprivileged Debian container.
 on:
   push:
-    branches: [outis, "proxmox-*"]
+    branches: [main, "proxmox-*"]
     paths:
       - scripts/install.sh
       - scripts/proxmox.sh

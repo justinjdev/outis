@@ -22,7 +22,7 @@ import (
 // DefaultUpdateURL is where the update button in Settings
 // fetch the current list from. Every 1.x release reads it, so the format may
 // only gain optional fields (docs/stability.md).
-const DefaultUpdateURL = "https://raw.githubusercontent.com/justinjdev/outis/outis/data/brokers.yaml"
+const DefaultUpdateURL = "https://raw.githubusercontent.com/justinjdev/outis/main/data/brokers.yaml"
 
 // ErrBulkChange is Update refusing a list that changes too many entries; force overrides it.
 var ErrBulkChange = errors.New("refusing to replace the local copy")

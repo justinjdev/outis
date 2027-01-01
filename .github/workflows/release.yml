@@ -1,7 +1,7 @@
 name: Release
 
 # Pushing a tag outis-vVERSION builds that commit and publishes it, once the
-# tests of the push to outis have passed: docs/outis-release.md.
+# tests of the push to main have passed: docs/outis-release.md.
 # Started by hand it does the same for 0.0.0 and stops before publishing.
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 0 # is the commit on outis?
+          fetch-depth: 0 # is the commit on main?
 
       - id: version
         run: |
@@ -30,12 +30,12 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             version=${GITHUB_REF_NAME#outis-v}
             [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$GITHUB_REF_NAME is not outis-vX.Y.Z"; exit 1; }
-            git merge-base --is-ancestor HEAD origin/outis || { echo "::error::This commit is not on outis"; exit 1; }
+            git merge-base --is-ancestor HEAD origin/main || { echo "::error::This commit is not on main"; exit 1; }
             [ -s "docs/releases/outis-$version.md" ] || { echo "::error::docs/releases/outis-$version.md is missing"; exit 1; }
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-  # Runs no tests, only looks at the ones that ran for the push to outis, and
+  # Runs no tests, only looks at the ones that ran for the push to main, and
   # waits for them when they are still going.
   tested:
     name: Tests passed
@@ -58,7 +58,7 @@ jobs:
           code=$(git log -1 --format=%H -- . ':(exclude)docs/releases')
           commits=$(git rev-list HEAD "^$code"; echo "$code")
           newest() {
-            gh run list --repo "$GITHUB_REPOSITORY" --branch outis --limit 1 --json status,conclusion,url "$@" \
+            gh run list --repo "$GITHUB_REPOSITORY" --branch main --limit 1 --json status,conclusion,url "$@" \
               -q '.[] | (if .status == "completed" then .conclusion else "running" end) + " " + .url'
           }
           tests() {
