@@ -271,7 +271,7 @@ func (l *link) serve(conn net.Conn) {
 		return
 	}
 	_ = conn.SetDeadline(time.Time{})
-	_ = s.MCP.Run(l.ctx, &mcp.IOTransport{Reader: io.NopCloser(in), Writer: stallGuard{conn}}) // ends when either side closes
+	_ = s.MCP.Run(l.ctx, paced{&mcp.IOTransport{Reader: io.NopCloser(in), Writer: stallGuard{conn}}}) // ends when either side closes
 }
 
 // problem says why no assistant can connect now, nil when one can.
