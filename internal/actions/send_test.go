@@ -70,6 +70,21 @@ func rows(e *Env, ids ...string) (out []BrokerWithStatus) {
 	return out
 }
 
+func send(t *testing.T, e *Env, job *Job, ids ...string) {
+	t.Helper()
+	to := rows(e, ids...)
+	letters, err := (&Env{Cfg: e.Cfg}).FixLetters(config.NamedProfile{ID: job.ProfileID}, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, err := e.Cfg.GetProfile(job.ProfileID); err == nil {
+		if fixed, err := e.FixLetters(p, to); err == nil { // a broken history is for runSend to find
+			letters = fixed
+		}
+	}
+	e.runSend(job, to, letters)
+}
+
 // run sends to ids without the steps before the job.
 func run(t *testing.T, e *Env, profileID string, ignoreLimit bool, ids ...string) *Job {
 	t.Helper()
@@ -78,7 +93,7 @@ func run(t *testing.T, e *Env, profileID string, ignoreLimit bool, ids ...string
 		t.Fatal("no job")
 	}
 	job.IgnoreLimit = ignoreLimit
-	e.runSend(job, rows(e, ids...))
+	send(t, e, job, ids...)
 	return job
 }
 
@@ -261,6 +276,105 @@ func TestHeldCompaniesAreLeftOutEverywhere(t *testing.T) {
 	}
 }
 
+// answer stores a reply to the last request of id, as a scan does.
+func answer(t *testing.T, e *Env, id string) *history.BrokerResponse {
+	t.Helper()
+	reply := &history.BrokerResponse{ProfileID: "default", BrokerID: id, BrokerName: id, EmailFrom: "help@" + id + ".example", EmailSubject: "Your request", EmailBody: "Hello.", ReceivedAt: time.Now()}
+	if err := e.Store.AddBrokerResponse(reply); err != nil {
+		t.Fatal(err)
+	}
+	return reply
+}
+
+// A scan doesn't wait for a send, so an answer can come in between two letters.
+// That company gets no letter, least of all another one than was approved.
+func TestAnAnswerDuringASendLeavesTheCompanyOut(t *testing.T) {
+	const answered, held, other = "not due a letter any more", "its reply is being handled", "this letter no longer fits"
+	for _, c := range []struct {
+		name    string
+		happens func(t *testing.T, e *Env, id string) error
+		why     string
+	}{
+		{"confirmed", func(t *testing.T, e *Env, id string) error {
+			answer(t, e, id)
+			return e.Store.UpdatePipelineStatus("default", id, history.PipelineConfirmed)
+		}, answered},
+		{"marked as sent by hand", func(_ *testing.T, e *Env, id string) error {
+			return e.Store.Add(&history.Record{ProfileID: "default", BrokerID: id, BrokerName: id, Email: "privacy@" + id + ".example", Template: "gdpr", Status: history.StatusSent, SentAt: time.Now()})
+		}, answered},
+		{"an answer nobody has read yet", func(t *testing.T, e *Env, id string) error { answer(t, e, id); return nil }, other},
+		{"the person wrote back", func(t *testing.T, e *Env, id string) error {
+			reply := answer(t, e, id)
+			recs, err := e.Store.LatestRequests("default")
+			if err != nil {
+				return err
+			}
+			req := recs[slices.IndexFunc(recs, func(r history.Record) bool { return r.BrokerID == id })]
+			return errors.Join(
+				e.Store.SaveAIReview(&history.AIReview{ResponseID: reply.ID, ProfileID: "default", BrokerID: id, BrokerName: id, RequestID: req.ID, Action: "wait", State: history.AISent}),
+				e.Store.ClaimAIReply("default", id, fmt.Sprintf("draft:%d", reply.ID)))
+		}, held},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			relay := smtptest.Start(t)
+			e := sendEnv(t, relay)
+			held := slowly(t, e, relay)
+			save(t, e, func(cfg *config.Config) {
+				cfg.Profiles[0].Country, cfg.Profiles[0].State, cfg.Options.Template, cfg.Options.FollowUp = "DE", "", "gdpr", true
+			})
+			ids := broker.OperatorIDs[:3]
+			for _, id := range ids {
+				if err := e.Store.Add(&history.Record{ProfileID: "default", BrokerID: id, BrokerName: id, Email: "privacy@" + id + ".example", Template: "gdpr", Status: history.StatusSent, SentAt: time.Now().AddDate(0, 0, -45)}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			jobs := NewJobManager()
+			job := sendAll(t, e, jobs)
+			eventually(t, "the first letter is on its way", func() bool { return held.Connections.Load() == 1 })
+			if err := c.happens(t, otherProcess(t, e), ids[1]); err != nil {
+				t.Fatal(err)
+			}
+			held.Release()
+			jobs.sends.Wait()
+			if got, want := relay.Recipients(), []string{"privacy@" + ids[0] + ".example", "privacy@" + ids[2] + ".example"}; !slices.Equal(got, want) || job.Sent != 2 || job.Failed != 0 {
+				t.Errorf("wrote to %v, job %+v", got, job)
+			}
+			if len(job.Skipped) != 1 || job.Skipped[0].Name != ids[1]+" Inc" || !strings.Contains(job.Skipped[0].Why, c.why) {
+				t.Errorf("skipped = %+v", job.Skipped)
+			}
+			recs, err := e.Store.GetAllRequests("default")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range recs {
+				if time.Since(r.SentAt) < time.Hour && r.BrokerID != ids[1] && !history.IsFollowUp(r.Template) {
+					t.Errorf("%s got %s", r.BrokerID, r.Template)
+				}
+			}
+		})
+	}
+}
+
+// The password may change during a send: the account is still the same.
+func TestTheNextLetterUsesTheCurrentPassword(t *testing.T) {
+	e := sendEnv(t, smtptest.Start(t))
+	p, b := person(e), *e.Brokers.FindByID("acme")
+	fixed, err := e.FixLetters(p, rows(e, "acme"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := config.Update(e.ConfigPath, func(c *config.Config) error { c.Email.SMTP.Password = "a new made-up one"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	account, why, halted := e.recheck(p, b, fixed, false)
+	if why != "" || halted != nil {
+		t.Fatalf("%q %+v", why, halted)
+	}
+	if got, err := config.Reveal(account.SMTP.Password); err != nil || got != "a new made-up one" {
+		t.Errorf("password = %q, %v", got, err)
+	}
+}
+
 // Stop lets the letter in hand go out and be recorded, and sends no other.
 func TestStopFinishesTheLetterInHand(t *testing.T) {
 	relay := smtptest.Start(t)
@@ -327,7 +441,7 @@ func TestSendDeletedProfileAndCancel(t *testing.T) {
 	}
 	cancelled, _ := NewJobManager().CreateIfNoActive(1, "default")
 	cancelled.Cancel()
-	e.runSend(cancelled, rows(e, "acme"))
+	send(t, e, cancelled, "acme")
 	if got := relay.Recipients(); len(got) != 0 {
 		t.Errorf("wrote to %v", got)
 	}
@@ -605,6 +719,22 @@ func TestEveryoneLeavesOutInterruptedCompanies(t *testing.T) {
 	defer release()
 	if v, err = e.Everyone(p); err != nil || v.Left != 1 || len(v.MayHaveGone) != 0 {
 		t.Errorf("while it is being sent: %+v, %v", v, err)
+	}
+}
+
+// Once its start is settled, an interrupted letter is a row of its own.
+func TestUnconfirmedLettersAreNamedToo(t *testing.T) {
+	e := sendEnv(t, smtptest.Start(t))
+	for _, id := range []string{broker.OperatorIDs[0], "acme"} {
+		if err := e.Store.Add(&history.Record{ProfileID: "default", BrokerID: id, BrokerName: id, Email: "privacy@" + id + ".example", Template: "tdpsa", Status: history.StatusUnconfirmed, SentAt: time.Now().Add(-time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l := letters(t, e); len(l.Others) != 1 || !l.Others[0].Interrupted {
+		t.Errorf("letters = %+v", l.Others)
+	}
+	if v, err := e.Everyone(person(e)); err != nil || v.Left != 1 || !slices.Equal(v.MayHaveGone, []string{"Acme Data"}) {
+		t.Errorf("everyone = %+v, %v", v, err)
 	}
 }
 

@@ -216,6 +216,26 @@ func TestLettersPageNamesInterruptedBrokers(t *testing.T) {
 	}
 }
 
+// The Send button of one company keeps to the same rules as a list.
+func TestSendOneLeavesOutACompanyThatAnswered(t *testing.T) {
+	relay := smtptest.Start(t)
+	s := sendServer(t, relay)
+	req := &history.Record{ProfileID: "default", BrokerID: "spokeo", BrokerName: "Spokeo", Email: "privacy@spokeo.com", Template: "gdpr", Status: history.StatusSent, SentAt: time.Now().AddDate(0, 0, -45)}
+	reply := &history.BrokerResponse{ProfileID: "default", BrokerID: "spokeo", BrokerName: "Spokeo", EmailSubject: "Your request", EmailBody: "Hello.", ReceivedAt: time.Now().AddDate(0, 0, -2)}
+	if err := errors.Join(s.historyStore.Add(req), s.historyStore.AddBrokerResponse(reply)); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(
+		s.historyStore.SaveAIReview(&history.AIReview{ResponseID: reply.ID, ProfileID: "default", BrokerID: "spokeo", RequestID: req.ID, Action: "wait", State: history.AISent}),
+		s.historyStore.ClaimAIReply("default", "spokeo", fmt.Sprintf("draft:%d", reply.ID)),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if rec := post(t, s, "/api/send/spokeo", nil); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "its reply is being handled") || len(relay.Recipients()) != 0 {
+		t.Errorf("%d %s, wrote to %v", rec.Code, rec.Body.String(), relay.Recipients())
+	}
+}
+
 // Only a form that could be sent counts as a try.
 func TestRefusedLettersDoNotUseUpTheRateLimit(t *testing.T) {
 	s := lettersServer(t, smtptest.Start(t))

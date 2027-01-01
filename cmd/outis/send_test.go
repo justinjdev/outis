@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -286,5 +287,51 @@ func TestCycleStopsWhenLettersCannotBeNoted(t *testing.T) {
 	st, err := schedule.LoadState(dir)
 	if err != nil || st == nil || st.Sent != 0 || !strings.Contains(st.Error, "could not note the letter before sending it") {
 		t.Errorf("state = %+v, %v", st, err)
+	}
+}
+
+// A scan from the web app or Claude doesn't wait for a cycle. A company whose
+// answer it stores between two letters gets none, not a whole new request.
+func TestCycleLeavesOutWhoAnswersMeanwhile(t *testing.T) {
+	rl := smtptest.Start(t)
+	held := rl.Hold(t)
+	cfg := strings.Replace(relayConfig(rl, "  followup: true\n"+sendingCycles), "port: "+strconv.Itoa(rl.Port), "port: "+strconv.Itoa(held.Port), 1)
+	e := newCLIEnv(t, cfg)
+	store, err := history.NewStore(history.DBPathFor(e.cfgPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	for i, id := range []string{"acme", "globex"} {
+		if err := store.Add(&history.Record{ProfileID: "default", BrokerID: id, BrokerName: id, Email: "privacy@" + id + ".example", Template: "gdpr", Status: history.StatusSent, SentAt: time.Now().AddDate(0, 0, i-45)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stored := make(chan error, 1)
+	go func() {
+		defer held.Release()
+		for range 1000 {
+			if held.Connections.Load() > 0 {
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		stored <- store.AddBrokerResponse(&history.BrokerResponse{ProfileID: "default", BrokerID: "globex", BrokerName: "Globex", ResponseType: "unknown", EmailSubject: "Your request", EmailBody: "Hello.", ReceivedAt: time.Now()})
+	}()
+	mustContain(t, e.cycle(t), "[2/2] Globex", "Not written to. It answered", "Complete: 1 sent, 0 failed")
+	if err := <-stored; err != nil {
+		t.Fatal(err)
+	}
+	if got := rl.Recipients(); !slices.Equal(got, []string{"privacy@acme.example"}) {
+		t.Errorf("wrote to %v", got)
+	}
+	recs, err := store.LatestRequests("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range recs {
+		if r.BrokerID == "acme" && !history.IsFollowUp(r.Template) {
+			t.Errorf("acme got %s", r.Template)
+		}
 	}
 }

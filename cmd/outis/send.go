@@ -161,12 +161,32 @@ func applyDailyCap(store *history.Store, cfg *config.Config, p config.NamedProfi
 // sendLoop emails each broker in turn and prints what happened.
 func sendLoop(cfg *config.Config, p config.NamedProfile, brokers []broker.Broker, engine *template.Engine, store *history.Store, dbPath string) error {
 	from := cfg.EmailForProfile(p)
+	rows := make([]actions.BrokerWithStatus, len(brokers))
+	for i, b := range brokers {
+		rows[i].Broker = b
+	}
+	letters, err := (&actions.Env{Cfg: cfg, Store: store}).FixLetters(p, rows)
+	if err != nil {
+		return err
+	}
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	var unrecorded []string
+	sender := email.NewSMTPSender(from.SMTP, from.From)
 	batch := &email.Batch{
-		Store:  store,
-		Sender: email.NewSMTPSender(from.SMTP, from.From), Engine: engine, Template: cfg.RequestTemplate(p.Profile), FollowUp: cfg.Options.FollowUp, Profile: p, From: from.From,
+		Store: store, Profile: p,
+		// a scan doesn't wait for a cycle, so a company may answer in between
+		Attempt: func(ctx context.Context, b broker.Broker) (*history.Record, error) {
+			why, err := letters.LeftOut(cfg, b)
+			if err != nil {
+				return nil, fmt.Errorf("%w: the history can't be read: %w", email.ErrNotStarted, err)
+			}
+			if why != "" {
+				fmt.Printf("  ⏭️  Not written to. %s\n", why)
+				return nil, email.LeftOut{Why: why}
+			}
+			return email.SendRemoval(ctx, sender, engine, letters.For(b), p, from.From, b)
+		},
 		RateLimit: cfg.Options.RatePause(),
 		// same bound as the web: a silent server must not hang a cycle that holds the lock
 		SendTimeout: 30 * time.Second,

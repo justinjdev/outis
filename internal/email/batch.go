@@ -58,7 +58,8 @@ type Batch struct {
 	SendTimeout time.Duration
 	// Budget is how many emails may still be sent; negative means no limit.
 	Budget int
-	// Attempt replaces the real send (a dry run renders only); nil means SendRemoval.
+	// Attempt replaces the real send; nil means SendRemoval. A list that someone
+	// approved needs its letters fixed at the start, see actions.FixLetters.
 	Attempt func(ctx context.Context, b broker.Broker) (*history.Record, error)
 
 	// Before runs ahead of each attempt, Skipped for brokers with no email
@@ -86,6 +87,12 @@ type BatchResult struct {
 	Err                   error // the cause, for StopNotNoted
 	Left                  int   // brokers not handled when it stopped early
 }
+
+// LeftOut is for an Attempt that decides against writing to a company: the batch
+// passes over it without counting a failure.
+type LeftOut struct{ Why string }
+
+func (l LeftOut) Error() string { return l.Why }
 
 func (b *Batch) Run(ctx context.Context, brokers []broker.Broker) BatchResult {
 	var res BatchResult
@@ -126,7 +133,7 @@ func (b *Batch) Run(ctx context.Context, brokers []broker.Broker) BatchResult {
 		}
 
 		rec, err := b.attempt(ctx, br)
-		if errors.Is(err, history.ErrMayHaveGone) { // taken since the journal was read
+		if _, out := errors.AsType[LeftOut](err); out || errors.Is(err, history.ErrMayHaveGone) { // the latter taken since the journal was read
 			log.Printf("Skipping %s: %v", br.Name, err)
 			res.Skipped++
 			continue
