@@ -5,7 +5,6 @@ package mcpserver
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
 	"regexp"
 	"strings"
@@ -297,39 +296,52 @@ func (s *Service) recordResult(_ context.Context, in resultInput) (map[string]an
 	return map[string]any{"outcome": in.Outcome, "note": note}, nil
 }
 
-func (s *Service) retry(_ context.Context, in retryInput) (map[string]any, error) {
+// retryCovered leaves out approval_id, which approves nothing.
+func retryCovered(in retryInput) any {
+	in.ApprovalID = ""
+	return in
+}
+
+func (s *Service) planRetry(_ context.Context, in retryInput) (ask, func(context.Context) (map[string]any, error), error) {
+	fail := func(err error) (ask, func(context.Context) (map[string]any, error), error) { return ask{}, nil, err }
 	p, err := s.authorize(in.BatchID)
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
 	if (in.TaskID == "") == (in.BrokerID == "") {
-		return nil, fmt.Errorf("provide exactly one of task_id or broker_id")
+		return fail(fmt.Errorf("provide exactly one of task_id or broker_id"))
 	}
-	var scope string
+	var scope, company, what string
 	if in.TaskID != "" {
 		_, t, _, err := s.approvedTask(openInput{in.BatchID, in.TaskID})
 		if err != nil {
-			return nil, err
+			return fail(err)
 		}
-		scope = subject(t)
+		scope, company, what = subject(t), t.BrokerName, "on its page "+t.URL
 	} else {
-		if _, ok := p.Brokers[in.BrokerID]; !ok {
-			return nil, fmt.Errorf("broker is outside the approved email batch")
+		b, ok := p.Brokers[in.BrokerID]
+		if !ok {
+			return fail(fmt.Errorf("broker is outside the approved email batch"))
 		}
-		scope = "send:" + in.BrokerID
+		scope, company, what = "send:"+in.BrokerID, b.Name, "email to "+b.Email
 	}
 	if len(strings.TrimSpace(in.Reason)) < 10 {
-		return nil, fmt.Errorf("record the user's verification that this action was not submitted")
+		return fail(fmt.Errorf("record the user's verification that this action was not submitted"))
 	}
 	all, err := s.store.GetAutomationAttempts(p.Profile.ID, scope)
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
 	for _, a := range all {
-		if a.Key == in.ActionKey {
-			if out, err := s.retryApproval(p.Profile.ID, scope, in); out != nil || err != nil {
-				return out, err
-			}
+		if a.Key != in.ActionKey {
+			continue
+		}
+		question := ask{
+			Kind: "retry", Title: "Outis: let the assistant retry?", Companies: []string{company + ", " + what}, Text: in.Reason,
+			Notes: []string{"If the last try went through, they get it twice."},
+			State: digest([]any{scope, p.ConfigDigest, a}),
+		}
+		return question, func(context.Context) (map[string]any, error) {
 			if err := s.store.RetryAutomationAction(p.Profile.ID, a.Key); err != nil {
 				return nil, err
 			}
@@ -338,55 +350,9 @@ func (s *Service) retry(_ context.Context, in retryInput) (map[string]any, error
 				tp.pendingAction = false
 			}
 			return map[string]any{"retry_allowed": true, "reason": in.Reason}, nil
-		}
+		}, nil
 	}
-	return nil, fmt.Errorf("attempt not found in the approved scope")
-}
-
-// maxPendingApprovals caps the requests an agent can leave waiting for one
-// profile, so retry_action can't flood the approval queue.
-const maxPendingApprovals = 10
-
-// retryApproval puts retry_action out of band like begin_batch: the first call
-// stores a request for a person to approve (a repeat call gets the same one
-// back), the second (with approval_id) spends it. It returns nil, nil once the
-// retry is approved.
-func (s *Service) retryApproval(profileID, scope string, in retryInput) (map[string]any, error) {
-	want := digest(struct{ Batch, Task, Broker, Key, Reason, Profile string }{in.BatchID, in.TaskID, in.BrokerID, in.ActionKey, in.Reason, profileID})
-	if in.ApprovalID != "" {
-		if err := s.store.ConsumeBatchApproval(profileID, in.ApprovalID, want); err != nil {
-			return nil, fmt.Errorf("retry %s is not approved: the user approves it on the Automation page in Outis", in.ApprovalID)
-		}
-		return nil, nil
-	}
-	pending, err := s.store.PendingBatchApprovals()
-	if err != nil {
-		return nil, err
-	}
-	waiting := 0
-	for _, a := range pending {
-		if a.ProfileID != profileID {
-			continue
-		}
-		if a.Digest == want {
-			return approvalRequired(a.PlanID), nil
-		}
-		waiting++
-	}
-	if waiting >= maxPendingApprovals {
-		return nil, fmt.Errorf("%d approvals are already waiting for this profile; ask the user to approve them or wait 15 minutes for them to expire", waiting)
-	}
-	id := rand.Text()
-	note := fmt.Sprintf("Let the agent retry action %s on %s. Reason the agent gave: %s", in.ActionKey, scope, in.Reason)
-	err = s.store.CreateBatchApproval(history.BatchApproval{PlanID: id, ProfileID: profileID, Digest: want, Preview: digestPreview(map[string]any{"note": note}), ExpiresAt: time.Now().Add(15 * time.Minute)})
-	if err != nil {
-		return nil, err
-	}
-	return approvalRequired(id), nil
-}
-
-func approvalRequired(id string) map[string]any {
-	return map[string]any{"approval_required": true, "approval_id": id, "approve_with": "The user approves it on the Automation page in Outis. Then call retry_action again with approval_id."}
+	return fail(fmt.Errorf("attempt not found in the approved scope"))
 }
 
 // blockerReason marks a page that needs a person, so it appears under review.

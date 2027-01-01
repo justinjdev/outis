@@ -8,13 +8,15 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
-	"github.com/justinjdev/outis/internal/country"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/country"
 	"github.com/justinjdev/outis/internal/email"
-	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/template"
 )
 
@@ -28,6 +30,7 @@ type batchPlan struct {
 	Created       time.Time
 	LastSend      time.Time
 	PreviewDigest string
+	Ask           ask
 }
 
 func profileFields(p config.Profile) map[string]string {
@@ -91,39 +94,77 @@ func (s *Service) prepare(_ context.Context, in prepareInput) (map[string]any, e
 	}
 	// previews hold profile data and this process is long-lived: expire and cap them
 	for id, old := range s.plans {
-		if time.Since(old.Created) > 15*time.Minute {
+		if time.Since(old.Created) > approvalTTL {
 			delete(s.plans, id)
 		}
 	}
 	if len(s.plans) >= 20 {
 		return nil, fmt.Errorf("too many unused previews; end the batch or restart the MCP server")
 	}
-	out := map[string]any{"batch_id": plan.ID, "profile_id": p.ID, "profile_fields": profileFields(p.Profile), "tasks": tasks, "emails": drafts, "expires_in_minutes": 15, "requires_user_approval": true, "approve_with": "The user approves it on the Automation page in Outis."}
+	out := map[string]any{"batch_id": plan.ID, "profile_id": p.ID, "profile_fields": profileFields(p.Profile), "tasks": tasks, "emails": drafts, "expires_in_minutes": 15, "requires_user_approval": true, "approve_with": "Call begin_batch. Outis asks the user itself, in a box in the chat or on its Automation page."}
 	plan.PreviewDigest = digest(out)
-	if err := s.store.CreateBatchApproval(history.BatchApproval{PlanID: plan.ID, ProfileID: p.ID, Digest: plan.PreviewDigest, Preview: digestPreview(out), ExpiresAt: plan.Created.Add(15 * time.Minute)}); err != nil {
+	plan.Ask = batchAsk(plan, tasks, cfg.EmailForProfile(p).From, out)
+	// stored now, so it can also be approved on the page before begin_batch
+	if _, err := s.storeAsk(p.ID, askDigest(p.ID, "begin_batch", beginCovered(beginInput{plan.ID}), plan.Ask), plan.Ask, plan.Created.Add(approvalTTL)); err != nil {
 		return nil, fmt.Errorf("store batch preview: %w", err)
 	}
 	s.plans[plan.ID] = plan
 	return out, nil
 }
 
-func (s *Service) begin(_ context.Context, in beginInput) (map[string]any, error) {
+func beginCovered(in beginInput) any { return in }
+
+// batchAsk sums up the preview: every company, form link and address. The
+// letters themselves are on the page.
+func batchAsk(plan *batchPlan, tasks []Task, from string, preview map[string]any) ask {
+	a := ask{Kind: "batch", Title: "Outis: allow this removal work?", State: digest([]string{plan.ConfigDigest, plan.PreviewDigest}), page: preview}
+	confirms := false
+	for _, t := range tasks {
+		what := "form"
+		if t.Kind == "confirmation" {
+			what, confirms = "confirmation link", true
+		}
+		a.Companies = append(a.Companies, fmt.Sprintf("%s, %s %s", t.BrokerName, what, t.URL))
+	}
+	for _, id := range slices.Sorted(maps.Keys(plan.Brokers)) {
+		b := plan.Brokers[id]
+		a.Companies = append(a.Companies, fmt.Sprintf("%s, email to %s", b.Name, b.Email))
+	}
+	fields := profileFields(plan.Profile.Profile)
+	for _, name := range profileFieldNames() {
+		if name == "first_name" || name == "last_name" {
+			continue // the full name says it
+		}
+		if fields[name] != "" {
+			a.Details = append(a.Details, strings.ReplaceAll(name, "_", " "))
+		}
+	}
+	if confirms {
+		a.Notes = append(a.Notes, "Opening a confirmation link can confirm the request straight away.")
+	}
+	if len(plan.Brokers) > 0 {
+		a.From = from
+		a.Notes = append(a.Notes, "The Automation page shows the letters.")
+	}
+	return a
+}
+
+func (s *Service) planBegin(_ context.Context, in beginInput) (ask, func(context.Context) (map[string]any, error), error) {
 	if s.active != nil {
-		return nil, fmt.Errorf("end the current batch first")
+		return ask{}, nil, fmt.Errorf("end the current batch first")
 	}
 	p := s.plans[in.BatchID]
-	if p == nil || time.Since(p.Created) > 15*time.Minute {
-		return nil, fmt.Errorf("preview expired; prepare a new batch")
+	if p == nil || time.Since(p.Created) > approvalTTL {
+		return ask{}, nil, fmt.Errorf("preview expired; prepare a new batch")
 	}
 	if _, err := s.checkConfig(p); err != nil {
-		return nil, err
+		return ask{}, nil, err
 	}
-	if err := s.store.ConsumeBatchApproval(p.Profile.ID, p.ID, p.PreviewDigest); err != nil {
-		return nil, fmt.Errorf("batch %s is not approved: the user approves it on the Automation page in Outis", p.ID)
-	}
-	s.active = p
-	delete(s.plans, in.BatchID)
-	return map[string]any{"batch_id": p.ID, "profile_id": p.Profile.ID, "task_count": len(p.Tasks), "email_count": len(p.Brokers)}, nil
+	return p.Ask, func(context.Context) (map[string]any, error) {
+		s.active = p
+		delete(s.plans, in.BatchID)
+		return map[string]any{"batch_id": p.ID, "profile_id": p.Profile.ID, "task_count": len(p.Tasks), "email_count": len(p.Brokers)}, nil
+	}, nil
 }
 
 // configDigest covers what decides where mail goes, from which account, and what it says. Secrets

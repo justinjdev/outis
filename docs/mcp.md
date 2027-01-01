@@ -38,12 +38,28 @@ Codex supports local STDIO servers and per-tool approval settings
 same way: the server rejects form actions and sends until a batch is approved,
 and enforces that batch's scope afterward.
 
-Batches and retries are approved in Outis, not in the MCP client. `begin_batch`
-and `retry_action` only work after a person approves the preview, or the retry,
-on the Automation page of the web UI. A client that auto-approves every tool therefore cannot start a batch
-or release a retry by itself.
+### How approval works
 
-The separation has limits: the page only accepts a browser's same-origin form
+`begin_batch` and `retry_action` only work after you said yes to exactly what
+they are about to do. Outis asks you itself, in one of two places:
+
+- **A box in the chat**, when your client can show one and the whole question
+  fits in it. Claude Code shows 3 lines and hides the rest, so only short
+  questions go there. Nothing is preselected.
+- **The Automation page** of the web UI, for everything else. It shows who it
+  goes to, which of your details it gives and the whole text. Once you approved
+  it, the agent calls the tool again with the same arguments.
+
+A yes works once, for 15 minutes, and only for what was shown: a changed
+address, text or setting needs a new one. "Don't allow" ends the request. If you
+close the box, nothing happens and the request waits on the page. Text with
+characters you couldn't see is refused. No tool takes an approval as an argument (the old `approval_id` of
+`retry_action` is ignored), so a client that auto-approves every tool cannot
+start a batch or release a retry by itself.
+
+The separation has limits. The box is answered through your client, so a client
+set up to answer such boxes by itself (Claude Code's `Elicitation` hook) gives up
+the approval. The page only accepts a browser's same-origin form
 post, but an agent that can run commands or drive your browser can still approve its own
 batch. Don't give the agent a shell or browser for the same session, or keep
 those tools on a prompt in your client.
@@ -96,9 +112,8 @@ Ask **“Handle my pending removal tasks.”** The agent should:
 2. Prepare explicit task IDs, and explicit broker IDs only when you also want
    new removal emails. Show you the profile fields, destinations, and email
    drafts returned by `prepare_batch`.
-3. Ask the user to approve that preview. They approve it on the Automation page
-   in the web UI, and the agent then calls
-   `begin_batch`. Each approval starts one batch, expires after 15 minutes, and
+3. Call `begin_batch`. Outis asks you, in a box or on the Automation page
+   ([how approval works](#how-approval-works)). Each approval starts one batch, expires after 15 minutes, and
    covers only those tasks and email recipients in that profile. An approval cannot be spent by
    a different preview or after the profile or broker settings change.
 4. Open a task, inspect its text and controls, then fill/select or click using
@@ -120,14 +135,14 @@ form state live only for the current browser session.
 | Tools | Purpose |
 | --- | --- |
 | `get_status`, `list_brokers`, `list_tasks`, `get_task` | Inspect the selected profile, eligible brokers, task details, source replies, and previous attempts. Lists are paginated: `offset` and `limit` (at most 100; a larger value is clamped), and `next_offset` is present only when another page exists. `list_brokers` returns `id`, `name`, `has_email`, `website`, `opt_out_url`, `region`, `category`, `countries` and `language` for each broker; the address itself and the research notes are not part of it. |
-| `prepare_batch`, `begin_batch`, `end_batch` | Preview explicit work, start it once approved in Outis, and revoke authorization. |
+| `prepare_batch`, `begin_batch`, `end_batch` | Preview explicit work, start it once you said yes, and revoke authorization. |
 | `scan_inbox` | Read the configured inbox and classify replies for the selected owner; never archive or open links. |
 | `list_unmatched_replies` | Read-only: recent mail that looks like a reply but matched no broker, for the person to file under a broker on the Pipeline page. There is deliberately no attach tool: attaching vouches for a sender. |
 | `send_email` | Send one reviewed email through the existing sender, respecting manual mode, dry-run, cooldown, daily cap, and rate limit. The result always has `sent` and `outcome` (`submitted`, `unknown`, `skipped`, `dry_run`, `demo` or `needs_user`); when a rule stopped it, `reason` is `cooldown`, `daily_limit` or `manual_send`; `problem` explains a `needs_user`. |
 | `open_task`, `observe_page`, `get_screenshot` | Open an approved form/link and inspect the persistent browser. Opening a confirmation URL can itself perform an action. |
 | `browser_action` | `fill` a text field, choose a select option by value/text, set a checkbox/radio using `true`/`false`, or `click` a current control. No arbitrary JavaScript or selectors. |
 | `record_result` | Save `progress`, `submitted`, `needs_user`, or `unknown` with evidence against the existing task. |
-| `retry_action` | After a separate user approval, release an uncertain attempt for retry using its action key and either an approved `task_id` or `broker_id`. Accepted submissions cannot be released. |
+| `retry_action` | After a separate yes from you, release an uncertain attempt for retry using its action key and either an approved `task_id` or `broker_id`. Accepted submissions cannot be released. |
 
 ## What the interface promises
 
