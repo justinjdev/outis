@@ -496,6 +496,50 @@
             "left": {
               "type": "integer"
             },
+            "letters": {
+              "description": "Every different letter, the most common first; companies with the same one differ only in the name",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "body": {
+                    "type": "string"
+                  },
+                  "companies": {
+                    "description": "Which ones; left out for the most common letter, which every other company gets",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "count": {
+                    "description": "How many companies get it",
+                    "type": "integer"
+                  },
+                  "name": {
+                    "description": "The company this one is written to",
+                    "type": "string"
+                  },
+                  "subject": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "count",
+                  "subject",
+                  "body"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "may_have_gone": {
+              "description": "Companies left out because their letter was interrupted and may have gone. The user should check their Sent folder",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "next": {
               "description": "When the next run is expected",
               "type": "string"
@@ -503,27 +547,6 @@
             "on": {
               "description": "The user approved writing to them",
               "type": "boolean"
-            },
-            "sample": {
-              "additionalProperties": false,
-              "description": "One of the letters; the others differ only in the name",
-              "properties": {
-                "body": {
-                  "type": "string"
-                },
-                "name": {
-                  "type": "string"
-                },
-                "subject": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "name",
-                "subject",
-                "body"
-              ],
-              "type": "object"
             },
             "total": {
               "type": "integer"
@@ -541,7 +564,8 @@
             "daily_limit",
             "days",
             "kinds",
-            "details"
+            "details",
+            "letters"
           ],
           "type": "object"
         },
@@ -620,7 +644,7 @@
         },
         "sending": {
           "additionalProperties": false,
-          "description": "The latest send_letters send since this server started",
+          "description": "The latest send for this profile, running or not. The web page or another chat may have started it",
           "properties": {
             "failed": {
               "type": "integer"
@@ -631,8 +655,29 @@
             "sent": {
               "type": "integer"
             },
+            "skipped": {
+              "description": "Companies that got no letter, and why. Tell the user",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "why"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
             "status": {
               "enum": [
+                "stopping",
                 "running",
                 "completed",
                 "cancelled",
@@ -2826,7 +2871,7 @@
   },
   {
     "name": "send_letters",
-    "description": "Send the letters from get_letters. Outis asks the user first, in a box or on its Automation page. Sending then goes on in the background, one letter at a time within the daily limit, while this server runs. With stop, ends it after the letter in hand.",
+    "description": "Send the letters from get_letters. Outis asks the user first, in a box or on its Automation page. Sending then goes on in the background, one letter at a time within the daily limit, also when this app closes. With stop, ends the running send, whoever started it, after the letter in hand and takes back an approval that was not used yet.",
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": false,
@@ -2978,7 +3023,7 @@
           "type": "boolean"
         },
         "use_scheduler": {
-          "description": "Also let this computer's own scheduler do the runs, so Outis need not stay open. Only when the user wants it",
+          "description": "Also let this computer's own scheduler do the runs, so Outis itself need not be running. Only when the user wants it",
           "type": "boolean"
         }
       },
