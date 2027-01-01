@@ -308,7 +308,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	}
 	var since time.Time
 	if v := r.URL.Query().Get("since"); v != "" {
-		t, err := time.Parse("2006-01-02", v)
+		t, err := time.ParseInLocation(time.DateOnly, v, time.Local)
 		if err != nil {
 			http.Error(w, "since must be YYYY-MM-DD", http.StatusBadRequest)
 			return
