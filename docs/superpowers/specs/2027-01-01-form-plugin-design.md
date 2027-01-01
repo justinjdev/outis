@@ -1,6 +1,6 @@
 # A browser plugin that fills in opt-out forms: design
 
-Status: approved on 2027-01-01, nothing built.
+Status: approved on 2027-01-01 and built, not signed or released yet.
 
 Plan: [docs/superpowers/plans/2027-01-01-form-plugin.md](../plans/2027-01-01-form-plugin.md)
 
@@ -189,6 +189,17 @@ If the plugin is ever extended to press send, open forms in bulk or work unatten
 2. Handing over works with Outis's self-made certificate.
 3. A signed file on a GitHub release installs with a click. If not, Outis serves the file itself. This one needs the Mozilla account, so it waits for the first signed version.
 4. A tab opened from the form's tab can be told apart without permission to read all tabs. If not, the details count only for the first tab, and a form that opens another one is filled in by copying.
+
+**What Firefox allowed** (Firefox 162, 2027-01-01, a new profile driven by its test tools, on the demo):
+
+| Question | Answer |
+|---|---|
+| The permission question from the panel | Works. The panel stays open behind it, and "Open and fill" appears without loading Outis again |
+| Handing over with Outis's self-made certificate | Works, once the certificate is accepted |
+| Telling apart a tab opened from the form's tab, without permission to read all tabs | Works, also for links with `rel="noopener noreferrer"` |
+| A signed file on a GitHub release installs with a click | Not tried, it waits for the Mozilla account |
+
+Firefox gives scripts an empty `autocomplete` for values it doesn't fill in itself, such as `one-time-code`. The plugin reads the attribute instead.
 
 **Order**
 
