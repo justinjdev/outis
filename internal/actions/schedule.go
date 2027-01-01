@@ -4,10 +4,11 @@
 package actions
 
 import (
-	"errors"
+	"fmt"
 	"log"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/justinjdev/outis/internal/aireply"
 	"github.com/justinjdev/outis/internal/config"
@@ -25,7 +26,7 @@ import (
 func (e *Env) Automation(p config.NamedProfile, action string, hours int) error {
 	switch action {
 	case "enable", "install", "run":
-		if err := gateBlocked(e.CycleGated); err != nil {
+		if err := e.cycleBlocked(); err != nil {
 			return err
 		}
 	}
@@ -79,7 +80,7 @@ func AutomationRule(action string) config.Rule {
 
 // CanSchedule says why "install" would be refused, without doing it.
 func (e *Env) CanSchedule() error {
-	if err := gateBlocked(e.CycleGated); err != nil {
+	if err := e.cycleBlocked(); err != nil {
 		return err
 	}
 	_, err := e.osJob()
@@ -113,20 +114,29 @@ func notInstalled(err error) Refusal {
 // settings involved comes last. A change that starts nothing passes, so things
 // can always be turned off.
 func (e *Env) StartBlocked(before, after *config.Config) error {
+	switchedOn := after.Schedule.Enabled && !before.Schedule.Enabled || after.Schedule.SendRequests && !before.Schedule.SendRequests
+	starts := switchedOn || runsMaySend(after) && !runsMaySend(before)
 	next := *e
 	next.Cfg = after
-	starts := after.Schedule.Enabled && !before.Schedule.Enabled ||
-		after.Schedule.SendRequests && !before.Schedule.SendRequests ||
-		runsMaySend(after) && !runsMaySend(before)
-	err := gateBlocked(func() (bool, error) {
-		return next.gatedAmong(func(id string) bool {
-			return after.Schedule.SendsFor(id) && (starts || !before.Schedule.SendsFor(id))
-		})
+	who, err := next.unconfirmed(func(id string) bool {
+		return after.Schedule.SendsFor(id) && (starts || !before.Schedule.SendsFor(id))
 	})
-	if r, ok := errors.AsType[Refusal](err); ok && r.Text == confirmFirst && before.IsManualSend() {
-		return Refusal{Blocked, "Automatic runs would write to companies before you confirmed “Before your first send”. Turn off their letters first, then confirm it on the Brokers page."} // which has no such card while sending by hand
+	switch {
+	case err != nil || who == nil:
+		return err
+	case before.IsManualSend(): // the Brokers page has no such card then
+		var where []string
+		if after.Schedule.SendRequests {
+			where = append(where, "choose “Check my mailbox only” under Automation in Settings")
+		}
+		if len(after.Schedule.AllBrokers) > 0 {
+			where = append(where, "stop them on the Letters page")
+		}
+		return Refusal{Blocked, fmt.Sprintf("Automatic runs would write to companies%s before “Before your first send” is confirmed. First turn their letters off: %s. Then let Outis send by itself, and confirm it on the Brokers page.", next.forWhom(who), strings.Join(where, " and "))}
+	case switchedOn:
+		return next.confirmFirst(who, "turning on automation")
 	}
-	return err
+	return next.confirmFirst(who, "automatic runs can send")
 }
 
 // UpdateStarting is Update for a change that can start automatic letters.
@@ -148,20 +158,22 @@ func runsMaySend(c *config.Config) bool { return !c.IsManualSend() && !c.Options
 type CycleWork struct {
 	Requests   bool // writes to companies that are due
 	Mailbox    bool // looks for answers
+	Moves      bool // moves the ones it handled to another folder
 	AIReads    bool // gives them to Claude
 	AILetters  bool // sends the approved letters about them
 	FormReply  bool // sends the approved reply about web forms
 	DailyEmail bool // tells the person what waits for them
 }
 
-// WorkOf leaves out whether a mail account is connected: that is done on its
-// page, and nobody is asked again then.
+// WorkOf says what runs do once a mail account is connected, since nobody is
+// asked again then. WithoutAccount says for whom none is yet.
 func WorkOf(c *config.Config) CycleWork {
 	sends, mailbox := runsMaySend(c), len(c.ConfiguredInboxes()) > 0
 	ai := mailbox && c.AIReplies.Active()
 	return CycleWork{
 		Requests:   sends && slices.ContainsFunc(c.GetProfiles(), func(p config.NamedProfile) bool { return c.Schedule.SendsFor(p.ID) }),
 		Mailbox:    mailbox,
+		Moves:      slices.ContainsFunc(c.ConfiguredInboxes(), func(in config.InboxConfig) bool { return in.AutoArchive }),
 		AIReads:    ai,
 		AILetters:  ai && sends && approvedLetters(c),
 		FormReply:  mailbox && sends && formreply.Approved(c),
@@ -171,8 +183,22 @@ func WorkOf(c *config.Config) CycleWork {
 
 // Adds reports whether a run does something under w that it didn't under before.
 func (w CycleWork) Adds(before CycleWork) bool {
-	return w.Requests && !before.Requests || w.Mailbox && !before.Mailbox || w.AIReads && !before.AIReads ||
+	return w.Requests && !before.Requests || w.Mailbox && !before.Mailbox || w.Moves && !before.Moves || w.AIReads && !before.AIReads ||
 		w.AILetters && !before.AILetters || w.FormReply && !before.FormReply || w.DailyEmail && !before.DailyEmail
+}
+
+// WithoutAccount is the profiles that runs under c would send something for, but
+// can't, because no mail account is connected.
+func WithoutAccount(c *config.Config) []string {
+	w := WorkOf(c)
+	var ids []string
+	for _, p := range c.GetProfiles() {
+		requests := w.Requests && c.Schedule.SendsFor(p.ID)
+		if (requests || w.AILetters || w.FormReply || w.DailyEmail) && !c.EmailForProfile(p).Configured() {
+			ids = append(ids, p.ID)
+		}
+	}
+	return ids
 }
 
 func approvedLetters(c *config.Config) bool {
@@ -209,16 +235,48 @@ func SecondLetters(c *config.Config) (off []string, elsewhere bool) {
 	return off, elsewhere
 }
 
-const confirmFirst = "Confirm “Before your first send” on the Brokers page before turning on automation."
+// cycleBlocked refuses automatic runs until everyone they write for has
+// confirmed.
+func (e *Env) cycleBlocked() error {
+	if e.Cfg == nil {
+		return nil
+	}
+	who, err := e.unconfirmed(e.Cfg.Schedule.SendsFor)
+	if err != nil || who == nil {
+		return err
+	}
+	return e.confirmFirst(who, "turning on automation")
+}
 
-func gateBlocked(gated func() (bool, error)) error {
-	yes, err := gated()
-	if err != nil {
-		log.Printf("Error: not sending, because the history can't be read: %v", err)
-		return Refusal{Blocked, "Outis can’t read its history, so it won’t send anything."}
+// unconfirmed is the profiles, among those that count, that are SendGated.
+func (e *Env) unconfirmed(counts func(profileID string) bool) (ids []string, err error) {
+	for _, p := range e.Cfg.GetProfiles() {
+		if !counts(p.ID) {
+			continue
+		}
+		gated, err := e.SendGated(p.ID)
+		if err != nil {
+			log.Printf("Error: not sending, because the history can't be read: %v", err)
+			return nil, Refusal{Blocked, "Outis can’t read its history, so it won’t send anything."}
+		}
+		if gated {
+			ids = append(ids, p.ID)
+		}
 	}
-	if yes {
-		return Refusal{Blocked, confirmFirst}
+	return ids, nil
+}
+
+func (e *Env) confirmFirst(who []string, before string) Refusal {
+	return Refusal{Blocked, fmt.Sprintf("Confirm “Before your first send” on the Brokers page%s before %s.", e.forWhom(who), before)}
+}
+
+// forWhom names the profiles where there are several to confuse them with.
+func (e *Env) forWhom(ids []string) string {
+	switch {
+	case len(e.Cfg.GetProfiles()) < 2:
+		return ""
+	case len(ids) == 1:
+		return " for profile “" + ids[0] + "”"
 	}
-	return nil
+	return " for profiles “" + strings.Join(ids, "”, “") + "”"
 }

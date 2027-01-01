@@ -566,7 +566,8 @@ func TestQuestionsSayWhatRunsDo(t *testing.T) {
 	const none, nothing = "send no new requests", "nothing to do now: no mailbox"
 	const again = "may then write again to a company that already answered"
 	const elsewhere = "outside Texas law it only waits where you replied yourself"
-	all := []string{reach, mailbox, claude, letters, form, daily, none, nothing, again, elsewhere, "Off then"}
+	const moves, account = "move handled answers to another folder", "No mail account is connected yet, so none of these emails go out"
+	all := []string{moves, account, reach, mailbox, claude, letters, form, daily, none, nothing, again, elsewhere, "Off then"}
 	texas := func(cfg *config.Config) {
 		for i := range cfg.Profiles {
 			cfg.Profiles[i].Country, cfg.Profiles[i].State = "US", "TX"
@@ -598,6 +599,8 @@ func TestQuestionsSayWhatRunsDo(t *testing.T) {
 		{"the setting behind it", []func(*config.Config){full}, set("schedule.enabled", "true"), []string{mailbox, claude, letters, form, daily, none}},
 		{"computer, everything", []func(*config.Config){full, sends, texas, approve("overdue")}, m{"automation": "computer"}, []string{reach, mailbox, claude, letters, form, daily}},
 		{"everything, outside Texas", []func(*config.Config){full, sends, approve("overdue")}, m{"automation": "computer"}, []string{reach, mailbox, claude, letters, form, daily, again, elsewhere}},
+		{"moving answers", []func(*config.Config){full}, set("inbox.auto_archive", "true"), []string{mailbox, moves, claude, letters, form, daily, none}},
+		{"no mail account", []func(*config.Config){full, func(cfg *config.Config) { cfg.Email = config.EmailConfig{} }}, m{"automation": "app"}, []string{mailbox, claude, letters, form, daily, none, account}},
 		{"only the appeal letter", []func(*config.Config){full, texas}, set("schedule.send_requests", "true"), []string{reach, mailbox, claude, letters, form, daily, again, "Off then: the letter about a missed deadline."}},
 		{"no mailbox", nil, m{"automation": "app"}, []string{nothing}},
 		{"no mailbox, by setting", nil, set("schedule.enabled", "true"), []string{nothing}},

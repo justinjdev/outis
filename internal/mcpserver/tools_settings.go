@@ -568,6 +568,13 @@ func runNotes(e *actions.Env, after *config.Config, more, guardOff bool) ([]stri
 	if more {
 		notes = append(notes, workNote(does)...)
 	}
+	if none := actions.WithoutAccount(after); len(none) > 0 && (more || does.Requests) {
+		who := ""
+		if len(none) < len(after.GetProfiles()) {
+			who = " for " + strings.Join(none, ", ")
+		}
+		notes = append(notes, "No mail account is connected"+who+" yet, so none of these emails go out"+who+" until then.")
+	}
 	off, elsewhere := actions.SecondLetters(after)
 	if guardOff || more && does.Requests && (len(off) > 0 || elsewhere) {
 		if len(off) > 0 {
@@ -590,6 +597,7 @@ func workNote(w actions.CycleWork) []string {
 		what string
 	}{
 		{w.Mailbox, "check your mailbox"},
+		{w.Moves, "move handled answers to another folder"},
 		{w.AIReads, "give the answers to Claude"},
 		{w.AILetters, "send companies the letters you approved"},
 		{w.FormReply, "send companies your approved reply about web forms"},

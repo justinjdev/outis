@@ -316,26 +316,82 @@ func TestStartBlockedInAnyOrder(t *testing.T) {
 	}
 }
 
+// Only one of two people has confirmed: the refusal says who hasn't.
+func TestStartBlockedNamesTheProfile(t *testing.T) {
+	e := testEnv(t)
+	setup := func(change func(*config.Config)) {
+		t.Helper()
+		if err := e.Update(func(c *config.Config) error {
+			sam := config.NamedProfile{ID: "sam", Profile: pat()}
+			c.Profiles = []config.NamedProfile{c.Profiles[0], sam}
+			c.Email = config.EmailConfig{From: "a@example.org", SMTP: config.SMTPConfig{Host: "127.0.0.1", Port: 1}}
+			c.Options.NoticesSeen = []string{SendGateID(config.DefaultProfileID)}
+			c.Options.SendMode, c.Options.DryRun = "", false
+			c.Schedule = config.Schedule{Enabled: true, SendRequests: true}
+			change(c)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refused := func(err error, want ...string) {
+		t.Helper()
+		for _, w := range append(want, "“sam”") {
+			if refusal(err) != Blocked || !strings.Contains(err.Error(), w) {
+				t.Errorf("no %q in: %v", w, err)
+			}
+		}
+		if err != nil && strings.Contains(err.Error(), "default") {
+			t.Errorf("names someone who confirmed: %v", err)
+		}
+	}
+	setup(func(c *config.Config) { c.Options.DryRun = true })
+	refused(e.ChangeSettings([]Setting{{"options.dry_run", "false"}}), "before automatic runs can send")
+	refused(e.Automation(e.Cfg.Profiles[0], "run", 0))
+	setup(func(c *config.Config) { c.Options.SendMode = "manual" })
+	refused(e.ChangeSettings([]Setting{{"options.send_mode", "smtp"}}), "Check my mailbox only")
+	setup(func(c *config.Config) {
+		c.Options.SendMode, c.Schedule.SendRequests, c.Schedule.AllBrokers = "manual", false, []string{"sam"}
+	})
+	refused(e.ChangeSettings([]Setting{{"options.send_mode", "smtp"}}), "stop them on the Letters page")
+}
+
+func TestWithoutAccount(t *testing.T) {
+	account := config.EmailConfig{SMTP: config.SMTPConfig{Host: "127.0.0.1"}}
+	c := &config.Config{
+		Profiles: []config.NamedProfile{{ID: "pat", Profile: pat(), Mail: &config.MailConfig{Email: &account}}, {ID: "sam", Profile: pat()}},
+		Schedule: config.Schedule{AllBrokers: []string{"pat"}},
+	}
+	if got := WithoutAccount(c); got != nil {
+		t.Errorf("nothing is sent for sam: %v", got)
+	}
+	c.Schedule.SendRequests = true
+	if got := WithoutAccount(c); !slices.Equal(got, []string{"sam"}) {
+		t.Errorf("got %v", got)
+	}
+}
+
 func TestWorkOf(t *testing.T) {
 	all := config.Config{
 		Profiles:  []config.NamedProfile{{ID: "default", Profile: pat()}},
 		Options:   config.Options{FormReplyApproved: formreply.Digest()},
 		Schedule:  config.Schedule{SendRequests: true},
-		Inbox:     config.InboxConfig{Enabled: true, Email: "a@example.org"},
+		Inbox:     config.InboxConfig{Enabled: true, Email: "a@example.org", AutoArchive: true},
 		AIReplies: config.AIReplies{On: true, APIKey: "made-up", Letters: []string{aireply.Digest("appeal")}},
 	}
 	for name, c := range map[string]struct {
 		change func(*config.Config)
 		want   CycleWork
 	}{
-		"everything":     {func(*config.Config) {}, CycleWork{true, true, true, true, true, true}},
-		"by hand":        {func(c *config.Config) { c.Options.SendMode = "manual" }, CycleWork{Mailbox: true, AIReads: true}},
-		"test run":       {func(c *config.Config) { c.Options.DryRun = true }, CycleWork{Mailbox: true, AIReads: true}},
+		"everything":     {func(*config.Config) {}, CycleWork{true, true, true, true, true, true, true}},
+		"by hand":        {func(c *config.Config) { c.Options.SendMode = "manual" }, CycleWork{Mailbox: true, Moves: true, AIReads: true}},
+		"test run":       {func(c *config.Config) { c.Options.DryRun = true }, CycleWork{Mailbox: true, Moves: true, AIReads: true}},
 		"no mailbox":     {func(c *config.Config) { c.Inbox.Enabled = false }, CycleWork{Requests: true}},
-		"no key":         {func(c *config.Config) { c.AIReplies.APIKey = "" }, CycleWork{Requests: true, Mailbox: true, FormReply: true}},
-		"no letters":     {func(c *config.Config) { c.AIReplies.Letters = []string{"old"} }, CycleWork{true, true, true, false, true, true}},
-		"no requests":    {func(c *config.Config) { c.Schedule.SendRequests = false }, CycleWork{false, true, true, true, true, true}},
-		"no daily email": {func(c *config.Config) { c.AIReplies.NoDailyEmail = true }, CycleWork{true, true, true, true, true, false}},
+		"no key":         {func(c *config.Config) { c.AIReplies.APIKey = "" }, CycleWork{Requests: true, Mailbox: true, Moves: true, FormReply: true}},
+		"no letters":     {func(c *config.Config) { c.AIReplies.Letters = []string{"old"} }, CycleWork{true, true, true, true, false, true, true}},
+		"nothing moved":  {func(c *config.Config) { c.Inbox.AutoArchive = false }, CycleWork{true, true, false, true, true, true, true}},
+		"no requests":    {func(c *config.Config) { c.Schedule.SendRequests = false }, CycleWork{false, true, true, true, true, true, true}},
+		"no daily email": {func(c *config.Config) { c.AIReplies.NoDailyEmail = true }, CycleWork{true, true, true, true, true, true, false}},
 	} {
 		cfg := all.Clone()
 		c.change(cfg)
