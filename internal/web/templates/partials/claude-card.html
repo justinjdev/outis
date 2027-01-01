@@ -1,0 +1,55 @@
+{{- /* Copyright the Delistd contributors. SPDX-License-Identifier: MIT */ -}}
+<div class="card p-6" id="claude" translate="no" lang="en">
+    <div class="flex items-center gap-3 mb-6">
+        {{icon "link" "w-5 h-5 text-muted flex-shrink-0"}}
+        <div>
+            <h2 class="font-display text-lg font-semibold text-primary">Use Outis from Claude</h2>
+            <p class="text-sm text-muted">Ask Claude instead of clicking through these pages. Experimental</p>
+        </div>
+    </div>
+    <div class="space-y-4">
+        {{if .Problem}}<div class="alert alert-warning">Claude can’t connect to this Outis: {{.Problem}}.</div>
+        {{else}}<p class="emph">Claude can connect, as long as Outis is running.</p>{{end}}
+
+        <div class="note">
+            <p>Outis must be running whenever you use it from Claude. Claude doesn’t start it.</p>
+            <p class="mt-2">What Claude reads here goes to Anthropic under your own Claude account: your profile, the letters and the companies’ replies. Your details are not taken out first.</p>
+            <p class="mt-2">Claude can’t send anything without your yes. Outis asks you itself, in a box in the chat or on its Automation page. If you set Claude to answer such questions by itself, you give that up. Claude Code can also run other commands on your computer, so read what it asks to run.</p>
+        </div>
+
+        {{if .Here}}
+        {{if .Away}}<p class="note">Outis answers your network, so it may not run on the computer you are using now. The next two are for a Claude on the same computer as Outis.</p>{{end}}
+        {{if .Line}}
+        <div>
+            <h3 class="emph">Claude Code</h3>
+            <p class="note mb-2">Paste this line into a terminal once, then open a new chat and ask “What needs me in Outis?”</p>
+            {{template "partials/copy-line.html" .Line}}
+        </div>
+        {{end}}
+        <div>
+            <h3 class="emph">Claude desktop app</h3>
+            {{if .File}}
+            <p class="note">Download <a href="{{.FileURL}}" class="link">{{.File}}</a> and double-click it. Claude then asks whether to install it. The program inside isn’t signed, so your computer may warn you about it.</p>
+            {{if or .Config .Profile}}<p class="note mt-2">In the extension’s settings, enter{{if .Config}} this as the settings file: <code class="break-all">{{.Config}}</code>{{end}}{{if and .Config .Profile}}, and{{end}}{{if .Profile}} this as the profile: <code class="break-all">{{.Profile}}</code>{{end}}</p>{{end}}
+            {{else}}
+            <p class="note">You install it by double-clicking a file that comes with each release. This Outis was built from source, so it has none of its own. See the <a href="{{.ReleasesURL}}" target="_blank" rel="noopener noreferrer" class="link">releases</a>.</p>
+            {{end}}
+        </div>
+        {{end}}
+
+        {{if .Away}}
+        <p class="note">{{if .Container}}This Outis runs in a container, where the Claude on your computer can’t start its program directly.{{else}}If Outis runs in a container or on another computer, use this instead.{{end}} The extension for the Claude desktop app works only with an Outis on the same computer.</p>
+        <div>
+            <h3 class="emph">Claude Code, with Outis in Docker</h3>
+            <p class="note mb-2">Paste this on the computer that runs Docker, with the name of the container in place of <code>&lt;container&gt;</code>.</p>
+            {{template "partials/copy-line.html" .DockerLine}}
+        </div>
+        {{if not .Docker}}
+        <div>
+            <h3 class="emph">Claude Code, with Outis on Proxmox</h3>
+            <p class="note">Follow the <a href="https://github.com/justinjdev/outis/blob/outis/docs/mcp.md#proxmox" target="_blank" rel="noopener noreferrer" class="link">Proxmox section of docs/mcp.md</a>.</p>
+        </div>
+        {{end}}
+        {{end}}
+    </div>
+</div>

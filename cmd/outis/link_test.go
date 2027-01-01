@@ -103,6 +103,28 @@ func TestLinkReplacesOnlyADeadSocket(t *testing.T) {
 	}
 }
 
+func TestLinkSaysWhenItNoLongerAnswers(t *testing.T) {
+	config := filepath.Join(shortDir(t), "config.yaml")
+	l, err := startLink(mcpserver.Options{ConfigPath: config})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.close()
+	if err := l.problem(); err != nil {
+		t.Errorf("while it listens: %v", err)
+	}
+	if err := os.Remove(linkPath(config)); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.problem(); err == nil || !strings.Contains(err.Error(), "Restart Outis") {
+		t.Errorf("without its file: %v", err)
+	}
+	l.close()
+	if l.problem() == nil {
+		t.Error("closed, and it says nothing")
+	}
+}
+
 // An Outis that closes must not take away the socket of one that took over.
 func TestLinkLeavesAnothersFile(t *testing.T) {
 	config := filepath.Join(shortDir(t), "config.yaml")

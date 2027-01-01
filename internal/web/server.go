@@ -43,6 +43,8 @@ type Server struct {
 	HTTPS          bool     // serve's --https: encrypt with a certificate of its own (https.go)
 	RedirectPort   int      // serve's --redirect-port: plain HTTP here leads to HTTPS; 0 is off
 	AllowedHosts   []string // serve's --allowed-hosts / OUTIS_ALLOWED_HOSTS; "*" allows any Host
+	// ClaudeLink says why assistants can't connect to this Outis, nil when they can.
+	ClaudeLink func() error
 
 	// State shared with the handlers. config and brokerDB are swapped whole,
 	// so read them through getConfig and brokers.
@@ -80,7 +82,8 @@ type Server struct {
 	installOS    func(schedule.Job) error
 	removeOS     func() error
 
-	newAsker func(key string) aireply.Asker // replaced in tests
+	newAsker   func(key string) aireply.Asker // replaced in tests
+	claudeHost func() claudeHost              // likewise
 }
 
 // NewServer wires a server around an already loaded config, broker list,
@@ -107,6 +110,7 @@ func NewServer(port int, cfg *config.Config, configPath string, brokerDB *broker
 		installOS:       schedule.Install,
 		removeOS:        schedule.Remove,
 		newAsker:        func(key string) aireply.Asker { return aireply.NewClaude(key) },
+		claudeHost:      thisClaudeHost,
 	}
 	s.config.Store(cfg)
 	s.brokerDB.Store(brokerDB)

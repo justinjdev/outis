@@ -153,6 +153,8 @@
         {{endcard}}
         {{end}}
 
+        {{template "partials/claude-card.html" .Claude}}
+
         {{with .Automation}}
         {{section "clock" "Automation" (or (and .Sends (print "Send due requests and check the inbox " .Every ", for every profile")) .Every) "automation"}}
             {{if .Legacy}}<p class="alert alert-warning mb-4" role="status" translate="no" lang="en">An OS schedule from an older version, under its old name, is still set up. Use <strong>Schedule with my OS</strong> below to replace it.</p>{{end}}

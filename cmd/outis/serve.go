@@ -125,7 +125,7 @@ func runServeWith(port int, listen string, allowedHostsRaw string, opts serveOpt
 	warnPlainNetwork(os.Stdout, listen, opts.https)
 
 	mcpserver.Version = version
-	assistants, err := startLink(mcpserver.Options{
+	assistants, linkErr := startLink(mcpserver.Options{
 		ConfigPath: configPath, BrokerPath: brokerFile, Store: store, Jobs: server.Jobs(),
 		OpenPage: func(page string) (string, bool, error) {
 			url, here := server.PageURL(page)
@@ -135,8 +135,14 @@ func runServeWith(port int, listen string, allowedHostsRaw string, opts serveOpt
 			return url, here && web.ShowPage(url), nil
 		},
 	})
-	if err != nil {
-		fmt.Printf("⚠️  AI assistants can't connect to this Outis: %v\n", err)
+	if linkErr != nil {
+		fmt.Printf("⚠️  AI assistants can't connect to this Outis: %v\n", linkErr)
+	}
+	server.ClaudeLink = func() error {
+		if assistants == nil {
+			return linkErr
+		}
+		return assistants.problem()
 	}
 
 	shutdown := func() {

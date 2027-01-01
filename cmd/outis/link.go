@@ -161,6 +161,17 @@ func (l *link) serve(conn net.Conn) {
 	_ = s.MCP.Run(l.ctx, &mcp.IOTransport{Reader: io.NopCloser(in), Writer: stallGuard{conn}}) // ends when either side closes
 }
 
+// problem says why no assistant can connect any more, nil when one can.
+func (l *link) problem() error {
+	if l.ctx.Err() != nil {
+		return errors.New("Outis is closing")
+	}
+	if now, err := os.Lstat(l.path); err != nil || !os.SameFile(now, l.file) {
+		return fmt.Errorf("its file %s was removed or replaced. Restart Outis", l.path)
+	}
+	return nil
+}
+
 // close stops listening and ends the connections. Sends they started go on.
 func (l *link) close() {
 	l.stop()

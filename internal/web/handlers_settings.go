@@ -293,6 +293,7 @@ func (s *Server) renderSettings(w http.ResponseWriter, r *http.Request, extra ma
 		"Scopes":      scopeChoices(cfg),
 		"RegionNote":  actions.RegionNoteFor(s.brokers(), cfg, s.activeProfile(r).Country),
 		"Passphrase":  s.passphraseView(cfg),
+		"Claude":      s.claudeCard(cfg, s.activeProfile(r)),
 	}
 	data["InboxFolders"], data["InboxAutoArchive"] = inboxFolderFields(cfg)
 	if cfg != nil {

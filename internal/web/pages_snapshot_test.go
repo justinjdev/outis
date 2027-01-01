@@ -143,6 +143,10 @@ func snapshotServer(t *testing.T) (*Server, map[string]int64) {
 	t.Helper()
 	time.Local = time.UTC
 	s := smokeServer(t)
+	s.ClaudeLink = func() error { return nil }
+	s.claudeHost = func() claudeHost {
+		return claudeHost{program: "/opt/outis/outis", defaultConfig: s.configPath, goos: "linux", goarch: "amd64"}
+	}
 	s.brokers().Brokers = nil
 	cats := []string{"people-search", "marketing", "credit", "requires-id"}
 	regions := []string{"us", "eu", "global"}
