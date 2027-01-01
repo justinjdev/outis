@@ -96,10 +96,9 @@ func (s *Server) startCycle() bool {
 			return
 		}
 		args := []string{"auto", "--once", "--config", s.configPath}
-		pass := ""
-		if cfg := s.getConfig(); cfg != nil && cfg.PassphraseProtected {
-			pass = config.HeldPassphrase()
-		}
+		// whatever the loaded config says: the run reads the file, which another
+		// process may have protected since
+		pass := config.HeldPassphrase()
 		if pass != "" {
 			args = append(args, "--passphrase-stdin")
 		}
