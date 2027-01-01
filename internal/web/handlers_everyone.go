@@ -11,13 +11,6 @@ import (
 	"github.com/justinjdev/outis/internal/config"
 )
 
-func (s *Server) everyoneRows(profileID string) (rows []BrokerWithStatus) {
-	_ = s.read(func(e *actions.Env) (err error) { rows, err = e.EveryoneRows(profileID); return err })
-	return rows
-}
-
-func written(b BrokerWithStatus) bool { return actions.Written(b) }
-
 // handleLettersEveryone starts or stops writing to every other broker for the
 // active profile. A start counts only for the letters the page stood for.
 func (s *Server) handleLettersEveryone(w http.ResponseWriter, r *http.Request) {

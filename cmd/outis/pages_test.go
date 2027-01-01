@@ -238,7 +238,7 @@ func secureRelay(t *testing.T, relay *smtptest.Relay, password string) int {
 // The person types the passphrase into the page Claude's own server started;
 // then that server can send, and no tool ever returned the secrets.
 func TestPassphraseOnTheStartedPageLetsSendEmailWork(t *testing.T) {
-	const passphrase, password = "made-up passphrase", "made-up-password"
+	const passphrase, password = "made-up passphrase", "made-up-password" //nolint:gosec // not real
 	relay := smtptest.Start(t)
 	e := newCLIEnv(t, relayConfig(relay, ""))
 	t.Cleanup(func() { config.SetPassphrase("") })
@@ -325,7 +325,7 @@ func TestPassphraseOnTheStartedPageLetsSendEmailWork(t *testing.T) {
 	if failed || address == "" || strings.HasPrefix(address, running) {
 		t.Fatalf("open_page: %v", opened)
 	}
-	resp, err := http.PostForm(address, url.Values{"passphrase": {passphrase}})
+	resp, err := http.PostForm(address, url.Values{"passphrase": {passphrase}}) //nolint:gosec // the page this test started
 	if err != nil {
 		t.Fatal(err)
 	}

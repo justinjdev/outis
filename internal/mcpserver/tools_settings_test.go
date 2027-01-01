@@ -141,8 +141,8 @@ func (c *settingsClient) outside(t *testing.T, change func(*config.Config)) {
 
 func set(pairs ...string) m {
 	var all []any
-	for i := 0; i < len(pairs); i += 2 {
-		all = append(all, map[string]any{"name": pairs[i], "value": pairs[i+1]})
+	for pair := range slices.Chunk(pairs, 2) {
+		all = append(all, map[string]any{"name": pair[0], "value": pair[1]})
 	}
 	return m{"settings": all}
 }

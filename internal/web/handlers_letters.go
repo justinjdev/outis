@@ -21,13 +21,6 @@ type letter struct {
 
 func inUS(p config.NamedProfile) bool { return actions.InUS(p) }
 
-func (s *Server) operatorRows(profileID string) (rows []BrokerWithStatus, err error) {
-	err = s.read(func(e *actions.Env) (err error) { rows, err = e.OperatorRows(profileID); return err })
-	return rows, err
-}
-
-func canWrite(b BrokerWithStatus) bool { return actions.CanWrite(b) }
-
 func lettersBlock(cfg *config.Config, p config.NamedProfile) string {
 	return actions.LettersBlock(cfg, p)
 }

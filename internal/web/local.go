@@ -145,8 +145,9 @@ func (s *Server) answerCheck(address string, next http.Handler) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		_, _ = io.WriteString(w, addressProof(secret, address))
+		_, _ = io.WriteString(w, addressProof(secret, address)) //nolint:gosec // hex, not markup
 	})
 }
 

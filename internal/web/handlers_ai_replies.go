@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -22,10 +21,6 @@ import (
 const (
 	aiReadTimeout = 2 * time.Minute // for one mailbox check; the rest waits for the next
 	aiLogSize     = 100
-
-	// How long a letter Outis or the person sent keeps a company off "Needs
-	// you". The law gives a company 60 days for an appeal.
-	aiAnswerTime = 60 * 24 * time.Hour
 )
 
 // holdMail makes sure no send or automatic run shares the mailbox until
@@ -285,50 +280,4 @@ func (s *Server) handleReplyLeave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.Redirect(w, r, "/replies", http.StatusSeeOther)
-}
-
-// aiStandings are the decisions that change where a company stands on Home, by
-// company: one that waits for the person, else the last that was answered or
-// left.
-func (s *Server) aiStandings(profileID string) (map[string]history.AIReview, error) {
-	out := map[string]history.AIReview{}
-	if s.historyStore == nil {
-		return out, nil
-	}
-	reviews, err := s.historyStore.AIReviews(profileID, "", -1)
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range reviews { // newest first
-		have, ok := out[r.BrokerID]
-		switch r.State {
-		case history.AIWaiting:
-			if have.State != history.AIWaiting {
-				out[r.BrokerID] = r
-			}
-		case history.AISent, history.AILeft:
-			if !ok {
-				out[r.BrokerID] = r
-			}
-		}
-	}
-	return out, nil
-}
-
-// aiStanding is where review puts a company that otherwise stands at group.
-func aiStanding(review history.AIReview, req *history.Record, now time.Time, group, note, href string) (string, string, string) {
-	switch {
-	case review.State == history.AIWaiting:
-		what := review.Summary
-		if what == "" {
-			what = "Sent a reply for you to read"
-		}
-		return groupYou, what, "/replies#r" + strconv.FormatInt(review.ResponseID, 10)
-	case group != groupYou || req == nil || review.UpdatedAt.Before(req.SentAt):
-	case review.State == history.AISent && now.Sub(review.UpdatedAt) < aiAnswerTime:
-		return groupWaiting, aiDid(review) + " " + review.UpdatedAt.Format(noteDay), ""
-	case review.State == history.AILeft && req.PipelineStatus == history.PipelineRejected:
-		return groupWaiting, "It said no, and you left it", ""
-	}
-	return group, note, href
 }
