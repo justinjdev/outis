@@ -1,6 +1,6 @@
 # Running Outis from Claude: design
 
-Status: approved on 2026-12-31, being built. Changed the same day at the user's direction: the running Outis does all the work and Claude only connects to it (see "How Claude connects").
+Status: approved and built on 2026-12-31, experimental. Not tried yet: the Claude desktop app with the extension file, and Windows. Changed the same day at the user's direction: the running Outis does all the work and Claude only connects to it (see "How Claude connects").
 
 Plan: [docs/superpowers/plans/2026-12-31-claude-interface.md](../plans/2026-12-31-claude-interface.md)
 

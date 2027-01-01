@@ -278,11 +278,11 @@ From wave 1:
 
 **Files:** create `internal/mcpserver/journey_test.go`, `internal/mcpserver/hostile_test.go`; modify the spec's status.
 
-- [ ] Test: setup, letters, a yes, sent letters, incoming replies, an answer, a changed setting, all through the tools on made-up data.
-- [ ] Test: walk every tool. No result holds a planted password, key or passphrase, and no input takes one.
-- [ ] Test: hostile replies asking to send, change an address, raise a limit or file themselves under another company. Nothing happens without the box, and the box shows the truth.
-- [ ] By hand in Claude Code with `outis mcp --demo`, then the web pages on the same data.
-- [ ] Full check, merge, push. It stays marked experimental.
+- [x] Test: setup, letters, a yes, sent letters, incoming replies, an answer, a changed setting, all through the tools on made-up data.
+- [x] Test: walk every tool. No result holds a planted password, key or passphrase, and no input takes one.
+- [x] Test: hostile replies asking to send, change an address, raise a limit or file themselves under another company. Nothing happens without the box, and the box shows the truth.
+- [x] By hand in Claude Code with `outis mcp --demo`, then the web pages on the same data.
+- [x] Full check, merge, push. It stays marked experimental.
 
 ## Not checked yet
 

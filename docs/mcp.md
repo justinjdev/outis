@@ -352,7 +352,8 @@ This feature is experimental. Known limits:
   `cross-platform` job), starts `outis mcp --demo` as a real process over stdio
   and checks that stdout carries only JSON-RPC, and runs a second client against
   it (the `mcp-interop` job: the official MCP Inspector CLI and the TypeScript SDK,
-  independent of the Go SDK the server uses). Codex is also tried by hand. Not
+  independent of the Go SDK the server uses). Codex is also tried by hand, and
+  Claude Code 2.1.358 with a running Outis and made-up data. Not
   covered: real broker forms, Claude Code and other clients in CI (clients that
   need a model are tried by hand), and the Windows and macOS runs of the second
   client (it runs on Linux only).
