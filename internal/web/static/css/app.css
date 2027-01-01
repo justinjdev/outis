@@ -62,6 +62,8 @@ button:active, .btn:active { transform: translateY(1px); }
 @media (max-width: 40rem) { .btn { white-space: normal; text-align: center; line-height: 1.25; padding-block: 8px; } }
 /* Full-width buttons wrap at any screen size: they also sit in narrow side columns. */
 .btn.w-full { white-space: normal; line-height: 1.25; }
+/* So do those in a row that wraps: a button moves to the next line before its label breaks. */
+:is(.cluster, .flex-wrap) > .btn, :is(.cluster, .flex-wrap) > form > .btn { white-space: normal; text-align: center; line-height: 1.25; }
 .btn-primary { background: var(--accent-solid); color: var(--accent-ink); }
 .btn-primary:hover { background: var(--accent-solid-hover); }
 .btn-secondary { background: transparent; color: var(--accent); border-color: var(--accent); }
@@ -146,6 +148,7 @@ summary { min-height: 24px; }
 .setup-step.done { color: var(--text-secondary); }
 .setup-step.done .setup-step-n { background: var(--bg-elevated); border-color: var(--border); color: var(--success); }
 @media (max-width: 40rem) {
+    .setup-step.current { white-space: normal; }
     .setup-step:not(.current) .setup-step-l { display: none; }
     .setup-steps:not(:has(.current)) { flex-direction: column; gap: 10px; }
     .setup-steps:not(:has(.current)) .setup-step-l { display: inline; }
