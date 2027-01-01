@@ -1,6 +1,8 @@
 # A browser plugin that fills in opt-out forms: design
 
-Status: main choices agreed on 2027-01-01, nothing built. The text of this document still needs the user's OK before a plan is written.
+Status: approved on 2027-01-01, nothing built.
+
+Plan: [docs/superpowers/plans/2027-01-01-form-plugin.md](../plans/2027-01-01-form-plugin.md)
 
 ## Why
 
@@ -137,7 +139,7 @@ It looks at each visible, empty field, in this order:
 - It doesn't overwrite what is already there, and doesn't shorten a value that is too long.
 - A date of birth split over several fields is left to you in the first version.
 
-**Advertising ID.** The first version recognizes such a field only to leave it alone, and says "copy it from Outis if you want to give it". The sheet never hands the ID to the plugin. Another session is adding a Forms section for companies that know people only by that ID, where you copy it by hand. If the plugin supports those later, it gets its own button there, and warns before putting an ID on a form that already has your name.
+**Advertising ID.** The first version recognizes such a field only to leave it alone, and says "copy it from Outis if you want to give it". The sheet never hands the ID to the plugin. The Forms page has a section for companies that know people only by that ID, where you copy it by hand, and their sheets show no "Open and fill". If the plugin supports those later, it gets its own button there, and warns before putting an ID on a form that already has your name.
 
 **Corrections per site** come in the second version, as an optional field in `data/brokers.yaml`: which field is which, and which to leave alone. Each is written only after someone has read that page. They are data, not code, and travel with the company list.
 
@@ -153,7 +155,7 @@ It looks at each visible, empty field, in this order:
 | A bad version of the plugin | It can't load code from elsewhere. Mozilla signs each version. Whoever holds the Mozilla account can publish one, so that account needs two-step login |
 | Someone on the home network reads Outis's pages | Nothing new, but without `--https` the sheet crosses the network readable, as it does today |
 
-It asks Firefox for `activeTab`, `scripting`, `storage`, and the one address of your Outis. No history, no list of tabs, no access to all sites. It makes no connections of its own and has no statistics.
+It asks Firefox for `activeTab`, `scripting`, `storage`, `alarms` (to forget details after an hour), and the one address of your Outis. No history, no list of tabs, no access to all sites. It makes no connections of its own and has no statistics.
 
 If the plugin is ever extended to press send, open forms in bulk or work unattended, that is a new decision for the user.
 
@@ -161,7 +163,7 @@ If the plugin is ever extended to press send, open forms in bulk or work unatten
 
 - **Signing.** Release Firefox installs only plugins signed by Mozilla. You upload each version to addons.mozilla.org as self-distributed, which means signed but not listed in the store. Mozilla checks it automatically, may also review it by hand later, and returns the signed `.xpi` file.
 - **Installing.** The signed file is attached to a GitHub release, and the Forms page in Outis links to it. You click it and say yes to Firefox.
-- **Updating.** The plugin names an update address (`update_url`) that holds a small list of versions (`updates.json`). Firefox checks it by itself and installs a newer signed file. Both must be on HTTPS. An installed plugin can't learn of a new update address by itself, so this one has to be right in the first signed version.
+- **Updating.** The plugin names an update address (`update_url`) that holds a small list of versions. That is `extension/updates.json` on the `outis` branch, read from `raw.githubusercontent.com`. GitHub's "latest release" address can't be used: the Proxmox line needs that one for Outis itself, so plugin releases are never marked as latest. Firefox checks it by itself and installs a newer signed file. Both must be on HTTPS. An installed plugin can't learn of a new update address by itself, so this one has to be right in the first signed version.
 - That check is a new row for "What leaves your machine" in [security.md](../../security.md): GitHub sees your IP address. It holds nothing about you.
 - It has its own version number, because most Outis releases won't change it.
 - **Only the user can do this:** make the Mozilla developer account and accept its terms. Each version is uploaded by hand at first. Signing from the release workflow comes later and would need a secret there.
@@ -185,8 +187,8 @@ If the plugin is ever extended to press send, open forms in bulk or work unatten
 
 1. Firefox's permission question works from the panel. If not, connecting gets a small page of its own.
 2. Handing over works with Outis's self-made certificate.
-3. A signed file on a GitHub release installs with a click, and Firefox follows GitHub's redirect to the update address. If not, Outis serves the file itself, and the update address moves to a plain file in the repository.
-4. A tab opened from the form's tab can be told apart without permission to read all tabs.
+3. A signed file on a GitHub release installs with a click. If not, Outis serves the file itself. This one needs the Mozilla account, so it waits for the first signed version.
+4. A tab opened from the form's tab can be told apart without permission to read all tabs. If not, the details count only for the first tab, and a form that opens another one is filled in by copying.
 
 **Order**
 
