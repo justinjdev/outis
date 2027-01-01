@@ -10,6 +10,8 @@
 # It shows what it is going to make and asks first. To choose something else, put
 # the setting in front, such as OUTIS_STORAGE=local-zfs bash -c ...
 #   OUTIS_ID, OUTIS_NAME, OUTIS_STORAGE, OUTIS_BRIDGE, and OUTIS_YES=1 to not ask
+#   OUTIS_CLAUDE_KEY='ssh-ed25519 AAAA...' lets Claude on your own computer connect
+#   over SSH with that key, another key replaces it, and OUTIS_CLAUDE_KEY=off ends it
 # No grep -q behind a pipe: with pipefail it can end the pipe early and look like
 # "not found".
 set -euo pipefail
@@ -135,11 +137,176 @@ install_outis() {
 	pct exec "$ID" -- rm -rf /root/outis-install
 }
 
+# check_key takes the public key apart into KEY, which has no comment any more.
+# What it refuses is never shown, because it may be a secret.
+check_key() {
+	local LC_ALL=C given=$1
+	local form='^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-(ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com) ([A-Za-z0-9+/]+=*)( .*)?$'
+	case $given in
+	"") die "OUTIS_CLAUDE_KEY is empty. Put the line from your .pub file in it, or off." ;;
+	*"PRIVATE KEY"* | *PuTTY-User-Key-File*) die "that is a private key. It is now in the history of this shell, so make a new pair, and give the line from the file that ends in .pub." ;;
+	*[[:cntrl:]]*) die "OUTIS_CLAUDE_KEY must be one line, the one from your .pub file." ;;
+	esac
+	[[ $given =~ $form ]] || die "OUTIS_CLAUDE_KEY is not a public SSH key. Give the whole line from your .pub file, with nothing in front of it."
+	KEY="${BASH_REMATCH[1]} ${BASH_REMATCH[4]}"
+	KEY_PRINT=$(ssh-keygen -lf - <<<"$KEY" 2>/dev/null | awk '{print $2}') || true
+	[ -n "$KEY_PRINT" ] || die "the key in OUTIS_CLAUDE_KEY is damaged. Copy the whole line from your .pub file."
+}
+
+# in_container runs one of the two functions below in the container.
+in_container() {
+	pct exec "$ID" -- bash -c "set -euo pipefail
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+$(declare -f claude_on claude_off)
+\"\$@\"" outis "$@"
+}
+
+# claude_on lets in the key $1, only as outis and only for /opt/outis/assistant.
+# That program is also the login shell, as nologin would refuse it too. The
+# account keeps its locked password, which UsePAM lets a key get past.
+claude_on() {
+	local conf=/etc/ssh/sshd_config.d/00-outis.conf keys=/etc/ssh/outis_claude_key was_off=/etc/ssh/outis_ssh_was_off
+	local want user have
+	trap '[ $? = 0 ] || { echo "Outis: SSH could not be set up safely, so it is off again." >&2; claude_off; }' EXIT
+	if [ ! -e "$conf" ] && ! systemctl -q is-active ssh.service && ! systemctl -q is-active ssh.socket; then
+		touch "$was_off"
+	fi
+
+	# before the install, which starts SSH at once
+	want="allowusers outis
+permitrootlogin no
+authenticationmethods publickey
+pubkeyauthentication yes
+passwordauthentication no
+kbdinteractiveauthentication no
+authorizedkeysfile $keys
+authorizedkeyscommand none
+trustedusercakeys none
+usepam yes
+forcecommand /opt/outis/assistant
+disableforwarding yes
+permittty no
+permituserrc no
+permituserenvironment no"
+	install -d -m 755 /etc/ssh/sshd_config.d
+	printf '# Made by proxmox.sh of Outis, for Claude. OUTIS_CLAUDE_KEY=off removes it.\n%s\n' "$want" > "$conf"
+	chmod 644 "$conf"
+	if [ ! -x /usr/sbin/sshd ]; then
+		export DEBIAN_FRONTEND=noninteractive
+		apt-get -qq update
+		apt-get -qq install -y openssh-server >/dev/null
+	fi
+	ssh-keygen -A >/dev/null
+	install -d -m 755 /run/sshd
+
+	# The first value counts, so ask sshd itself what it makes of all its files.
+	# Newer ones write the names with capitals.
+	for user in outis root; do
+		have=$(sshd -T -C "user=$user,host=localhost,addr=127.0.0.1")
+		if [ "$(grep -ci '^allowusers ' <<<"$have")" != 1 ] || grep -qivxF -f <(echo "$have") <<<"$want"; then
+			echo "Outis: other settings in /etc/ssh of the container are in the way." >&2
+			exit 1
+		fi
+	done
+
+	rm -f "$keys"
+	printf 'restrict,command="/opt/outis/assistant" %s outis-claude\n' "$1" > "$keys"
+	chmod 644 "$keys"
+	usermod --shell /opt/outis/assistant outis
+	runuser -u outis -- /opt/outis/assistant < /dev/null > /dev/null 2>&1
+	if systemctl -q is-active ssh.socket; then
+		systemctl try-reload-or-restart ssh.service
+	else
+		systemctl -q enable ssh.service 2>/dev/null
+		systemctl reload-or-restart ssh.service
+	fi
+	pkill -u outis -f '^sshd' || [ $? = 1 ] # connections of the key before
+}
+
+# claude_off puts SSH back the way it was before claude_on.
+claude_off() {
+	local conf=/etc/ssh/sshd_config.d/00-outis.conf was_off=/etc/ssh/outis_ssh_was_off unit
+	rm -f /etc/ssh/outis_claude_key
+	usermod --shell /usr/sbin/nologin outis
+	if [ -e "$was_off" ]; then
+		for unit in ssh.socket ssh.service; do
+			systemctl -q disable --now "$unit" 2>/dev/null || true
+			if systemctl -q is-active "$unit"; then
+				echo "Outis: $unit could not be stopped." >&2
+				return 1
+			fi
+		done
+		rm -f "$conf" "$was_off"
+	elif [ -e "$conf" ]; then
+		rm -f "$conf"
+		systemctl try-reload-or-restart ssh.service
+	fi
+	pkill -u outis -f '^sshd' || [ $? = 1 ]
+}
+
+connect_claude() {
+	local address host_print
+	say "Letting Claude connect"
+	in_container claude_on "$KEY" || die "Claude can't connect. Outis itself is installed and runs."
+	address=$(pct exec "$ID" -- hostname -I | tr ' ' '\n' | awk '/^[0-9.]+$/ && !a {a = $0} END {print a}')
+	host_print=$(pct exec "$ID" -- ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}')
+	cat <<EOF
+
+Claude can connect with the key $KEY_PRINT
+
+On your own computer, with your private key's file in place of ~/.ssh/outis:
+
+1. Connect once by hand:
+     ssh -T -i ~/.ssh/outis -o IdentitiesOnly=yes outis@$address
+   It asks whether you trust the container. Say yes only if it shows
+     $host_print
+   Then it says that it is connecting an assistant. Press Ctrl+C.
+
+2. Add it to Claude Code:
+     claude mcp add outis -- ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -i ~/.ssh/outis outis@$address
+
+To end it, paste the line for Outis here with OUTIS_CLAUDE_KEY=off in front.
+Another key in its place replaces this one.
+EOF
+}
+
+disconnect_claude() {
+	[ -n "$ID" ] || die "there is no container with Outis here."
+	agree "Turn off Claude's connection to container $ID? Outis itself goes on."
+	start
+	in_container claude_off || die "Claude's connection could not be turned off completely. The lines above say why."
+	say "Claude can't connect any more"
+}
+
 main() {
 	check_host
+	local claude=""
+	if [ -n "${OUTIS_CLAUDE_KEY+set}" ]; then
+		claude=$OUTIS_CLAUDE_KEY
+		unset OUTIS_CLAUDE_KEY
+		[ "$claude" = off ] || check_key "$claude"
+	fi
+	ID=$(existing)
+	if [ "$claude" = off ]; then
+		disconnect_claude
+		return
+	fi
+	if [ -n "$claude" ]; then
+		cat <<EOF
+
+Claude on your own computer will be able to connect to Outis's container:
+
+  How        over SSH, as the user outis
+  With       only the key $KEY_PRINT
+             (a key you gave earlier stops working)
+  For        only Outis's own tools for assistants, no shell and no files
+  Others     nobody else can log in to the container over SSH, not even root
+
+EOF
+		agree "Allow it?"
+	fi
 	WORK=$(mktemp -d)
 	trap 'rm -rf "$WORK"' EXIT
-	ID=$(existing)
 	if [ -n "$ID" ]; then
 		agree "Outis is in container $ID. Update it? Your data stays."
 		download
@@ -149,6 +316,7 @@ main() {
 	fi
 	start
 	install_outis
+	[ -z "$claude" ] || connect_claude
 	cat <<EOF
 
 Later, in this shell:

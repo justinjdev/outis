@@ -88,3 +88,107 @@ in_ct /usr/local/bin/outis reset-login | grep "One-time code" > /dev/null || fai
 [ "$(page --data-urlencode "password=$pass" "$url/login")" = 401 ] || fail "the old password still works"
 [ -z "$(in_ct find /var/lib/outis ! -user outis)" ] || fail "files that are not outis's"
 ok "a forgotten password can be reset"
+
+# Claude over SSH, with a key that can only run "outis mcp".
+ct_ip=${url#https://}
+keys=$(mktemp -d)
+for k in one two rsa; do
+	type=ed25519
+	[ "$k" != rsa ] || type=rsa
+	ssh-keygen -q -t "$type" -N '' -C "made-up $k" -f "$keys/$k"
+done
+one=$(cat "$keys/one.pub")
+blob=$(cut -d' ' -f2 "$keys/one.pub")
+run_key() { OUTIS_CLAUDE_KEY=$1 OUTIS_YES=1 bash "$script" > "$log" 2>&1; }
+ssh_opts=(-F none -o "UserKnownHostsFile=$keys/known" -o BatchMode=yes -o IdentitiesOnly=yes)
+# connect KEY [ssh options and command]: as Claude does, with no more input
+connect() { local k=$1; shift; timeout 20 ssh "${ssh_opts[@]}" -T -i "$keys/$k" "${who:-outis}@$ct_ip" "$@" < /dev/null 2>&1 || true; }
+connects() { connect "$1" | grep "Connecting an assistant" > /dev/null; }
+# overview KEY [command]: asks for get_overview the way Claude does
+overview() {
+	local k=$1
+	shift
+	{
+		echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}'
+		echo '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+		echo '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_overview","arguments":{}}}'
+		sleep 4
+	} | timeout 20 ssh "${ssh_opts[@]}" -T -i "$keys/$k" "outis@$ct_ip" "$@" 2>&1
+}
+is_overview() { [[ $1 == *approvals_waiting* ]] && [[ $1 != *"isn't running"* ]] && [[ $1 != *uid=* ]]; }
+
+refuse() {
+	if run_key "$2"; then fail "took a key with $1"; fi
+	! grep -F -e "${blob:20:30}" -e "$(sed -n 2p "$keys/one")" "$log" > /dev/null || fail "printed a key with $1"
+	in_ct test ! -e /etc/ssh/outis_claude_key || fail "a key with $1 was installed"
+}
+refuse "nothing in it" ""
+refuse "a private key" "$(cat "$keys/one")"
+refuse "a private key without its first line" "$(sed -n 2p "$keys/one")"
+refuse "two lines" "$(cat "$keys/one.pub" "$keys/two.pub")"
+refuse "a second line of options" "$one"$'\n'"command=\"id\" $one"
+refuse "a carriage return" "$one"$'\r'
+refuse "options in front" "command=\"id\" $one"
+refuse "an old type" "ssh-dss $blob"
+refuse "a certificate's type" "ssh-ed25519-cert-v01@openssh.com $blob"
+refuse "the wrong type" "ssh-rsa $blob"
+refuse "its end missing" "ssh-ed25519 ${blob:0:40}"
+refuse "a quote in it" "ssh-ed25519 $blob\" x"
+ok "refuses anything but one public key, and does not repeat it"
+
+run_key "$one" || fail "turning Claude on"
+cat "$log"
+ssh-keyscan -t ed25519 "$ct_ip" 2>/dev/null > "$keys/known"
+host_print=$(ssh-keygen -lf "$keys/known" | awk '{print $2}')
+grep -F "$host_print" "$log" > /dev/null || fail "printed another fingerprint than the container has"
+grep -F "claude mcp add outis -- ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -i ~/.ssh/outis outis@$ct_ip" "$log" > /dev/null || fail "no line for Claude Code"
+is_overview "$(overview one)" || fail "the key does not reach the running Outis"
+ok "the key runs get_overview"
+
+is_overview "$(overview one id)" || fail "a command changed what runs"
+is_overview "$(overview one /bin/sh -i)" || fail "a shell changed what runs"
+connect one -tt | grep "PTY allocation request failed" > /dev/null || fail "got a terminal"
+for mode in -O -s; do
+	timeout 10 scp "$mode" -q "${ssh_opts[@]}" -i "$keys/one" "$keys/two.pub" "outis@$ct_ip:/var/lib/outis/copied" < /dev/null > /dev/null 2>&1 || true
+done
+in_ct test ! -e /var/lib/outis/copied || fail "copied a file"
+connect one -W 127.0.0.1:443 | grep "administratively prohibited" > /dev/null || fail "forwarded a port"
+connect one -N -o ExitOnForwardFailure=yes -R 0:127.0.0.1:443 | grep "remote port forwarding failed" > /dev/null || fail "forwarded a port back"
+who=root connect one | grep "Permission denied" > /dev/null || fail "root can log in"
+connect one -o PubkeyAuthentication=no | grep "Permission denied (publickey)" > /dev/null || fail "offers a login without a key"
+connect two | grep "Permission denied" > /dev/null || fail "another key can log in"
+ok "no shell, terminal, files, forwarding, root or password"
+
+[ "$(in_ct stat -c '%U %a' /etc/ssh/outis_claude_key /opt/outis/assistant | sort -u)" = "$(printf 'root 644\nroot 755')" ] || fail "who owns the key's files"
+if in_ct runuser -u outis -- sh -c ': >> /etc/ssh/outis_claude_key' 2>/dev/null; then fail "outis can change the key"; fi
+[ "$(in_ct sh -c 'getent shadow outis | cut -d: -f2 | cut -c1')" = "!" ] || fail "the account is not locked any more"
+ok "only root can change the key, and the account stays locked"
+
+run || fail "update with a key"
+is_overview "$(overview one)" || fail "the update broke the key"
+lxc restart ct105
+tries=0
+until connects one; do
+	tries=$((tries + 1)); [ "$tries" -lt 60 ] || fail "the key does not work after a restart"
+	sleep 1
+done
+ok "an update and a restart keep the key"
+
+run_key "$(cat "$keys/two.pub")" || fail "replacing the key"
+connects two || fail "the new key does not work"
+if connects one; then fail "the replaced key still works"; fi
+run_key "$(cat "$keys/rsa.pub")" || fail "an RSA key"
+connects rsa || fail "the RSA key does not work"
+ok "another key replaces it"
+
+sleep 60 | timeout 60 ssh "${ssh_opts[@]}" -T -i "$keys/rsa" "outis@$ct_ip" > /dev/null 2>&1 &
+sleep 3
+in_ct pgrep -u outis -f 'outis mcp' > /dev/null || fail "no open connection to end"
+run_key off || fail "turning Claude off"
+if connects rsa; then fail "the key still works after turning it off"; fi
+sleep 2
+if in_ct pgrep -u outis -f 'outis mcp' > /dev/null; then fail "an open connection goes on"; fi
+in_ct sh -c '! ls /etc/ssh/outis_* /etc/ssh/sshd_config.d/00-outis.conf 2>/dev/null' || fail "left files behind"
+[ "$(in_ct sh -c 'getent passwd outis | cut -d: -f7')" = /usr/sbin/nologin ] || fail "outis still has a login shell"
+[ "$(page "$url/login")" = 200 ] || fail "Outis stopped as well"
+ok "it can be turned off, which ends open connections"
