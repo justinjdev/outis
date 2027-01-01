@@ -69,9 +69,6 @@ func readReplies(cfg *config.Config, cfgPath string) error {
 
 // answeredCompanies are the ones a cycle must not send the whole request again.
 func answeredCompanies(cfg *config.Config, cfgPath string, p config.NamedProfile) ([]string, error) {
-	if !cfg.AIReplies.Active() {
-		return nil, nil
-	}
 	store, err := openHistoryStore(history.DBPathFor(cfgPath))
 	if err != nil {
 		return nil, err
