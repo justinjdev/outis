@@ -72,6 +72,14 @@ func TestLastApprovedSend(t *testing.T) {
 	if got, err = s.LastApprovedSend("pat"); err != nil || got.Kind != "batch" || got.Count != 2 || !slices.Equal(got.BrokerIDs, []string{"one", "two"}) {
 		t.Errorf("a batch counts its letters: %+v, %v", got, err)
 	}
+
+	// a coarse clock gives several the same time: the one made last counts
+	if _, err := s.exec(`UPDATE batch_approvals SET consumed_at = ?`, before.UTC()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = s.LastApprovedSend("pat"); err != nil || got.Kind != "batch" {
+		t.Errorf("all at the same time: %+v, %v", got, err)
+	}
 }
 
 func TestRequestsSince(t *testing.T) {

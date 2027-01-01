@@ -22,7 +22,7 @@ type ApprovedSend struct {
 // about a day.
 func (s *Store) LastApprovedSend(profileID string) (*ApprovedSend, error) {
 	rows, err := s.query(`SELECT preview, consumed_at FROM batch_approvals
-		WHERE profile_id = ? AND approved_at IS NOT NULL AND consumed_at IS NOT NULL ORDER BY consumed_at DESC`, normalizeProfileID(profileID))
+		WHERE profile_id = ? AND approved_at IS NOT NULL AND consumed_at IS NOT NULL ORDER BY consumed_at DESC, rowid DESC`, normalizeProfileID(profileID))
 	if err != nil {
 		return nil, fmt.Errorf("failed to query approved sends: %w", err)
 	}
