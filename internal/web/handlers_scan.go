@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/history"
@@ -77,8 +78,8 @@ func (s *Server) handleAPIResponseType(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Database not available", http.StatusInternalServerError)
 		return
 	}
-	switch err := s.historyStore.SetBrokerResponseType(responseID, s.activeProfile(r).ID, r.FormValue("type")); {
-	case errors.Is(err, sql.ErrNoRows):
+	switch err := s.act().SortReply(s.activeProfile(r), responseID, r.FormValue("type")); {
+	case errors.Is(err, actions.ErrNoReply):
 		http.Error(w, "Response not found", http.StatusNotFound)
 		return
 	case errors.Is(err, history.ErrBadReplyType):
@@ -131,8 +132,7 @@ func (s *Server) handleAPIInboxRescan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) inboxConfigured(r *http.Request) bool {
-	cfg := s.getConfig()
-	return cfg != nil && cfg.InboxForProfile(s.activeProfile(r)).Enabled
+	return s.act().HasInbox(s.activeProfile(r))
 }
 
 // scanInbox scans the active profile's own inbox (its mail.inbox override,
@@ -149,20 +149,11 @@ func (s *Server) scanInbox(w http.ResponseWriter, r *http.Request, opt inbox.Sca
 		writeScanAlert(w, "error", "Database not available.", "")
 		return
 	}
-	inboxCfg := s.getConfig().InboxForProfile(s.activeProfile(r))
-	monitor := inbox.NewMonitor(inboxCfg, s.brokers().Brokers)
-
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
-	if err := monitor.Connect(ctx); err != nil {
-		writeScanAlert(w, "error", "Failed to connect to inbox:", err.Error())
-		return
-	}
-	defer func() { _ = monitor.Disconnect() }()
-
-	res, err := monitor.ScanAndStore(ctx, s.historyStore, opt)
+	res, err := s.act().Scan(ctx, s.activeProfile(r), opt)
 	if err != nil {
-		writeScanAlert(w, "error", "Failed to fetch emails:", err.Error())
+		writeInboxError(w, "Failed to fetch emails:", err)
 		return
 	}
 	s.readReplies(w, r) // first: it may find that a reply asks for the form
@@ -203,6 +194,14 @@ func (s *Server) scanInbox(w http.ResponseWriter, r *http.Request, opt inbox.Sca
 			</p>
 		</div>
 	`, sum.Total, len(res.New), updated, sum.Success, sum.FormRequired, sum.ConfirmRequired, sum.Pending, sum.Rejected, sum.NoData, sum.Unknown)
+}
+
+// writeInboxError says that the mailbox could not be opened, or else what failed.
+func writeInboxError(w http.ResponseWriter, failed string, err error) {
+	if _, ok := errors.AsType[actions.InboxError](err); ok {
+		failed = "Failed to connect to inbox:"
+	}
+	writeScanAlert(w, "error", failed, err.Error())
 }
 
 // writeScanAlert writes an .alert-<kind> banner (layout.html); detail is escaped.
