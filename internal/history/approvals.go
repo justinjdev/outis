@@ -100,6 +100,17 @@ func (s *Store) DeclineBatch(planID string) error {
 	return nil
 }
 
+// DeclineOpen is DeclineBatch for every request of one kind (AskKinds) the
+// profile has open, approved ones that were not used included: the person
+// stopped what they ask for.
+func (s *Store) DeclineOpen(profileID, kind string) error {
+	now := time.Now().UTC()
+	_, err := s.exec(`UPDATE batch_approvals SET consumed_at = ?, approved_at = NULL, approved_by = ''
+		WHERE profile_id = ? AND consumed_at IS NULL AND expires_at > ?
+		AND CASE WHEN json_valid(preview) THEN json_extract(preview, '$.ask.kind') END = ?`, now, normalizeProfileID(profileID), now, kind)
+	return err
+}
+
 // WithdrawApproval takes a request away that nobody answered.
 func (s *Store) WithdrawApproval(planID string) error {
 	now := time.Now().UTC()

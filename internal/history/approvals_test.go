@@ -141,3 +141,43 @@ func TestApprovedForAndDecline(t *testing.T) {
 		t.Errorf("declined an expired request: %v", err)
 	}
 }
+
+// A stop takes back what was approved and not used, of that kind and profile only.
+func TestDeclineOpen(t *testing.T) {
+	s := newTestStore(t)
+	for id, row := range map[string][2]string{
+		"pending": {"a", "letters"}, "approved": {"a", "letters"}, "used": {"a", "letters"}, "other kind": {"a", "everyone"}, "other profile": {"b", "letters"},
+	} {
+		if err := s.CreateBatchApproval(BatchApproval{PlanID: id, ProfileID: row[0], Digest: id, Preview: `{"ask":{"kind":"` + row[1] + `"}}`, ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+		if id == "pending" {
+			continue
+		}
+		if err := s.ApproveBatch(id, "web"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(
+		s.CreateBatchApproval(BatchApproval{PlanID: "broken", ProfileID: "a", Digest: "broken", Preview: "{", ExpiresAt: time.Now().Add(time.Minute)}),
+		s.ConsumeBatchApproval("a", "used", "used"), s.DeclineOpen("a", "letters"),
+	); err != nil {
+		t.Fatal(err)
+	}
+	for id, profile := range map[string]string{"pending": "a", "approved": "a", "used": "a", "other kind": "a", "other profile": "b"} {
+		_, err := s.ApprovedFor(profile, id)
+		if stays := id == "other kind" || id == "other profile"; stays != (err == nil) {
+			t.Errorf("%s: %v", id, err)
+		}
+		declined, err := s.DeclinedSince(profile, id, time.Now().Add(-time.Minute))
+		if want := id == "pending" || id == "approved"; err != nil || declined != want {
+			t.Errorf("%s declined = %v, %v", id, declined, err)
+		}
+	}
+	if s.ApproveBatch("pending", "web") == nil {
+		t.Error("approved after the stop")
+	}
+	if got, _ := s.PendingBatchApprovals(); len(got) != 1 || got[0].PlanID != "broken" {
+		t.Errorf("still waiting: %+v", got)
+	}
+}
