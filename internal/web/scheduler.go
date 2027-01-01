@@ -8,7 +8,6 @@ import (
 	"log"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -44,7 +43,7 @@ func (s *Server) runScheduler(ctx context.Context) {
 // inAppScheduling reports whether serve is the one scheduling cycles.
 func (s *Server) inAppScheduling() bool {
 	cfg := s.getConfig()
-	return !s.local && cfg != nil && cfg.Schedule.Enabled && !s.osInstalled()
+	return cfg != nil && cfg.Schedule.Enabled && !s.osInstalled()
 }
 
 func (s *Server) cycleDue() bool {
@@ -108,18 +107,6 @@ func (s *Server) startCycle() bool {
 		}
 		cmd.Env = append(os.Environ(), "OUTIS_AUTO_MODE=serve")
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-		if s.local {
-			// Claude may close, and this server with it, long before the run ends:
-			// it must need neither our output nor our terminal.
-			out, err := os.OpenFile(filepath.Join(s.dataDir, schedule.LogFile), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-			if err != nil {
-				log.Printf("Automatic run: %v", err)
-				return
-			}
-			defer func() { _ = out.Close() }()
-			cmd.Stdout, cmd.Stderr = out, out
-			schedule.Detach(cmd)
-		}
 		log.Printf("Automatic run starting")
 		if err := cmd.Run(); err != nil {
 			log.Printf("Automatic run finished with an error: %v", err)

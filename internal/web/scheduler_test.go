@@ -66,10 +66,6 @@ func TestCycleDueAfterUnlocking(t *testing.T) {
 	if !s.cycleDue() {
 		t.Error("not due once unlocked")
 	}
-	s.local = true
-	if s.cycleDue() {
-		t.Error("the page Claude started schedules cycles")
-	}
 }
 
 func postAutomation(t *testing.T, s *Server, action string) *httptest.ResponseRecorder {

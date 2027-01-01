@@ -31,7 +31,7 @@ import (
 const (
 	loginFile      = "web-login.json"
 	setupCodeFile  = "setup-code"
-	loginCookie    = "outis_login" // browsers share it between all ports of one host
+	loginCookie    = "outis_login"
 	loginTTL       = 30 * 24 * time.Hour
 	minPasswordLen = 10
 	maxLogins      = 200
@@ -69,9 +69,8 @@ type loginSession struct {
 // login reads its files on every use, so a reset from the command line counts
 // at once. Sessions live in memory: a restart asks everyone to log in again.
 type login struct {
-	dir    string
-	now    func() time.Time
-	cookie string // its name: loginCookie, or one of its own beside another Outis
+	dir string
+	now func() time.Time
 
 	mu       sync.Mutex // also keeps password checks to one at a time
 	sessions map[[32]byte]loginSession
@@ -151,7 +150,7 @@ func ResetLogin(dir string) (string, error) {
 // enableLogin puts the login in front of every page. code is the one-time code
 // when no password was chosen yet.
 func (s *Server) enableLogin() (code string, err error) {
-	l := &login{dir: s.dataDir, now: time.Now, cookie: loginCookie, sessions: map[[32]byte]loginSession{}}
+	l := &login{dir: s.dataDir, now: time.Now, sessions: map[[32]byte]loginSession{}}
 	pass, err := l.password()
 	if err != nil {
 		return "", err
@@ -189,11 +188,11 @@ func (l *login) open(r *http.Request, pass *passwordHash) *http.Cookie {
 		delete(l.sessions, oldest)
 	}
 	l.sessions[sha256.Sum256([]byte(token))] = loginSession{salt: string(pass.Salt), expires: now.Add(loginTTL)}
-	return &http.Cookie{Name: l.cookie, Value: token, Path: "/", HttpOnly: true, Secure: secureCookie(r), SameSite: http.SameSiteLaxMode, MaxAge: int(loginTTL / time.Second)} //nolint:gosec // Secure is set whenever the page is served over HTTPS
+	return &http.Cookie{Name: loginCookie, Value: token, Path: "/", HttpOnly: true, Secure: secureCookie(r), SameSite: http.SameSiteLaxMode, MaxAge: int(loginTTL / time.Second)} //nolint:gosec // Secure is set whenever the page is served over HTTPS
 }
 
-func (l *login) tokenKey(r *http.Request) (key [32]byte, ok bool) {
-	c, err := r.Cookie(l.cookie)
+func tokenKey(r *http.Request) (key [32]byte, ok bool) {
+	c, err := r.Cookie(loginCookie)
 	if err != nil || c.Value == "" {
 		return key, false
 	}
@@ -201,7 +200,7 @@ func (l *login) tokenKey(r *http.Request) (key [32]byte, ok bool) {
 }
 
 func (l *login) loggedIn(r *http.Request) bool {
-	key, ok := l.tokenKey(r)
+	key, ok := tokenKey(r)
 	if !ok {
 		return false
 	}
@@ -321,12 +320,12 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	if key, ok := s.login.tokenKey(r); ok {
+	if key, ok := tokenKey(r); ok {
 		s.login.mu.Lock()
 		delete(s.login.sessions, key)
 		s.login.mu.Unlock()
 	}
-	http.SetCookie(w, &http.Cookie{Name: s.login.cookie, Path: "/", HttpOnly: true, Secure: secureCookie(r), SameSite: http.SameSiteLaxMode, MaxAge: -1}) //nolint:gosec // Secure is set whenever the page is served over HTTPS
+	http.SetCookie(w, &http.Cookie{Name: loginCookie, Path: "/", HttpOnly: true, Secure: secureCookie(r), SameSite: http.SameSiteLaxMode, MaxAge: -1}) //nolint:gosec // Secure is set whenever the page is served over HTTPS
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
