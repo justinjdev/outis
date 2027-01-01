@@ -57,6 +57,13 @@ func resendWait(st *BrokerStatus, recheck time.Duration) time.Duration {
 	return AwaitingWait
 }
 
+// RestsUntil is when a send of all eligible brokers may write to this one
+// again, if its request stood at stage.
+func (st BrokerStatus) RestsUntil(stage PipelineStatus, recheck time.Duration) time.Time {
+	st.Pipeline = stage
+	return st.LastSent.Add(resendWait(&st, recheck))
+}
+
 // IsSendFilter reports whether s names a status filter a send may use:
 // `send --status` and the web "Send all" accept only these four.
 func IsSendFilter(s string) bool {

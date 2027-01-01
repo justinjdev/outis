@@ -145,7 +145,8 @@ func RecordReply(store *history.Store, e *Email, reclassify bool) (ClassifiedRes
 // after a concurrent send by another profile.
 func RecordReplyForProfile(store *history.Store, e *Email, profileID string, reclassify bool) (ClassifiedResponse, ReplyOutcome, error) {
 	classified := ClassifyResponse(e)
-	unverified := markUnverified(store, profileID, e, &classified)
+	sender := checkSender(store, profileID, e)
+	unverified := markUnverified(sender, e, &classified)
 	body := e.Body
 	if body == "" {
 		body = e.HTMLBody
@@ -166,7 +167,7 @@ func RecordReplyForProfile(store *history.Store, e *Email, profileID string, rec
 				classified.FormURL, classified.ConfirmURL, classified.Confidence, classified.NeedsReview); err != nil {
 				return classified, ReplySeen, err
 			}
-			if err := store.SetBrokerResponseUnverified(existing.ID, existing.ProfileID, unverified); err != nil {
+			if err := store.SetBrokerResponseSender(existing.ID, existing.ProfileID, sender, unverified); err != nil {
 				return classified, ReplySeen, err
 			}
 			if err := store.SetBrokerResponseAsksAdID(existing.ID, existing.ProfileID, classified.AsksForAdID); err != nil {
@@ -199,6 +200,7 @@ func RecordReplyForProfile(store *history.Store, e *Email, profileID string, rec
 		Confidence:   classified.Confidence,
 		NeedsReview:  classified.NeedsReview,
 		Unverified:   unverified,
+		Sender:       sender,
 		AsksAdID:     classified.AsksForAdID,
 		MessageID:    e.MessageID,
 		ReceivedAt:   e.ReceivedAt,

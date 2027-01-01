@@ -164,14 +164,18 @@ func inRecordedThread(store *history.Store, profileID string, e *Email) bool {
 	return store.HasMessageID(profileID, e.BrokerID, append([]string{e.InReplyTo}, e.References...))
 }
 
+func checkSender(store *history.Store, profileID string, e *Email) history.SenderCheck {
+	if e.ManualMatch || e.Authenticated() || (!e.ThreadMatched && inRecordedThread(store, profileID, e)) {
+		return history.SenderConfirmed
+	}
+	return history.SenderUnconfirmed
+}
+
 // markUnverified holds back a "success" or "no data" verdict whose sender nobody
 // vouched for: either verdict takes a broker off the overdue list, and a From
 // header is free to forge. Other verdicts only ask the user to do something.
-func markUnverified(store *history.Store, profileID string, e *Email, c *ClassifiedResponse) (unverified bool) {
-	if c.Type != ResponseSuccess && c.Type != ResponseNoData {
-		return false
-	}
-	if e.ManualMatch || e.Authenticated() || (!e.ThreadMatched && inRecordedThread(store, profileID, e)) {
+func markUnverified(sender history.SenderCheck, e *Email, c *ClassifiedResponse) (unverified bool) {
+	if c.Type != ResponseSuccess && c.Type != ResponseNoData || sender == history.SenderConfirmed {
 		return false
 	}
 	c.NeedsReview = true
