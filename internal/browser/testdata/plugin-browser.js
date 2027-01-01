@@ -19,15 +19,26 @@ globalThis.standIn = () => {
       remove: async (keys) => { for (const k of [keys].flat()) delete data[k]; },
     };
   };
+  // Firefox's patterns as far as the plugin uses them: one host, or every one.
+  const covers = (url) => b.allowed.some((o) => o === url || (/^https?:\/\/\*\/\*$/.test(o) ? url.startsWith(o.split('*')[0]) : url.startsWith('http') && `${new URL(url).protocol}//${new URL(url).hostname}/*` === o));
   const b = {
+    badges: {},
+    action: Object.fromEntries(['setBadgeText', 'setTitle', 'setBadgeBackgroundColor', 'setBadgeTextColor'].map((name) => [name, async ({ tabId, ...what }) => { b.badges[tabId] = { ...b.badges[tabId], ...what }; }])),
     allowed: [], // what Firefox lets the plugin into
     scripts: [], ran: [], alarmsSet: {}, open: [], nextTab: 100,
     storage: { local: store(), session: store() },
     permissions: {
       onAdded: event(), onRemoved: event(),
-      contains: async ({ origins }) => origins.every((o) => b.allowed.includes(o)),
-      remove: async ({ origins }) => { b.allowed = b.allowed.filter((o) => !origins.includes(o)); return true; },
-      request: async ({ origins }) => { b.allowed.push(...origins); return true; },
+      contains: async ({ origins }) => origins.every((o) => b.allowed.includes(o) || (!/\/\/\*\//.test(o) && covers(o))),
+      remove: async ({ origins }) => { b.allowed = b.allowed.filter((o) => !origins.includes(o)); b.permissions.onRemoved.fire({ origins }); return true; },
+      request: async ({ origins }) => {
+        b.asked = origins;
+        if (b.refuse) return false;
+        if (await b.permissions.contains({ origins })) return true; // without noting them one by one
+        b.allowed = [...new Set([...b.allowed, ...origins])];
+        b.permissions.onAdded.fire({ origins });
+        return true;
+      },
     },
     scripting: {
       getRegisteredContentScripts: async () => b.scripts,
@@ -39,9 +50,11 @@ globalThis.standIn = () => {
       executeScript: async (what) => {
         b.ran.push(what);
         if (b.closed) throw new Error('Missing host permission for the tab');
-        // With a panel open, the tab is this page and the scripts really run in it.
-        if (b.panel && what.files) for (const f of what.files) (0, eval)(await (await fetch(`/extension/${f}`)).text());
-        return [{ result: b.panel && what.func ? await (0, eval)(`(${what.func})`)(...structuredClone(what.args ?? [])) : undefined }];
+        const tab = b.open.find((t) => t.id === what.target.tabId);
+        if (b.real && !b.panel && !covers(tab?.url ?? '')) throw new Error('Missing host permission for the tab');
+        // With a panel open or `real`, the tab is this page and the scripts really run in it.
+        if ((b.panel || b.real) && what.files) for (const f of what.files) (0, eval)(await (await fetch(`/extension/${f}`)).text());
+        return [{ result: (b.panel || b.real) && what.func ? await (0, eval)(`(${what.func})`)(...structuredClone(what.args ?? [])) : undefined }];
       },
     },
     alarms: {
@@ -52,10 +65,10 @@ globalThis.standIn = () => {
     tabs: {
       onCreated: event(), onRemoved: event(), onUpdated: event(),
       create: async (tab) => { const t = { id: b.nextTab++, ...tab }; b.open.push(t); b.tabs.onCreated.fire(t); return t; },
-      get: async (id) => { const t = b.open.find((t) => t.id === id); if (!t) throw new Error('no such tab'); return t; },
+      get: async (id) => { const t = b.open.find((t) => t.id === id); if (!t) throw new Error('no such tab'); return covers(t.url) ? { ...t } : { ...t, url: undefined }; },
       query: async ({ active }) => (active ? [{ id: b.active, url: b.activeURL ?? location.href }] : b.open),
       remove: async (id) => { b.open = b.open.filter((t) => t.id !== id); },
-      update: async (id, change) => Object.assign(await b.tabs.get(id), change),
+      update: async (id, change) => { await b.tabs.get(id); return Object.assign(b.open.find((t) => t.id === id), change); },
       sendMessage: async (id, msg) => b.onTabMessage?.(id, msg),
     },
     runtime: { id: 'plugin', onMessage: event(), onStartup: event(), onInstalled: event() },

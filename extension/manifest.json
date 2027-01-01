@@ -11,7 +11,8 @@
   "action": {
     "default_title": "Outis",
     "default_icon": "icon.svg",
-    "default_popup": "panel.html"
+    "default_popup": "panel.html",
+    "default_area": "navbar"
   },
   "browser_specific_settings": {
     "gecko": {

@@ -61,11 +61,16 @@ Settings, Danger Zone, "Clear selected data" deletes history and checklist data.
 
 An experimental plugin (`extension/`) types your details into the companies' web forms. It is not needed for anything else.
 
-- It makes no connection of its own. Your details reach it only from the Outis page you have open, when you press **Open and fill** yourself, and only from the one address you connected. Being logged in to Outis is what protects them, as for the page itself. It never sees a password.
+- It makes no connection of its own. Your details reach it only from the Outis page you have open, when you press the button on a company's page there yourself, and only from the one address you connected. Being logged in to Outis is what protects them, as for the page itself. It never sees a password.
 - Firefox permissions can't name a port, so Firefox lets it into every port of that host. It compares the full address and does nothing on the others.
-- It can read a company's page only after you press its button there, and only until the next page loads. It has no access to your other tabs or your history.
+- As installed, it can read a company's page only after you press its button there, and only until the next page loads. It has no access to your other tabs or your history.
+- You can let it fill in a form as soon as it opens. This is off until you press **Turn on** in its panel, and Firefox then asks you to allow access to **all websites**, because the forms are on hundreds of them. From then on Firefox would let the plugin read and change any page, and tells it the address of every page you open. What keeps it to the form is the plugin's own code, no longer Firefox:
+  - It looks only at the tab your click in Outis opened, in the first minute, and only when the address is the form Outis expects. It runs nothing on any other page and doesn't look at the other addresses.
+  - It fills in once. A page that comes after the form waits for your press.
+  - A harmful version of the plugin, or someone who got hold of the Mozilla account it is released with, could misuse that access. If you don't want that risk, leave it off.
+  - **Turn off** in the panel gives the access back, and so does Firefox's own add-on settings. The plugin then needs the press again and stays connected to your Outis.
 - It fills in your name, your email address and the fields marked as required, only where you can see them. Everything else, and your date of birth always, takes a click of its own. Passwords, codes, ID and card numbers and files it never fills in or offers. It never gets your advertising IDs.
-- On a page other than the form Outis expects it asks first. On a page without encryption it does nothing.
+- On a page other than the form Outis expects it never fills in by itself, and asks first when you press its button. On a page without encryption it does nothing.
 - It never presses send, ticks a box or touches a CAPTCHA.
 - Scripts on a company's page can read a field as soon as it is filled in, before you send it, just as when you type.
 - Your details stay in the browser's memory, at most an hour, and go when the form is recorded or its tabs are closed. Only the address of your Outis is saved.

@@ -30,7 +30,7 @@ It has its own version number, in `extension/manifest.json`, and its own release
 
 1. Raise `version`, try the plugin in Firefox ([extension/README.md](../extension/README.md#try-it)) and merge it.
 2. Pack it: `scripts/extension.sh dist`.
-3. Upload the zip at [addons.mozilla.org](https://addons.mozilla.org/developers/) to be distributed "On your own", and download the signed `.xpi`.
+3. Upload the zip at [addons.mozilla.org](https://addons.mozilla.org/developers/) to be distributed "On your own". Say in the notes for the reviewer why it can ask for access to all websites ([design](superpowers/specs/2027-01-01-form-plugin-design.md#filling-in-as-the-form-opens)). Then download the signed `.xpi`.
 4. Publish it: `gh release create forms-plugin-vVERSION outis-forms-VERSION.xpi --latest=false`. Without `--latest=false` the Proxmox line in the README finds the plugin instead of Outis. Check that `gh release view` still shows an Outis release.
 5. Add the version to `extension/updates.json` by pull request into `main`. Firefox looks there for updates, so merging it is what sends the new version to everyone:
 

@@ -6,6 +6,7 @@
 // formplugin_test.go: change both.
 (() => {
   const LOOPBACK = /^(localhost|127(\.\d+){3}|\[::1\])$/;
+  const EVERYWHERE = ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*'];
   const decoded = (text) => {
     try { return decodeURIComponent(text); } catch { return text; }
   };
@@ -21,6 +22,15 @@
     const { protocol, hostname } = new URL(origin);
     return `${protocol}//${hostname}/*`;
   };
+
+  // What filling in by itself needs: every encrypted site, because the forms are
+  // on hundreds of them, and this computer if Outis is here too, for trying it.
+  globalThis.outisEverywhere = (outis) => (LOOPBACK.test(new URL(outis).hostname) ? EVERYWHERE : EVERYWHERE.slice(0, 1));
+  // What to give back: all of it, also what an earlier Outis here needed.
+  globalThis.outisGiveBack = (outis) => EVERYWHERE.filter((host) => host !== outisHost(outis));
+
+  // Whether Firefox gives that access now. Nothing else says that the option is on.
+  globalThis.outisAlone = () => browser.permissions.contains({ origins: EVERYWHERE.slice(0, 1) });
 
   // "expected", "other" or "insecure". Plain HTTP is only for trying forms on
   // this computer: both Outis and the form must be here.

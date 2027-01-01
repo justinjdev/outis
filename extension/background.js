@@ -8,10 +8,13 @@
 //   storage.session  form:ID: a company's form with the person's details
 //                    tab:ID: the form a tab belongs to
 //                    connecting: the address Firefox is asking about
+// Whether it fills in by itself is not kept either: it does while Firefox gives it
+// access to all sites, which only the panel asks for.
 // Messages are listed in docs/architecture.md.
 (() => {
   const FORMAT = 1; // of what a sheet hands over (form-sheet.html)
   const KEEP = 60 * 60 * 1000; // details are forgotten after an hour
+  const ALONE = { for: 60 * 1000, looks: 8, every: 1000 }; // filling in by itself: how long after opening, and how often it looks on one page
   const { local, session } = browser.storage;
 
   // Changes to what is kept run one after another, so that none undoes another.
@@ -54,18 +57,41 @@
     }
     return true;
   };
+  // Open Outis pages name their button after what it will do.
+  const tellPages = async () => {
+    const outis = await connected();
+    if (!outis) return;
+    const msg = { type: 'alone', alone: await outisAlone() };
+    for (const tab of await browser.tabs.query({ url: outisHost(outis) })) {
+      if (tab.url && new URL(tab.url).origin === outis) browser.tabs.sendMessage(tab.id, msg).catch(() => {});
+    }
+  };
+
+  // The toolbar button of a form's tab: "!" asks for a press, a number says how
+  // many fields were filled in. Firefox takes the mark off when a page loads.
+  const mark = async (tabId, text, title, color = '#1539A8') => {
+    try {
+      await browser.action.setBadgeBackgroundColor({ tabId, color });
+      await browser.action.setBadgeTextColor({ tabId, color: text === '!' ? '#0B1F63' : '#FFFFFF' });
+      await browser.action.setBadgeText({ tabId, text });
+      await browser.action.setTitle({ tabId, title });
+    } catch { /* the tab is closed */ }
+  };
+  const unmark = (tabId) => mark(tabId, null, null);
 
   // Forms and their tabs.
   const forget = async (formId) => {
     const tabs = Object.entries(await session.get(null)).filter(([key, value]) => key.startsWith('tab:') && value === formId);
     await session.remove([`form:${formId}`, ...tabs.map(([key]) => key)]);
     await browser.alarms.clear(formId);
+    for (const [key] of tabs) await unmark(Number(key.slice(4)));
   };
   // leave takes a tab from its form; the form goes with its last tab.
   const leave = async (tabId) => {
     const formId = await get(session, `tab:${tabId}`);
     if (!formId) return;
     await session.remove(`tab:${tabId}`);
+    await unmark(tabId);
     const others = Object.entries(await session.get(null)).some(([key, value]) => key.startsWith('tab:') && value === formId);
     if (!others) await forget(formId);
   };
@@ -85,9 +111,76 @@
     const id = crypto.randomUUID();
     const form = { id, format, sheet, broker, company, profile, person, url, expected, details, sheetTab, filled: false, opened: Date.now() };
     const tab = await browser.tabs.create({ url, openerTabId: sheetTab });
+    form.tab = tab.id;
     await session.set({ [`form:${id}`]: form, [`tab:${tab.id}`]: id });
     await browser.alarms.create(id, { when: form.opened + KEEP });
     return { ok: true };
+  };
+
+  // A form's page has loaded. With access to all sites the form is filled in right
+  // away, once, and only in the tab the sheet opened and on the page Outis
+  // expects. Everything else waits for a press of the button.
+  const loads = new Map(); // tab ID -> its latest load, which ends the one before
+  const filled = async (tabId, formId, report) => {
+    loads.delete(tabId);
+    await inTurn(async () => {
+      const form = await get(session, `form:${formId}`);
+      if (form) await session.set({ [`form:${formId}`]: { ...form, filled: true, report } });
+    });
+    const n = report.filled.length;
+    await mark(tabId, String(n), `Outis filled in ${n} field${n === 1 ? '' : 's'}. Press to see which.`);
+  };
+  // The address is checked again inside the page, which may have changed since.
+  const inPage = async (tabId, form, details) => {
+    try {
+      const target = { tabId };
+      await browser.scripting.executeScript({ target, files: ['places.js', 'fields.js'] });
+      const [{ result }] = await browser.scripting.executeScript({
+        target,
+        func: async (details, expected, outis) => (outisPlace(location.href, expected, outis) === 'expected' ? { ...await outisFill(document, details, null), url: location.href } : null),
+        args: [details, form.expected, new URL(form.sheet).origin],
+      });
+      return result ?? null;
+    } catch {
+      return null;
+    }
+  };
+  const fillAlone = async (tabId, form, current) => {
+    // tried is for good: a page that comes after a form may thank for it and ask
+    // for an email address again.
+    const giveUp = () => inTurn(async () => {
+      const now = await get(session, `form:${form.id}`);
+      if (!now || now.filled || now.tried || !current()) return false;
+      await session.set({ [`form:${form.id}`]: { ...now, tried: true } });
+      return true;
+    });
+    let fields = false;
+    for (let i = 0; i < ALONE.looks; i++) { // the form may appear late
+      await new Promise((done) => setTimeout(done, ALONE.every));
+      if (!current()) return;
+      const { url = '' } = await browser.tabs.get(tabId).catch(() => ({}));
+      if (outisPlace(url, form.expected, new URL(form.sheet).origin) !== 'expected') return;
+      const look = await inPage(tabId, form, []); // without details it only looks
+      if (look?.left.some(({ reason }) => reason === 'not-in-outis')) {
+        if (!await giveUp()) return;
+        const report = await inPage(tabId, form, form.details);
+        if (report?.filled.length) await filled(tabId, form.id, report);
+        return;
+      }
+      fields ||= Boolean(look?.left.length);
+    }
+    if (fields) await giveUp();
+  };
+  const loaded = async (tabId) => {
+    const form = await inTurn(() => formOf(tabId));
+    if (!form) return;
+    const load = {};
+    loads.set(tabId, load);
+    const current = () => loads.get(tabId) === load;
+    if (tabId === form.tab && !form.filled && !form.tried && Date.now() - form.opened < ALONE.for && await outisAlone()) await fillAlone(tabId, form, current);
+    if (!current() || !await inTurn(() => formOf(tabId))) return;
+    loads.delete(tabId);
+    await mark(tabId, '!', form.filled ? 'Outis: press to fill in this page too, or to record the form' : 'Outis: press to fill in this form', '#FFD23F');
   };
 
   // Recording. The sheet sends its own "I sent it", and the form counts as
@@ -164,10 +257,7 @@
   const fromPanel = {
     connect: (msg) => inTurn(async () => ({ ok: await connect(msg.origin) })),
     state: (msg) => inTurn(async () => ({ outis: await connected(), form: await formOf(msg.tabId) })),
-    filled: (msg) => inTurn(async () => {
-      const form = await get(session, `form:${msg.formId}`);
-      if (form) await session.set({ [`form:${msg.formId}`]: { ...form, filled: true, report: msg.report } });
-    }),
+    filled: (msg) => filled(msg.tabId, msg.formId, msg.report),
     sent: (msg) => recordOnce(msg.formId),
   };
 
@@ -177,7 +267,7 @@
     if (!sender.tab) return fromPanel[msg.type]?.(msg);
     const outis = await connected();
     const trusted = outis !== null && new URL(sender.url).origin === outis;
-    if (msg.type === 'hello') return { connected: trusted };
+    if (msg.type === 'hello') return { connected: trusted, alone: trusted && await outisAlone() };
     if (!trusted) return { ok: false, problem: 'not-connected' };
     return fromOutis[msg.type]?.(msg, outis, sender.tab.id);
   });
@@ -185,7 +275,9 @@
   browser.permissions.onAdded.addListener(({ origins = [] }) => inTurn(async () => {
     const origin = await get(session, 'connecting');
     if (origin && origins.includes(outisHost(origin))) await connect(origin);
+    await tellPages();
   }));
+  browser.permissions.onRemoved.addListener(() => inTurn(tellPages));
   browser.runtime.onStartup.addListener(() => inTurn(register));
   browser.runtime.onInstalled.addListener(() => inTurn(register));
 
@@ -194,6 +286,11 @@
     const form = await formOf(tab.openerTabId);
     if (form) await session.set({ [`tab:${tab.id}`]: form.id });
   }));
-  browser.tabs.onRemoved.addListener((tabId) => inTurn(() => leave(tabId)));
+  // Firefox tells about every tab. Only its number is looked at, to find the form's.
+  browser.tabs.onUpdated.addListener((tabId, { status }) => (status === 'complete' ? loaded(tabId) : undefined), { properties: ['status'] });
+  browser.tabs.onRemoved.addListener((tabId) => {
+    loads.delete(tabId);
+    return inTurn(() => leave(tabId));
+  });
   browser.alarms.onAlarm.addListener(({ name }) => inTurn(() => forget(name)));
 })();

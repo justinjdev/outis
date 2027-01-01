@@ -609,7 +609,7 @@ func TestPluginKeepsDetailsOutOfLocalStorage(t *testing.T) {
 	}
 	p.eval(`(async () => { `+pluginFormsJS+`
 		await browser.send(`+handover("")+`, '`+testOutis+`/forms/spokeo', 7);
-		await browser.send({type: 'filled', formId: (await forms(100))[0]});
+		await browser.send({type: 'filled', tabId: 100, formId: (await forms(100))[0], report: {filled: [], offered: [], left: []}});
 		const {form} = await browser.send({type: 'state', tabId: 100});
 		return {local: browser.storage.local.data, filled: form.filled}; })()`, &got)
 	if !maps.Equal(got.Local, map[string]any{"outis": testOutis}) || !got.Filled {
@@ -773,7 +773,7 @@ func TestPanelConnects(t *testing.T) {
 	p.open(p.url + "/page?html=" + url.QueryEscape(`<meta name="outis" content="1">`))
 	p.start("")
 	contains(t, p.press(), "Connect to the Outis at "+p.url+"?")
-	contains(t, p.then("Connect"), "Connected.", "Open and fill")
+	contains(t, p.then("Connect"), "Connected.", "press Open with the plugin", "Turn on")
 	contains(t, p.press(), "Connected.")
 	var outis string
 	p.eval(`browser.storage.local.data.outis`, &outis)
@@ -782,7 +782,7 @@ func TestPanelConnects(t *testing.T) {
 	}
 	p.form("required")
 	p.start("http://localhost:8080")
-	contains(t, p.press(), "Start from a company's page in Outis")
+	contains(t, p.press(), "This tab is not a form you opened from Outis.", "Open a company on the Forms page")
 	if len(p.values()) != 0 {
 		t.Error("fills in a page nobody opened from Outis")
 	}
@@ -1047,6 +1047,7 @@ func TestPluginPackage(t *testing.T) {
 		Permissions         []string
 		OptionalPermissions []string `json:"optional_permissions"`
 		HostPermissions     []string `json:"host_permissions"`
+		OptionalHosts       []string `json:"optional_host_permissions"`
 		ContentScripts      []any    `json:"content_scripts"`
 		Settings            struct {
 			Gecko struct {
@@ -1061,12 +1062,15 @@ func TestPluginPackage(t *testing.T) {
 	if want := "https://raw.githubusercontent.com/justinjdev/outis/main/extension/updates.json"; m.Settings.Gecko.UpdateURL != want {
 		t.Errorf("updates come from %q, want %q", m.Settings.Gecko.UpdateURL, want)
 	}
-	if !slices.Equal(m.Permissions, []string{"activeTab", "scripting", "storage", "alarms"}) || len(m.OptionalPermissions)+len(m.HostPermissions)+len(m.ContentScripts) > 0 {
+	if !slices.Equal(m.Permissions, []string{"activeTab", "scripting", "storage", "alarms"}) || !slices.Equal(m.OptionalHosts, []string{"http://*/*", "https://*/*"}) || len(m.OptionalPermissions)+len(m.HostPermissions)+len(m.ContentScripts) > 0 {
 		t.Errorf("the plugin asks for %+v", m)
 	}
 	for name, text := range files {
 		if !strings.HasSuffix(name, ".js") && !strings.HasSuffix(name, ".html") {
 			continue
+		}
+		if name == "places.js" { // what to ask Firefox for, not an address to open
+			text = strings.Replace(text, `['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*']`, "", 1)
 		}
 		for _, bad := range []string{"fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "innerHTML", "eval(", "http://", "https://"} {
 			if strings.Contains(text, bad) {
@@ -1176,6 +1180,202 @@ func TestPluginOpensTheNextFormFromAFormsTab(t *testing.T) {
 	if got.Company != "Bravo" || got.Person != "Pat" || got.Kept != 1 {
 		t.Errorf("the new tab belongs to %+v, want Bravo for Pat and the old form forgotten", got)
 	}
+}
+
+// alone opens the named form from a sheet while the plugin may fill in by
+// itself, and runs js before the page has loaded. Time runs 20 times faster.
+func (p *plugin) alone(form, change, js string) {
+	p.t.Helper()
+	p.panel(form, change)
+	p.eval(`window.setTimeout = ((real) => (f, ms) => real(f, ms / 20))(window.setTimeout.bind(window));
+		browser.allowed.push('https://*/*', 'http://127.0.0.1/*'); browser.real = true; browser.ran = [];
+		window.did = []; document.addEventListener('submit', (e) => { e.preventDefault(); did.push('sent'); }); `+js+`; 0`, nil)
+}
+
+// loads is the tab having loaded a page. It returns the mark on the button.
+func (p *plugin) loads(tab int) (badge string) {
+	p.t.Helper()
+	p.eval(fmt.Sprintf(`browser.tabs.onUpdated.fire(%d, {status: 'complete'}).then(() => browser.badges[%d]?.text ?? '')`, tab, tab), &badge)
+	return badge
+}
+
+func TestPluginFillsInAlone(t *testing.T) {
+	p := newPlugin(t)
+	const site = `browser.open.find((t) => t.id === 100).url = `
+	for _, c := range []struct {
+		name, form, change, js string
+		tab                    int
+		fills                  bool
+		badge                  string
+		reads                  bool
+	}{
+		{"on", "required", "", "", 100, true, "4", true},
+		{"off", "required", "", "browser.allowed = ['http://localhost/*']", 100, false, "!", false},
+		{"taken back in Firefox's settings", "required", "", "browser.permissions.remove({origins: ['https://*/*', 'http://127.0.0.1/*']})", 100, false, "!", false},
+		{"only the all-sites part left", "required", "", "browser.permissions.remove({origins: ['http://127.0.0.1/*']})", 100, false, "!", false},
+		{"another site", "required", "form.expected = [{origin: 'https://spokeo.example'}]", "", 100, false, "!", false},
+		{"another form on the same site", "required", "form.expected = [{origin: location.origin, path: '/other'}]", "", 100, false, "!", false},
+		{"not encrypted", "required", "", site + "'http://spokeo.example/optout'", 100, false, "!", false},
+		{"moved on since its address was read", "required", "form.expected = [{origin: 'https://spokeo.example'}]", site + "'https://spokeo.example/optout'", 100, false, "!", true},
+		{"a tab the form opened", "required", "", "browser.open.push({id: 20, url: location.href}); browser.tabs.onCreated.fire({id: 20, openerTabId: 100})", 20, false, "!", false},
+		{"someone's own tab", "required", "", "browser.open.push({id: 55, url: location.href})", 55, false, "", false},
+		{"opened long ago", "required", "", "for (const [k, v] of Object.entries(browser.storage.session.data)) if (k.startsWith('form:')) v.opened -= 61000", 100, false, "!", false},
+		{"late", "required", "", "{ const f = document.querySelector('form'); f.remove(); setTimeout(() => document.body.append(f), 3500); }", 100, true, "4", true},
+		{"too late", "required", "", "{ const f = document.querySelector('form'); f.remove(); setTimeout(() => document.body.append(f), 30000); }", 100, false, "!", true},
+		{"closed to plugins", "frame", "", "", 100, false, "!", true},
+	} {
+		p.alone(c.form, c.change, c.js)
+		badge := p.loads(c.tab)
+		if got := len(p.values()) > 0; got != c.fills || badge != c.badge {
+			t.Errorf("%s: filled in %v, mark %q", c.name, p.values(), badge)
+		}
+		var got struct {
+			Ran     int
+			Did     []string
+			Checked int
+		}
+		p.eval(`({ran: browser.ran.length, did, checked: document.querySelectorAll('input:checked').length})`, &got)
+		if got.Ran > 0 != c.reads {
+			t.Errorf("%s: ran %d scripts in the page", c.name, got.Ran)
+		}
+		if len(got.Did) > 0 || got.Checked > 0 {
+			t.Errorf("%s: did %v, ticked %d", c.name, got.Did, got.Checked)
+		}
+	}
+
+	// The panel has the report, and "I sent it".
+	p.alone("required", "", "")
+	p.loads(100)
+	p.eval(`document.querySelectorAll('input').forEach((e) => { e.value = ''; })`, nil)
+	contains(t, p.press(), "Filled in", "Email", "You do", "Request type", "I sent it")
+	if len(p.values()) != 0 {
+		t.Errorf("the press filled in again: %v", p.values())
+	}
+}
+
+func TestPluginFillsInAloneOnlyOnce(t *testing.T) {
+	p := newPlugin(t)
+	p.alone("in-place", "", "")
+	if p.loads(100); p.values()["email"] == "" {
+		t.Fatal("the form was not filled in")
+	}
+	p.eval(`document.querySelector('form').requestSubmit()`, nil)
+	if badge := p.loads(100); badge != "!" || len(p.values()) != 0 {
+		t.Errorf("on the thank-you page: %v, mark %q", p.values(), badge)
+	}
+
+	// Filled in by a press, before Firefox was asked for access.
+	p.alone("in-place", "", "browser.real = false")
+	p.press()
+	p.eval(`document.querySelector('form').requestSubmit(); browser.panel.remove(); browser.panel = null; browser.real = true; 0`, nil)
+	if badge := p.loads(100); badge != "!" || len(p.values()) != 0 {
+		t.Errorf("after a press on the page before: %v, mark %q", p.values(), badge)
+	}
+
+	// A first page only the person can fill in. What follows may thank for it.
+	p.alone("required", "", `window.kept = document.querySelector('form'); kept.replaceWith(Object.assign(document.createElement('form'), {innerHTML: '<label>Link to your listing <input name=link required></label><button>Opt out</button>'}))`)
+	p.loads(100)
+	p.eval(`document.querySelector('form').replaceWith(kept)`, nil)
+	if badge := p.loads(100); badge != "!" || len(p.values()) != 0 {
+		t.Errorf("after a page with other fields: %v, mark %q", p.values(), badge)
+	}
+
+	// A redirect is no form yet, and two loads at once fill in once.
+	p.alone("required", "", `browser.open.find((t) => t.id === 100).url = 'https://elsewhere.example/'`)
+	if badge := p.loads(100); badge != "!" {
+		t.Errorf("before the redirect: mark %q", badge)
+	}
+	p.eval(`browser.open.find((t) => t.id === 100).url = location.href; window.writes = 0; document.addEventListener('input', () => { writes += 1; }); browser.tabs.onUpdated.fire(100, {status: 'complete'}); 0`, nil)
+	badge := p.loads(100)
+	var writes int
+	p.eval(`writes`, &writes)
+	if badge != "4" || len(p.values()) != 4 || writes != 4 {
+		t.Errorf("after the redirect: %v in %d writes, mark %q", p.values(), writes, badge)
+	}
+
+	// The mark goes with the form.
+	p.eval(`(async () => { for (const name of Object.keys(browser.alarmsSet)) await browser.alarms.onAlarm.fire({name}); return browser.badges[100].text ?? ''; })()`, &badge)
+	if badge != "" {
+		t.Errorf("mark %q on a form that is forgotten", badge)
+	}
+}
+
+func TestPanelMarksAFilledForm(t *testing.T) {
+	p := newPlugin(t)
+	p.panel("required", "")
+	if badge := p.loads(100); badge != "!" {
+		t.Errorf("before the press: %q", badge)
+	}
+	p.press()
+	var badge string
+	p.eval(`browser.badges[100].text`, &badge)
+	if badge != "4" {
+		t.Errorf("after the press: %q", badge)
+	}
+}
+
+func TestPanelTurnsFillingInAloneOnAndOff(t *testing.T) {
+	p := newPlugin(t)
+	p.open(p.url + "/page?html=" + url.QueryEscape(`<meta name="outis" content="1">`))
+	p.start("")
+	p.press("Connect")
+	allowed := func(want ...string) {
+		t.Helper()
+		var got []string
+		p.eval(`browser.allowed`, &got)
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("Firefox allows %q, want %q", got, want)
+		}
+	}
+	const off, on = "press Open with the plugin", "press Open and fill"
+	contains(t, p.then(), off, "Firefox will ask you to allow access to all websites", "reads no other page")
+	allowed("http://127.0.0.1/*")
+
+	p.eval(`browser.refuse = true; 0`, nil)
+	contains(t, p.then("Turn on"), "Not turned on.", off)
+	allowed("http://127.0.0.1/*")
+	p.eval(`browser.refuse = false; browser.told = []; browser.onTabMessage = (id, msg) => { browser.told.push([id, msg.type, msg.alone]); }; browser.open = [{id: 1, url: location.href}, {id: 2, url: 'http://127.0.0.1:1/'}]; 0`, nil)
+	contains(t, p.then("Turn on"), "Turned on.", on, "access to all websites")
+	allowed("http://127.0.0.1/*", "http://localhost/*", "https://*/*")
+	contains(t, p.press(), "Connected.", on)
+	contains(t, p.then("Turn off"), "Turned off.", off)
+	allowed("http://127.0.0.1/*")
+	contains(t, p.press(), "Connected.", off)
+	var told string
+	p.eval(`JSON.stringify(browser.told)`, &told)
+	if told != `[[1,"alone",true],[1,"alone",false]]` {
+		t.Errorf("open Outis pages were told %s", told)
+	}
+
+	// Firefox notes no address for an Outis connected while all are allowed.
+	p.eval(`browser.allowed = ['https://*/*', 'http://localhost/*']; browser.storage.local.data.outis = 'https://outis.home'; document.querySelector('meta[name=outis]').remove(); 0`, nil)
+	contains(t, p.press("Turn off"), "Connect to the Outis at https://outis.home?")
+	p.then("Connect")
+	allowed("https://outis.home/*")
+}
+
+func TestPluginSheetSaysWhatItsButtonDoes(t *testing.T) {
+	p := newPlugin(t)
+	check := func(button string, hint bool) {
+		t.Helper()
+		var got struct {
+			Button string
+			Hint   bool
+		}
+		p.eval(`(() => { const s = document.querySelector('[role=status]'); return {button: document.getElementById('outis-fill').textContent, hint: Boolean(s && !s.hidden && s.textContent.includes('The form opens empty'))}; })()`, &got)
+		if got.Button != button || got.Hint != hint {
+			t.Errorf("%+v, want %q and %v", got, button, hint)
+		}
+	}
+	p.sheet(sheetPage, true)
+	check("Open with the plugin", true)
+	p.eval(`listener({type: 'alone', alone: true}).then(() => 0)`, nil)
+	check("Open and fill", false)
+	p.click("#outis-fill")
+	check("Open and fill", false)
+	p.eval(`listener({type: 'alone', alone: false}).then(() => 0)`, nil)
+	check("Open with the plugin", true)
 }
 
 func TestPanelNamesTheDetailItGave(t *testing.T) {

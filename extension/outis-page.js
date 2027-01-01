@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Runs on the pages of the connected Outis. On the Forms page it hides the note on
-// how to connect. On a company's sheet it shows "Open and fill" and hands the form
+// how to connect. On a company's sheet it shows its button and hands the form
 // over (form-sheet.html, format 1).
 (async () => {
   if (!document.querySelector('meta[name="outis"]') || globalThis.outisPage) return;
@@ -12,7 +12,8 @@
   const note = document.getElementById('plugin-note');
   if (!note && !(sheet && button)) return;
   // Firefox allows every port of this host; only one of them is Outis.
-  if (!(await browser.runtime.sendMessage({ type: 'hello' })).connected) return;
+  const hello = await browser.runtime.sendMessage({ type: 'hello' });
+  if (!hello.connected) return;
   if (note) note.hidden = true;
   if (!sheet || !button) return;
 
@@ -24,6 +25,7 @@
 
   const say = (text) => {
     let note = document.getElementById('outis-says');
+    if (!note && !text) return;
     if (!note) {
       note = document.createElement('p');
       note.id = 'outis-says';
@@ -32,6 +34,13 @@
       button.parentElement.after(note);
     }
     note.textContent = text;
+    note.hidden = !text;
+  };
+  // Without access to all sites the form waits for a press of the toolbar button.
+  const promise = (alone) => {
+    hello.alone = alone;
+    button.textContent = alone ? 'Open and fill' : 'Open with the plugin';
+    say(alone ? '' : 'The form opens empty: press the Outis icon in the toolbar there to fill it in. To have forms fill in as they open, press the icon here.');
   };
   const PROBLEMS = {
     format: format > 1 ? 'The Outis plugin in Firefox is too old for this Outis. Update the plugin, then try again.' : 'This Outis is too old for its Firefox plugin. Update Outis, then try again.',
@@ -48,6 +57,7 @@
   // The plugin asks the sheet to press its own "I sent it". Answered first,
   // because the page is gone afterwards.
   browser.runtime.onMessage.addListener(async (msg) => {
+    if (msg.type === 'alone') promise(msg.alone);
     if (msg.type !== 'record' || msg.broker !== broker || msg.profile !== profile) return undefined;
     const form = document.getElementById('outis-sent');
     if (!form) return { settled: true, standing };
@@ -55,6 +65,7 @@
     return { submitting: true };
   });
 
+  promise(hello.alone);
   button.hidden = false;
   button.addEventListener('click', async (event) => {
     if (!event.isTrusted) return; // a person's click, not a script's
@@ -73,6 +84,7 @@
       say('The plugin did not answer. Load this page again, then try once more.');
       return;
     }
-    say(answer.ok ? '' : PROBLEMS[answer.problem]);
+    if (answer.ok) promise(hello.alone);
+    else say(PROBLEMS[answer.problem]);
   });
 })();

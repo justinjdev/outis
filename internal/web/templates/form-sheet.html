@@ -11,11 +11,11 @@
     <p class="mb-6">{{with .Company.Expect}}{{.}} {{end}}Give it only what it marks as required, and never a photo of your ID.</p>
 
     {{if .Expected}}
-    <!-- for the browser plugin in extension/, which also shows the button -->
+    <!-- for the browser plugin in extension/, which also shows the button and names it -->
     <div id="outis-form" hidden data-format="1" data-broker="{{.Company.ID}}" data-company="{{.Company.Name}}" data-profile="{{.ProfileID}}" data-person="{{.FullName}}" data-url="{{.Company.URL}}" data-expected="{{.Expected}}" data-sent="{{if .Sent}}true{{else}}false{{end}}" data-standing="{{.Company.Standing}}"></div>
     {{end}}
     <div class="cluster mb-6">
-        {{if .Expected}}<button type="button" id="outis-fill" class="btn btn-primary" hidden>Open and fill</button>{{end}}
+        {{if .Expected}}<button type="button" id="outis-fill" class="btn btn-primary" hidden>Open with the plugin</button>{{end}}
         <a href="{{.Company.URL}}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Open the form</a>
         {{with .Company.Search}}<a href="{{.}}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Look for your listing</a>{{end}}
     </div>

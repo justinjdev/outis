@@ -121,7 +121,7 @@ func TestSheetCarriesTheHandover(t *testing.T) {
 	p := html.UnescapeString(page(t, pluginServer(t), "/forms/spokeo"))
 	lacks(t, p, `<meta name="outis" content="1">`, `id="outis-form"`, `data-format="1"`, `data-broker="spokeo"`, `data-company="Spokeo"`,
 		`data-profile="default"`, `data-person="Jane Sample"`, `data-url="https://www.spokeo.com/optout"`,
-		`data-expected="[{"origin":"https://www.spokeo.com","path":"/optout"}]"`, `data-sent="false"`, `id="outis-fill"`,
+		`data-expected="[{"origin":"https://www.spokeo.com","path":"/optout"}]"`, `data-sent="false"`, `id="outis-fill"`, `hidden>Open with the plugin</button>`,
 		`data-value="Jane" data-field="first_name"`, `data-field="country" data-code="US"`, `id="outis-sent"`, `name="profile" value="default"`)
 }
 
@@ -133,7 +133,7 @@ func TestFormsPageExplainsThePlugin(t *testing.T) {
 		t.Fatalf("the note is at %d, the list at %d", note, list)
 	}
 	text, _, _ := strings.Cut(p[note:], "</div>")
-	lacks(t, text, "Firefox plugin", "you still check and send each one yourself", "If you have it", "toolbar", "press Connect", "press Open and fill")
+	lacks(t, text, "Firefox plugin", "you still check and send each one yourself", "If you have it", "toolbar", "press Connect", "press Open with the plugin")
 	if strings.Contains(text, "<a ") {
 		t.Error("links to a plugin nobody can install yet")
 	}

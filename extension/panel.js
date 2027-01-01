@@ -39,16 +39,44 @@
   const run = async (what) => (await browser.scripting.executeScript({ target: { tabId: tab.id }, ...what }))[0]?.result;
   let { outis, form } = await send({ type: 'state', tabId: tab.id });
 
-  const CONNECTED = 'Connected. Open a company on the Forms page and press Open and fill.';
-  const connectTo = (origin) => {
-    show(el('p', `Connect to the Outis at ${origin}?`), row(button('Connect', async () => {
+  // Filling in without a press needs access to all sites, and is on exactly while
+  // Firefox gives it. Connecting to another Outis meanwhile adds no access of its
+  // own, so turning it off can end the connection.
+  const option = async (...said) => {
+    const on = await outisAlone();
+    const turn = on ? button('Turn off', async () => {
+      await browser.permissions.remove({ origins: outisGiveBack(outis) });
+      if (await browser.permissions.contains({ origins: [outisHost(outis)] })) await option(el('p', 'Turned off. Firefox has taken the access back.'));
+      else connectTo(outis, 'Turned off. Firefox took back the access to your Outis too.');
+    }) : button('Turn on', async () => {
+      const allowed = await browser.permissions.request({ origins: outisEverywhere(outis) }); // first: Firefox asks only right after a click
+      await option(el('p', allowed ? 'Turned on.' : 'Not turned on. The plugin works as before.'));
+    });
+    show(
+      ...said,
+      el('p', on ? 'Open a company on the Forms page and press Open and fill.' : 'Open a company on the Forms page and press Open with the plugin. On the form, press the Outis icon to fill it in.'),
+      el('h2', on ? 'Forms fill in as they open' : 'Skip that last press?'),
+      el('p', on
+        ? 'Firefox gives the plugin access to all websites for this. It uses that only on the form you opened from Outis, and reads no other page.'
+        : 'The plugin can fill in a form as soon as it opens. Firefox will ask you to allow access to all websites, because the forms are on hundreds of them. The plugin uses that only on the form you opened from Outis, and reads no other page.'),
+      el('p', 'You still check and send each form yourself.'),
+      row(turn),
+    );
+  };
+  const connectTo = (origin, said = '') => {
+    show(...(said ? [el('p', said)] : []), el('p', `Connect to the Outis at ${origin}?`), row(button('Connect', async () => {
       // Firefox asks only right after a click, and may close this panel for it.
       // background.js then finishes with the address noted here.
       browser.storage.session.set({ connecting: origin });
       const allowed = await browser.permissions.request({ origins: [outisHost(origin)] });
       if (!allowed) await browser.storage.session.remove('connecting');
       const ok = allowed && (await send({ type: 'connect', origin })).ok;
-      show(el('p', ok ? CONNECTED : 'Not connected. Firefox needs your yes for this address.'));
+      if (!ok) {
+        show(el('p', 'Not connected. Firefox needs your yes for this address.'));
+        return;
+      }
+      outis = origin;
+      await option(el('p', 'Connected.'));
     }, { strong: true })));
   };
 
@@ -56,7 +84,8 @@
     const isOutis = await run({ func: () => document.querySelector('meta[name="outis"]') !== null }).catch(() => false);
     const origin = isOutis ? new URL(tab.url).origin : '';
     if (isOutis && origin !== outis) connectTo(origin);
-    else show(el('p', isOutis ? CONNECTED : 'Start from a company\'s page in Outis, with Open and fill.'));
+    else if (outis) await option(el('p', isOutis ? 'Connected.' : 'This tab is not a form you opened from Outis.'));
+    else show(el('p', 'Open Outis in this tab and press this button again to connect.'));
     return;
   }
 
@@ -91,7 +120,7 @@
     if (report.filled.length) {
       report.url = tab.url;
       form = { ...form, filled: true, report };
-      await send({ type: 'filled', formId: form.id, report });
+      await send({ type: 'filled', tabId: tab.id, formId: form.id, report });
     }
     filledIn(report);
   };
