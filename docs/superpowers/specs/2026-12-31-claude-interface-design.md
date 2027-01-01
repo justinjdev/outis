@@ -77,7 +77,10 @@ For the approval itself: the box above, with the Automation page as fallback. Re
 | Filling in forms, opening confirmation links | Stopping or turning off anything | |
 | Saving your profile | Excluding a company | |
 | Any setting that sends more, or tells companies more | Settings that send or tell less | |
-| Filing an unmatched reply under a company | Correcting how a reply was sorted | |
+| Filing an unmatched reply under a company | | |
+| Correcting how a reply was sorted, or leaving it | | |
+
+Correcting how a reply was sorted was first planned without a box. Review showed it can stop letters to a company for months, or set off a follow-up you approved earlier, so it asks too.
 
 One exception, found while building: while automatic sending is on, turning off AI replies or the mailbox check, removing an approved letter, or lowering the AI budget also asks. Each can lead to more letters, because Outis then no longer sees that a company answered.
 
