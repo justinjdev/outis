@@ -5,6 +5,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -263,8 +264,21 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		// setup/complete.html has no place for an error and would say all is set
-		http.Error(w, saveProblem(err), http.StatusInternalServerError)
+		// setup/complete.html would say all is set. The session stays, so the
+		// person can fix it in another tab and go on from here.
+		code, form := http.StatusInternalServerError, mailFormFromConfig(session.Email, nil)
+		if _, ok := errors.AsType[actions.Refusal](err); ok {
+			code = http.StatusConflict
+		}
+		if form.Address == "" {
+			form.Address = session.Profile.Email
+		}
+		view := newMailFormView("smtp", form, map[string]string{"mail_address": "Nothing was saved. " + saveProblem(err)})
+		if session.Email.SMTP.Password != "" {
+			view.PasswordPlaceholder = "Leave blank to keep the current password"
+		}
+		htmlStatus(w, code)
+		s.renderWithCSRF(w, r, "setup/email.html", map[string]interface{}{"Title": "Setup - Email", "Step": "email", "Profile": session.Profile, "Mail": view})
 		return
 	}
 

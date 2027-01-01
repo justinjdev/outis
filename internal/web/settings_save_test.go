@@ -130,9 +130,12 @@ func TestFormsKeepAValueAboveTheMaximum(t *testing.T) {
 	}
 	post(t, s, "/settings/automation", url.Values{"action": {"interval"}, "interval_hours": {"4"}, "daily_limit": {"20000"}}) // the lower one is shown
 	post(t, s, "/settings/ai", url.Values{"action": {"save"}, "limit": {"5000"}, "allow": {"phone"}})
+	if body := do(t, s, http.MethodGet, "/settings", false).Body.String(); !strings.Contains(body, `min="1" max="5000" step="any" value="5000"`) {
+		t.Error("the browser refuses the AI limit that is saved")
+	}
 	c := s.getConfig()
 	if c.Options.RateLimitMs != 4000000 || c.Options.DailySendLimit != 20000 || c.Options.ResendAfterDays != 9999 || !c.Options.FollowUp ||
-		c.Schedule.DailyLimit != 30000 || c.Schedule.IntervalHours != 4 || c.AIReplies.MonthlyLimit != 5000 || len(c.AIReplies.Allow) != 1 {
+		c.Schedule.DailyLimit != 20000 || c.Schedule.IntervalHours != 4 || c.AIReplies.MonthlyLimit != 5000 || len(c.AIReplies.Allow) != 1 {
 		t.Errorf("%+v %+v %+v", c.Options, c.Schedule, c.AIReplies)
 	}
 	post(t, s, "/settings/ai", url.Values{"action": {"save"}, "limit": {"4000"}})
@@ -179,10 +182,42 @@ func TestFormsDontStartUnconfirmedLetters(t *testing.T) {
 	if !before.Schedule.SendRequests {
 		t.Fatal("nothing goes out while sending by hand, so this is no start")
 	}
-	if body := postOptions(t, s, validOptions()).Body.String(); !strings.Contains(body, "Turn off their letters first") {
+	if body := postOptions(t, s, validOptions()).Body.String(); !strings.Contains(body, "First turn their letters off") {
 		t.Error("the options form doesn't say why")
+	}
+	id, err := s.sessions.Create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.sessions.Update(id, func(sess *Session) {
+		sess.Profile, sess.Email = before.PrimaryProfile().Profile, smtptest.Start(t).Email("test@example.com")
+	})
+	req := httptest.NewRequest(http.MethodGet, "/setup/complete", nil)
+	req.AddCookie(&http.Cookie{Name: "outis_session", Value: id}) //nolint:gosec // test client cookie
+	rec := httptest.NewRecorder()
+	s.handleSetupComplete(rec, req)
+	body := rec.Body.String()
+	for _, want := range []string{"Connect Your Email", "Nothing was saved.", "First turn their letters off", "Check my mailbox only"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("setup: no %q", want)
+		}
+	}
+	if rec.Code != http.StatusConflict || s.sessions.Get(id) == nil {
+		t.Errorf("setup: %d, session %v", rec.Code, s.sessions.Get(id))
 	}
 	if s.getConfig() != before {
 		t.Errorf("letters were started: %+v", s.getConfig().Options)
+	}
+}
+
+// The form shows the lower of the two limits. Saving that number makes it the
+// limit, so raising the other one later doesn't bring the old one back.
+func TestTheShownLimitIsSaved(t *testing.T) {
+	s := newTestServer(t, testConfig())
+	s.configPath = filepath.Join(t.TempDir(), "config.yaml")
+	setOptions(s, func(c *config.Config) { c.Options.DailySendLimit, c.Schedule.DailyLimit = 80, 100 })
+	post(t, s, "/settings/automation", url.Values{"action": {"interval"}, "interval_hours": {"6"}, "daily_limit": {"80"}})
+	if got := s.getConfig().Schedule.DailyLimit; got != 80 {
+		t.Errorf("saved %d", got)
 	}
 }
