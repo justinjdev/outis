@@ -160,8 +160,9 @@ func (j *Job) MarshalJSON() ([]byte, error) {
 // than jobRetention whenever it starts a new one, so there is no background
 // goroutine to leak.
 type JobManager struct {
-	mu   sync.RWMutex
-	jobs map[string]*Job
+	mu    sync.RWMutex
+	jobs  map[string]*Job
+	sends sync.WaitGroup // of StartJob, for Stop
 }
 
 func NewJobManager() *JobManager { return &JobManager{jobs: make(map[string]*Job)} }
@@ -214,6 +215,19 @@ func (jm *JobManager) GetActive(profileID string) *Job {
 	jm.mu.RLock()
 	defer jm.mu.RUnlock()
 	return jm.running(profileID)
+}
+
+// Latest is the profile's newest job, running or not, or nil.
+func (jm *JobManager) Latest(profileID string) *Job {
+	jm.mu.RLock()
+	defer jm.mu.RUnlock()
+	var latest *Job
+	for _, j := range jm.jobs {
+		if j.ProfileID == profileID && (latest == nil || j.StartedAt.After(latest.StartedAt)) {
+			latest = j
+		}
+	}
+	return latest
 }
 
 // AnyActive reports whether any profile has a running job.

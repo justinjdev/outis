@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"log"
 	"maps"
 	"net/http"
 	"os"
@@ -93,8 +94,12 @@ func New(opts Options) (*Service, error) {
 }
 
 func (s *Service) Close() error {
+	s.jobs.Stop(0) // at once, without waiting for a tool call still running
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !s.jobs.Stop(closeWait) { // also a send that call started; the history must stay open until its letter is recorded
+		log.Printf("Stopped waiting for the letter being sent. Outis notes it as unconfirmed.")
+	}
 	s.endBatch()
 	return s.store.Close()
 }

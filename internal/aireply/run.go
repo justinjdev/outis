@@ -384,7 +384,7 @@ func (s *state) sendLetters(ctx context.Context, rep *Report) error {
 		if i > 0 {
 			select {
 			case <-ctx.Done():
-			case <-time.After(time.Duration(s.Cfg.Options.RateLimitMs) * time.Millisecond):
+			case <-time.After(s.Cfg.Options.RatePause()):
 			}
 		}
 		if ctx.Err() != nil || left == 0 || len(errs) == maxFailures {

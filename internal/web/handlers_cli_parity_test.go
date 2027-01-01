@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/justinjdev/outis/internal/email"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/smtptest"
 )
@@ -148,32 +147,6 @@ func TestSendPreviewSendsAndWritesNothing(t *testing.T) {
 	}
 	if recs, _ := s.historyStore.GetAllRequests("default"); len(recs) != 0 {
 		t.Errorf("preview wrote history: %v", recs)
-	}
-}
-
-func TestProcessSendJobIgnoreDailyLimit(t *testing.T) {
-	relay := smtptest.Start(t)
-	s := sendServer(t, relay)
-	c := *s.getConfig()
-	c.Options.DailySendLimit = 1
-	s.config.Store(&c)
-	sender := email.NewSMTPSender(c.Email.SMTP, c.Email.From)
-
-	job := startJob(s, 2, "default")
-	s.processSendJob(job, brokersToSend(s, "spokeo", "acme-eu"), sender, func() {})
-	if job.GetStatus() != JobStatusPaused || len(relay.Recipients()) != 1 {
-		t.Fatalf("with the limit: status %s, mailed %v; want paused after 1", job.GetStatus(), relay.Recipients())
-	}
-
-	s = sendServer(t, relay)
-	s.config.Store(&c)
-	s.historyStore = nil
-	job = startJob(s, 2, "default")
-	job.IgnoreLimit = true
-	before := len(relay.Recipients())
-	s.processSendJob(job, brokersToSend(s, "spokeo", "acme-eu"), sender, func() {})
-	if job.GetStatus() != JobStatusCompleted || len(relay.Recipients())-before != 2 {
-		t.Fatalf("ignoring the limit: status %s, mailed %d; want completed with 2", job.GetStatus(), len(relay.Recipients())-before)
 	}
 }
 

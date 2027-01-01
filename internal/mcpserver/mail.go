@@ -121,7 +121,7 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 	if count >= p.Config.Options.DailySendLimit {
 		return map[string]any{"sent": false, "outcome": "skipped", "reason": "daily_limit"}, nil
 	}
-	if wait := time.Until(p.LastSend.Add(time.Duration(p.Config.Options.RateLimitMs) * time.Millisecond)); wait > 0 {
+	if wait := time.Until(p.LastSend.Add(p.Config.Options.RatePause())); wait > 0 {
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()

@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"syscall"
@@ -21,12 +22,18 @@ func mcpCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "mcp", Short: "Let an AI assistant on this computer work through your tasks (experimental)",
 		Long: `Start a local MCP server on the same settings and history as the web app.
-Batches and retries start only after you approve them on the Automation page of
-the web app. Chrome or Chromium is needed for browser actions. Use --demo to try
-it on made-up local forms.`,
+What needs your yes is asked in a box in the chat or on the Automation page. If
+the web app isn't open when one of its pages is needed, this starts it for this
+computer only, until the assistant disconnects. Chrome or Chromium is needed for
+browser actions. Use --demo to try it on made-up local forms.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			mcpserver.Version = version
+			// stdout carries the protocol alone: anything else printed there, such
+			// as by the web app this may start, would break the connection
+			protocol := os.Stdout
+			os.Stdout = os.Stderr
+			defer func() { os.Stdout = protocol }()
 			ctx, stop := signal.NotifyContext(cmd.Context(), syscall.SIGINT, syscall.SIGTERM)
 			defer stop()
 			var s *mcpserver.Service
@@ -44,8 +51,14 @@ it on made-up local forms.`,
 				defer cleanup()
 			}
 			defer func() { _ = s.Close() }()
+			var web *pages
+			s.ConnectPages(func(configPath, brokerPath string) func(string) (string, bool, error) {
+				web = newPages(configPath, brokerPath, demo)
+				return web.open
+			})
+			defer web.close()
 			fmt.Fprintln(os.Stderr, "Outis MCP (experimental) ready. Waiting for a local client; logs use stderr.")
-			err = s.MCP.Run(ctx, &mcp.StdioTransport{})
+			err = s.MCP.Run(ctx, &mcp.IOTransport{Reader: os.Stdin, Writer: keepOpen{protocol}})
 			if ctx.Err() != nil {
 				return context.Cause(ctx)
 			}
@@ -58,3 +71,8 @@ it on made-up local forms.`,
 	cmd.Flags().StringVar(&profile, "profile", "", "Profile to work for; needed when there is more than one")
 	return cmd
 }
+
+// keepOpen ignores Close, as the SDK's own stdio transport does with stdout.
+type keepOpen struct{ io.Writer }
+
+func (keepOpen) Close() error { return nil }

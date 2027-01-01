@@ -4,7 +4,7 @@
 
 **Goal:** A person who prefers Claude can set up Outis, send letters, answer companies and change settings by asking, and nothing goes out without their yes to the exact thing.
 
-**Architecture:** A new package `internal/actions` holds what the web handlers decide today. The web pages and the tools in `internal/mcpserver` both call it. One approval path in `internal/mcpserver` shows a box in the chat and falls back to the Automation page.
+**Architecture:** A new package `internal/actions` holds what the web handlers decide today. The web pages and the tools in `internal/mcpserver` both call it. One approval path in `internal/mcpserver` shows a box in the chat and falls back to the Automation page. The tools run inside `outis serve`; `outis mcp` only connects Claude to it (Task 9b).
 
 **Tech Stack:** Go 1.26, SQLite, chi and HTMX templates, `github.com/modelcontextprotocol/go-sdk` v1.9.1.
 
@@ -25,9 +25,9 @@
 ## Review Focus
 
 1. The person changes a setting on the web page while a box is open: the yes no longer counts and Outis asks again (Task 2).
-2. Claude is closed halfway through sending: no company is written to twice, and `get_progress` says how many are left (Tasks 3 and 6).
+2. Claude is closed halfway through sending: the running Outis finishes, no company is written to twice, and a new chat's `get_progress` shows it (Tasks 3, 6 and 9b).
 3. The same send is started from the web page and from Claude at the same moment: each company gets one letter (Task 6).
-4. The mail password is behind a passphrase, and unlocking the running web app does not unlock Claude's side: the tool says so and `open_page` opens a page that does (Task 9).
+4. Claude starts before Outis does, or Outis restarts during a chat: tools say Outis isn't running, then work once it is, without restarting Claude (Task 9b).
 5. There is no config yet: `get_overview` and `save_profile` work, and the rest say what is missing instead of failing (Task 8).
 
 ## Who works on what
@@ -36,7 +36,8 @@
 |---|---|---|
 | 1 | 1 Shared code, 2 The box, 3 No double sends, 4 Answering a company, 5 Which settings ask | the plan is approved |
 | 2 | 6 Letters, 7 Replies, 8 Profile and settings, 9 Overview and pages | wave 1 is merged |
-| 3 | 10 Setup and extension, 11 Proxmox | wave 2 is merged |
+| 2b | 9b Connecting to the running Outis | Task 9's tools are done |
+| 3 | 10 Setup and extension, 11 Proxmox | waves 2 and 2b are merged |
 | 4 | 12 Full run | wave 3 is merged |
 
 **No two tasks in a wave edit the same file.** Exceptions, handled at merge by the coordinator and never by a worker: `internal/mcpserver/testdata/surface.golden.json` is regenerated (`go test ./internal/mcpserver -run TestSurfaceGolden -update-surface`), and page snapshots likewise. A worker who needs a file outside their list stops and says so.
@@ -173,7 +174,7 @@ Works without AI replies turned on. `SendDraft` becomes a caller of `SendReply`,
 
 **Interfaces, produces:** `(*Env) Letters(p) (LetterList, error)` with `Ready`, `Others`, `Shown`; `StartSend(p, ids []string, shown string, jobs *JobManager) (*Job, error)`; `Everyone(p) (*EveryoneView, error)`; `SetEveryone(p, on bool, token string) error`. Tools `get_letters`, `send_letters`, `set_everyone`; stopping needs no box.
 
-`StartSend` takes the mail lock first and only then works out who is still due; if that differs from `shown`, it is a `Changed` refusal. Sending runs inside `outis mcp`. When Claude closes, it finishes the letter in hand and stops, and the rest wait for a new yes.
+`StartSend` takes the mail lock first and only then works out who is still due; if that differs from `shown`, it is a `Changed` refusal. Sending runs inside the running Outis and goes on when Claude closes (Task 9b).
 
 From wave 1:
 
@@ -221,7 +222,7 @@ From wave 1:
 
 **Interfaces, produces:** `(*Env) Overview(p, now) (Overview, error)` with setup steps left and the four groups uncut; `Progress(p) (Progress, error)` from history and the last approved send, not from memory; `mcpserver.Options.OpenPage func(page string) (url string, opened bool, err error)`. Tools `get_overview`, `get_progress`, `open_page(page)` with page one of `mail`, `approvals`, `unlock`, `letters`, `replies`, `settings`.
 
-A running web app writes its address to `web.json` in the data folder and removes it when it stops. `open_page` uses it if it answers. Otherwise, or when this process needs the passphrase, `outis mcp` starts the web app itself on a free port on this computer only, without the in-app scheduler, until Claude disconnects.
+`open_page` gives the running Outis's own address (Task 9b). The started web app and its `web.json`, planned here first, were dropped.
 
 From wave 1:
 
@@ -231,6 +232,27 @@ From wave 1:
 
 - [ ] Tests: the home page and `get_overview` give the same groups; a leftover `web.json` is ignored; the started page answers only this computer and stops with Claude; entering the passphrase there lets `send_email` work, and no tool sees it; nothing but the listed pages can be opened.
 - [ ] Move, then add the tools. Commit each.
+
+### Task 9b: Connecting to the running Outis
+
+Replaces Task 9's web app started by Claude: `cmd/outis/pages.go`, its proof file and `internal/web/local.go` go.
+
+**Files:** create `cmd/outis/{link,bridge}.go` and tests; modify `cmd/outis/{mcp,serve}.go`, `internal/mcpserver/server.go`, `internal/web/server.go`, `docs/{mcp,security,architecture}.md`.
+
+**Interfaces, produces:**
+
+- `mcpserver.Options` gains `Store *history.Store` and `Jobs *actions.JobManager`. When set they are the caller's: `Close` ends this connection's batch and browser pages, and leaves both alone.
+- `web.Server` gives its job manager and the address of each page `open_page` names, and says whether a browser on this computer can open it (only when it listens on loopback).
+- `linkPath(configPath string) string`: `claude.sock` beside the config.
+
+- [ ] `outis serve` listens there, one `mcpserver.Service` per connection. Mode 0600. An old file is removed only if it is a socket nobody answers on. If it can't listen, the web app still starts and says so in one line.
+- [ ] `outis mcp` passes lines between stdin/stdout and the socket. The first line it sends says which profile, and whether to hide Chrome. `--chrome-path` works only with `--demo`.
+- [ ] With no Outis running, tools are still listed and each call answers "Outis isn't running" with how to start it. Before each request it tries again, and repeats Claude's opening messages to the new connection.
+- [ ] Outis stopping during a call: that call fails with a clear message and no later one hangs.
+- [ ] Test: a send approved through one connection goes on after that connection closes, and a second connection and the web page both see it.
+- [ ] Test: a send from the web page while Claude asks for the same one: refused, as in Task 6.
+- [ ] Test: the passphrase entered on the web page unlocks sending for Claude.
+- [ ] Commit `feat(mcp): run Claude's tools inside the running Outis`.
 
 ### Task 10: Setup and extension
 

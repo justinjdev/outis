@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/smtptest"
 	"github.com/justinjdev/outis/internal/testenv"
@@ -47,7 +48,7 @@ func TestHomeNamesTheLocalDay(t *testing.T) {
 			{"form", time.Time{}, 5, "You sent its form " + day},
 			{"other", time.Time{}, 5, "Asked " + day},
 		} {
-			if _, note, _ := standing(BrokerWithStatus{}, requests[c.id], "", c.confirmed, sent.AddDate(0, 0, c.after)); note != c.want {
+			if _, note, _ := actions.Standing(BrokerWithStatus{}, requests[c.id], "", c.confirmed, sent.AddDate(0, 0, c.after)); note != c.want {
 				t.Errorf("%s after %d days: %q, want %q", c.id, c.after, note, c.want)
 			}
 		}
