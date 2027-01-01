@@ -61,6 +61,46 @@ longer than about 100 characters, or the disk can't hold sockets), it says so in
 one line when it starts and the web app works without it. Of two Outis on one
 folder, the first serves the assistants.
 
+### Outis in a Proxmox container
+
+Claude on your own computer can work with the Outis in the container that
+`proxmox.sh` made. It connects over SSH with a key that can only run `outis mcp`
+there. This is off until you ask for it, and Claude needs no login to Proxmox.
+
+1. On your computer, make a key only for this. It has no passphrase, because
+   Claude can't type one:
+
+   ```bash
+   ssh-keygen -t ed25519 -f ~/.ssh/outis -N ""
+   cat ~/.ssh/outis.pub
+   ```
+
+2. In the shell of the Proxmox server, paste the line that installs Outis with
+   the line from `outis.pub` in front. It also updates Outis:
+
+   ```bash
+   OUTIS_CLAUDE_KEY='ssh-ed25519 AAAA...' bash -c "$(curl -fsSL https://github.com/justinjdev/outis/releases/latest/download/proxmox.sh)"
+   ```
+
+3. It prints two lines for your computer. Run the first one by hand, and say yes
+   only if the fingerprint is the one the installer printed. Then run the second,
+   which adds Outis to Claude Code.
+
+- **Another computer or a new key.** Do the same with the other key. It replaces
+  the first: there is one key at a time.
+- **Turn it off.** The same line with `OUTIS_CLAUDE_KEY=off`. Open connections end.
+- **Updates.** The plain line keeps the key.
+- **Address.** If your router gives the container another address, Claude can't
+  find it. Give it a fixed one in the router.
+
+While it is on, the container answers SSH on port 22 in your network, only for the
+user `outis` and only with this key: no password, no root, no shell, no files and no
+forwarding. An SSH login you set up in that container yourself doesn't work
+until you turn this off. Whoever has the private key can use all of Outis's tools for
+assistants and read what they show, so keep it like a password. `open_page`
+gives the address of the container for you to open. With several profiles in
+one Outis this doesn't work yet, because the key can't say which one is meant.
+
 ### How approval works
 
 `begin_batch`, `retry_action`, `send_reply`, `sort_reply` and `file_reply` only
