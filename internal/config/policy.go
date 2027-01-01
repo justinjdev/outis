@@ -100,6 +100,7 @@ var rules = map[string]change{
 	"options.template":          ask(func(c *Config) string { return cmp.Or(c.Options.Template, "gdpr") }),
 	"options.custom_template":   ask(func(c *Config) string { return c.Options.CustomTemplate }),
 	"options.no_local_law":      ask(func(c *Config) bool { return c.Options.NoLocalLaw }),
+	"options.no_update_check":   ask(func(c *Config) bool { return c.Options.NoUpdateCheck }), // silence would hide a fix; on, it asks GitHub
 	"options.followup":          ask(func(c *Config) bool { return c.Options.FollowUp }),
 	"options.english_copy":      ask(englishCopies),
 	"inbox.folder":              ask(func(c *Config) string { return inboxInEffect(c).Folder }),

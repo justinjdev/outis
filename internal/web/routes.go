@@ -84,6 +84,7 @@ func (s *Server) pageRoutes() []route {
 		{mGet, "/accounts", s.handleAccounts},
 		{mPost, "/accounts/{platformID}/mark", s.handleAccountMark},
 		{mPost, "/settings/social", s.handleSettingsSocial},
+		{mPost, "/settings/updates", s.handleSettingsUpdates},
 		{mGet, "/accounts/{platformID}/email", s.handleAccountEmail},
 		{mPost, "/accounts/{platformID}/email", long(s.handleAccountEmailSend)},
 		{mPost, "/accounts/{platformID}/login", s.handleAccountLogin},

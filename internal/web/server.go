@@ -21,6 +21,7 @@ import (
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/datadir"
 	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/release"
 	"github.com/justinjdev/outis/internal/schedule"
 	emailtmpl "github.com/justinjdev/outis/internal/template"
 )
@@ -66,6 +67,7 @@ type Server struct {
 	login        *login // nil when only this computer can reach the web UI
 
 	brokerUpdateURL string // broker.DefaultUpdateURL; tests point it at a local server
+	releaseURL      string // release.LatestURL; likewise
 
 	// Lifecycle, guarded by lifeMu.
 	lifeMu        sync.Mutex
@@ -107,6 +109,7 @@ func NewServer(port int, cfg *config.Config, configPath string, brokerDB *broker
 		jobManager:      NewJobManager(),
 		port:            port,
 		brokerUpdateURL: broker.DefaultUpdateURL,
+		releaseURL:      release.LatestURL,
 		osInstalled:     schedule.Installed,
 		installOS:       schedule.Install,
 		removeOS:        schedule.Remove,
@@ -219,6 +222,7 @@ func (s *Server) Start() error {
 	}
 
 	go s.runScheduler(schedCtx)
+	go s.runUpdateChecks(schedCtx)
 	if IsLoopbackListen(s.ListenHost) { // a non-loopback bind is a container: no browser there
 		go OpenBrowser(s.address())
 	}

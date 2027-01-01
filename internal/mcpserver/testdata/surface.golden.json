@@ -869,6 +869,10 @@
           "description": "People-search companies whose letter can be sent now",
           "type": "integer"
         },
+        "new_version": {
+          "description": "A newer Outis that is out. Only the user can install it",
+          "type": "string"
+        },
         "next": {
           "description": "What to do or expect next, most important first",
           "items": {

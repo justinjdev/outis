@@ -393,6 +393,7 @@ var settingNames = map[string]struct{ label, blank string }{
 	"options.followup":            {"Follow-up letters", ""},
 	"options.ai_providers":        {"Also write to AI companies", ""},
 	"options.form_reply_approved": {"Reply about web forms by itself", ""},
+	"options.no_update_check":     {"Don't look for a newer Outis", ""},
 	"schedule.enabled":            {"Automatic runs while Outis is open", ""},
 	"schedule.interval_hours":     {"Hours between automatic runs", "6"},
 	"schedule.send_requests":      {"Automatic runs write to companies", ""},

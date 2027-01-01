@@ -59,6 +59,8 @@ type Options struct {
 	// the like). Off by default: most users never used these services and a
 	// sent letter cannot be recalled.
 	AIProviders bool `yaml:"ai_providers,omitempty"`
+	// NoUpdateCheck stops the daily look for a newer Outis on GitHub.
+	NoUpdateCheck bool `yaml:"no_update_check,omitempty"`
 	// NoticesSeen lists the one-off notices the user has dismissed.
 	NoticesSeen []string `yaml:"notices_seen,omitempty"`
 	// FormReplyApproved identifies the wording of the reply to "use our web

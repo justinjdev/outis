@@ -185,6 +185,7 @@ func (s *Server) renderWithCSRF(w http.ResponseWriter, r *http.Request, name str
 		data["Profiles"] = cfg.GetProfiles()
 		data["ActiveProfile"] = s.activeProfile(r)
 		data["LawNotice"] = lawNoticeFor(cfg, s.activeProfile(r))
+		data["Update"] = s.updateBanner(cfg)
 		data["Nav"], data["SubNav"] = menuItems(title, inUS(s.activeProfile(r)), cfg.Social.On())
 		// one-time question after an upgrade; not on the pages that run before there is a config
 		data["SocialPrompt"] = !cfg.Social.Asked() && !strings.HasPrefix(r.URL.Path, "/setup") && r.URL.Path != "/unlock" && len(cfg.GetProfiles()) > 0

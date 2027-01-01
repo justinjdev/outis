@@ -101,6 +101,8 @@ func TestRuleForEveryDirection(t *testing.T) {
 
 		{"options.no_local_law", none, func(c *Config) { c.Options.NoLocalLaw = true }, RuleBox},
 		{"options.no_local_law", func(c *Config) { c.Options.NoLocalLaw = true }, none, RuleBox},
+		{"options.no_update_check", none, func(c *Config) { c.Options.NoUpdateCheck = true }, RuleBox},
+		{"options.no_update_check", func(c *Config) { c.Options.NoUpdateCheck = true }, none, RuleBox},
 		{"options.minimal_details", none, func(c *Config) { c.Options.MinimalDetails = true }, RuleFree},
 		{"options.minimal_details", func(c *Config) { c.Options.MinimalDetails = true }, none, RuleBox},
 		{"options.full_details", none, func(c *Config) { c.Options.FullDetails = true }, RuleBox},

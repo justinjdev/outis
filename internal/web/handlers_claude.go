@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/release"
 )
 
 const releasesURL = "https://github.com/justinjdev/outis/releases"
@@ -62,8 +63,6 @@ type claudeCard struct {
 	Config, Profile string // what the extension's settings need; empty when nothing
 }
 
-var releaseVersion = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
-
 func (s *Server) claudeCard(cfg *config.Config, p config.NamedProfile) claudeCard {
 	h := s.claudeHost()
 	c := claudeCard{
@@ -100,7 +99,7 @@ func (s *Server) claudeCard(cfg *config.Config, p config.NamedProfile) claudeCar
 		c.ServerLine = add + "ssh -T <user>@<server> " + shellQuote("linux", shellLine("linux", append([]string{h.program}, args...)...))
 	}
 	c.File = "outis_" + h.goos + "_" + h.goarch + ".mcpb"
-	if releaseVersion.MatchString(Version) {
+	if release.IsRelease(Version) {
 		c.FileURL = releasesURL + "/download/outis-v" + Version + "/" + c.File
 	}
 	return c

@@ -265,7 +265,7 @@ form state live only for the current browser session.
 | Tools | Purpose |
 | --- | --- |
 | `get_status`, `list_brokers`, `list_tasks`, `get_task` | Inspect the selected profile, eligible brokers, task details, source replies, and previous attempts. Lists are paginated: `offset` and `limit` (at most 100; a larger value is clamped), and `next_offset` is present only when another page exists. `list_brokers` returns `id`, `name`, `has_email`, `website`, `opt_out_url`, `region`, `category`, `countries` and `language` for each broker; the address itself and the research notes are not part of it. |
-| `get_overview`, `get_progress` | How things stand: setup steps left, every company by who acts next, and how the last approved send is going. |
+| `get_overview`, `get_progress` | How things stand: setup steps left, every company by who acts next, and how the last approved send is going. `get_overview` also says when a newer Outis is out (`new_version`); only you can install it. |
 | `open_page` | Open one of Outis's own pages for what only you can do there, such as entering the passphrase. A browser opens only when Outis runs on this computer for it alone and there is a desktop; otherwise you get the address, which for a container is the one it knows itself by. |
 | `get_letters`, `send_letters` | Read the letters to the companies behind the big people-search sites, in full, and after your yes send them or the ones you name. Sending goes on in the running Outis when the chat closes. `stop` ends it after the letter in hand, without asking. |
 | `set_everyone` | After your yes, start writing to all other data brokers, a few each day by automatic runs. Stopping doesn't ask. |

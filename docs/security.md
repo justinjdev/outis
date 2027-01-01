@@ -9,6 +9,7 @@ What Outis stores, what leaves your machine, and which checks stand between untr
 | Your mail provider | The removal emails (SMTP); a read-only login for replies (IMAP) | Sending and scanning |
 | The brokers | The request: your name and the details you entered. Forms and confirmation links open on the broker's own site | Sending, and when you or an approved assistant batch open a form or link |
 | GitHub | A conditional download of the public `brokers.yaml`; none of your details | Only when you press the update button in Settings, Broker List |
+| GitHub (`api.github.com`) | A question for the newest version number of Outis. It names neither you nor the version you have; GitHub sees your IP address, as any website does | Once a day by itself while the web app runs, after setup. Off in Settings, New versions. A build you made yourself never asks |
 | Anthropic (`api.anthropic.com`) | The subject and text of a company's reply, with the details in your profile replaced by labels and the quoted copy of your letter cut off; the company's name; the date of your request; which kinds of details you allow. Never attachments, passwords or your profile. Anthropic keeps it for 30 days | Only with AI replies turned on (Settings) and your own API key saved: once per new reply, after a mailbox check |
 | The company behind your AI assistant: Anthropic for Claude, under your own Claude account | What the assistant reads through `outis mcp`, with your details in it: your profile, the letters in full, settings, companies' replies and the conversation, mail that matched no company, and the pages and screenshots of forms it opens. Never passwords, keys or advertising IDs. The list is in [ai-assistants.md](ai-assistants.md#what-leaves-your-machine) | Only when you connected an assistant, and only what it asks for |
 
@@ -29,6 +30,7 @@ Everything is under `~/.outis` (or the directory in `--config`):
 - `config.yaml`, mode 0600 in a 0700 directory: your profiles, options and mail settings. Loading it warns and corrects looser permissions.
 - `history.db` (SQLite): requests, replies, tasks, pipeline stage, account checklist marks, the account emails you sent and your "still listed?" checks, and what Claude made of each reply (summary, quoted sentence, draft, cost), per profile. Account marks and listing checks live here and never in the config, because they show where you have accounts or where your data is.
 - `brokers.yaml`, `brokers.local.yaml`, `dead-emails.yaml`, `brokers.stamp`, `brokers.etag`: the downloaded list, your own entries, cleared addresses and update bookkeeping.
+- `release-check.json`, mode 0600: the newest version of Outis and when it last asked.
 - `auto.lock`, `auto-state.json`, `auto.log`: unattended cycles.
 - `claude.sock`: where AI assistants reach the running Outis, mode 0600. Outis makes it when it starts and removes it when it closes. `claude.lock` beside it is empty and shows which Outis answers there.
 - `assistant-changes.log`, mode 0600: the newest 300 saves an assistant made, with the time, its name and each setting before and after. For your details and your own letter only the name of the field.

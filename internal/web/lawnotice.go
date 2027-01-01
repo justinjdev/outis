@@ -36,7 +36,7 @@ func (s *Server) handleAPIAckNotice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.FormValue("id")
-	if _, ok := config.LookupLaw(strings.TrimPrefix(id, "law-")); !ok || !strings.HasPrefix(id, "law-") {
+	if _, ok := config.LookupLaw(strings.TrimPrefix(id, "law-")); (!ok || !strings.HasPrefix(id, "law-")) && !isReleaseNotice(id) {
 		http.Error(w, "unknown notice", http.StatusBadRequest)
 		return
 	}

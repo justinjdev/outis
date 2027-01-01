@@ -403,6 +403,24 @@
             {{template "partials/flash.html" (dict "Text" .BrokersMessage "OK" .BrokersSuccess)}}
         {{endcard}}
 
+        {{with .Updates}}
+        <div class="card p-6" id="updates" translate="no" lang="en">
+            <h2 class="font-display text-lg font-semibold text-primary mb-2">New versions</h2>
+            {{if .Development}}<p class="note mb-4">This is a development build, so there is no version to compare.</p>
+            {{else if .New}}<p class="emph">Outis {{.New.Version}} is out. You have {{.Current}}. <a href="{{.New.Page}}" target="_blank" rel="noopener noreferrer" class="underline">See what changed</a></p>
+            <div class="mb-4">{{template "partials/update-how.html" .New}}</div>
+            {{else}}<p class="note mb-4">You have {{.Current}}.{{if .CheckedOn}} Last looked on {{.CheckedOn}}.{{end}}</p>{{end}}
+            <form method="POST" action="/settings/updates#updates">
+                <label class="flex gap-2 items-start mb-4">
+                    <input type="checkbox" name="update_check" value="1" class="mt-1"{{if .On}} checked{{end}}>
+                    <span>Look once a day whether a newer Outis is out <span class="block note">Outis asks GitHub for the newest version number and shows it here. It sends nothing about you, but GitHub sees your IP address, as any website does. Outis never installs it by itself.</span></span>
+                </label>
+                <button type="submit" class="btn btn-secondary">Save</button>
+            </form>
+            {{template "partials/flash.html" (dict "Text" $.UpdatesMessage "OK" $.UpdatesSuccess)}}
+        </div>
+        {{end}}
+
         <div class="border-error card p-6">
             <div class="flex gap-3 items-center mb-6">
                 <div class="flex h-10 items-center justify-center rounded-xl tint-error w-10">{{icon "warning" "w-5 h-5 text-error"}}</div>

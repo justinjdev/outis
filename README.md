@@ -79,7 +79,7 @@ bash -c "$(curl -fsSL https://github.com/justinjdev/outis/releases/latest/downlo
 It shows what it will make and asks first: a small unprivileged Debian container (1 core, 512 MB of memory, 4 GB of disk) that starts with the server. At the end it prints an address and a one-time code. Open the address on any device on your network, enter the code and choose a password. The rest happens in the browser.
 
 - **Browser warning.** The connection is encrypted with a certificate Outis makes itself, so each browser warns you once.
-- **Update.** Paste the same line again. Your data stays.
+- **Update.** Outis looks once a day whether a newer version is out and says so on its pages. To get it, paste the same line again. Your data stays. Looking asks GitHub for a version number and sends nothing about you; you can turn it off in Settings.
 - **Forgot the password.** In the same shell: `pct exec NUMBER -- /usr/local/bin/outis reset-login`, with the number of the container.
 - **Other settings.** Put them in front of the line: `OUTIS_STORAGE=local-zfs`, `OUTIS_BRIDGE=vmbr1`, `OUTIS_ID=120`, `OUTIS_NAME=outis`.
 - **Claude.** Claude on your own computer can work with this Outis too, once you turn it on: [docs/mcp.md](docs/mcp.md#outis-in-a-proxmox-container). While it is on, the container answers SSH on port 22, for that one key only.

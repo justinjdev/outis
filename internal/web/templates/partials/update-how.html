@@ -1,0 +1,7 @@
+{{- /* Copyright the Delistd contributors. SPDX-License-Identifier: MIT */ -}}
+{{if .Server}}
+<p class="note mb-2" translate="no" lang="en">To update on Proxmox, paste this in the shell of the Proxmox server. Your data stays. On another server, unpack the new download and run its <code>install.sh</code> again.</p>
+{{template "partials/copy-line.html" .Line}}
+{{else}}
+<p class="note" translate="no" lang="en">To update, get the new files from that page. Your data stays.</p>
+{{end}}

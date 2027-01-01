@@ -55,6 +55,7 @@ The file is YAML. Unknown keys are ignored, so a newer config still loads on an 
 | `options.ai_providers` | `true` includes the brokers of category `ai-provider` (OpenAI, Anthropic and other AI companies; they get the English GDPR access, erasure and objection letter) in sending, the broker list and its counts, and the assistant tools. Default `false`, because most people never used these services and a sent letter cannot be recalled. Category `device-id-only` (no email, known only by device or cookie ID) is skipped the same way, with no option to include it. |
 | `options.minimal_details` | `true` puts only name, email and country in the letters: no address, phone, date of birth, previous addresses, other emails or name variants. Default `false`. Settings, "Send only the details needed to find my records" |
 | `options.english_copy` | List of `removal`, `followup`, `complaint`: the translated letters that also carry the English text. Off by default. Details: [templates.md](templates.md#request-templates) |
+| `options.no_update_check` | `true` stops Outis from asking GitHub once a day whether a newer version is out. Default `false`. Settings, "New versions" |
 | `options.notices_seen` | Notices dismissed in the web UI; written by the app |
 | `options.send_mode` | `manual`: Outis never sends; no `email:` block needed |
 | `options.dry_run` | Render only, send nothing |

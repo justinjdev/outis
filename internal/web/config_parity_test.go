@@ -34,6 +34,7 @@ var webFields = map[string]string{
 	"options.followup":            `name="followup"`,
 	"options.ai_providers":        `name="ai_providers"`,
 	"options.english_copy":        `name="english_copy_removal"`,
+	"options.no_update_check":     `name="update_check"`,
 	"schedule.enabled":            `value="enable"`, // Automation: run while this app is open
 	"schedule.interval_hours":     `name="interval_hours"`,
 	"schedule.daily_limit":        `name="daily_limit"`,

@@ -29,6 +29,7 @@ internal/
   schedule/        unattended cycles: shared lock, state file, launchd/systemd install
   mcpserver/       the assistant's tools by area (tools_*.go), the one approval path (approve.go, box.go),
                    batches and their browser sessions
+  release/         asks GitHub once a day for the newest version number (the web server runs it; nothing is downloaded)
   env/             environment variables, under the new and the old name
   template/        email template rendering (templates/: gdpr, ukgdpr, ccpa, cpa, generic, gdpr.<lang>, lgpd, lfpdppp, lpdp, popia, appi, pipa, kvkk, fz152, pipl, pdpatw, pdpams, uupdp, pdplvn, pdplsa, pdplae)
   web/             server.go + routes.go; handlers_*.go by resource; pages*.go build page
