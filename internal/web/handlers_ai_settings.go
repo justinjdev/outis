@@ -12,11 +12,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/aireply"
 	"github.com/justinjdev/outis/internal/config"
 )
-
-const aiMaxLimit = 1000 // US dollars a month
 
 // aiLetter is a fixed letter in Settings.
 type aiLetter struct {
@@ -67,34 +66,36 @@ func (s *Server) handleSettingsAI(w http.ResponseWriter, r *http.Request) {
 	answer := func(msg string, ok bool) {
 		s.renderSettings(w, r, map[string]any{"AIMessage": msg, "AISuccess": ok})
 	}
-	defer s.lockConfig()()
-	cfg := s.getConfig()
-	if cfg == nil || !cfg.HasProfile() {
+	if cfg := s.getConfig(); cfg == nil || !cfg.HasProfile() {
 		http.Redirect(w, r, "/setup", http.StatusFound)
 		return
 	}
-	newCfg := *cfg
-	ai := &newCfg.AIReplies
+	var change func(ai *config.AIReplies) error
 	msg := ""
-	switch r.PostFormValue("action") {
+	switch action := r.PostFormValue("action"); action {
 	case "key":
 		key := strings.TrimSpace(r.PostFormValue("key"))
 		if key == "" || strings.ContainsAny(key, " \t\r\n") {
 			answer("Paste your key first. It is one long word that starts with sk-ant-.", false)
 			return
 		}
-		ai.APIKey, ai.On = key, true
+		change = func(ai *config.AIReplies) error { ai.APIKey, ai.On = key, true; return nil }
 		msg = "Key saved. Claude reads new replies from the next mailbox check on."
 	case "on":
-		if ai.APIKey == "" {
-			answer("Paste your key first.", false)
-			return
+		change = func(ai *config.AIReplies) error {
+			if ai.APIKey == "" {
+				return actions.Refusal{Kind: actions.Blocked, Text: "Paste your key first."}
+			}
+			ai.On = true
+			return nil
 		}
-		ai.On, msg = true, "On. Claude reads new replies from the next mailbox check on."
+		msg = "On. Claude reads new replies from the next mailbox check on."
 	case "off":
-		ai.On, msg = false, "Off. Nothing goes to Anthropic. Your key stays saved."
+		change = func(ai *config.AIReplies) error { ai.On = false; return nil }
+		msg = "Off. Nothing goes to Anthropic. Your key stays saved."
 	case "forget":
-		ai.On, ai.APIKey, msg = false, "", "Off, and your key is deleted from this computer."
+		change = func(ai *config.AIReplies) error { ai.On, ai.APIKey = false, ""; return nil }
+		msg = "Off, and your key is deleted from this computer."
 	case "approve", "stop":
 		id := r.PostFormValue("letter")
 		if !slices.ContainsFunc(aireply.Letters, func(l aireply.Letter) bool { return l.ID == id }) {
@@ -102,44 +103,53 @@ func (s *Server) handleSettingsAI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		digest := aireply.Digest(id)
-		ai.Letters = slices.DeleteFunc(slices.Clone(ai.Letters), func(d string) bool { return d == digest })
 		msg = "Outis no longer sends that letter by itself."
-		if r.PostFormValue("action") == "approve" {
+		if action == "approve" {
 			if r.PostFormValue("wording") != digest {
 				htmlStatus(w, http.StatusConflict)
 				answer("The letter was not approved. Its wording changed since this page was opened. Read it again.", false)
 				return
 			}
-			ai.Letters = append(ai.Letters, digest)
 			msg = "Approved. Outis sends that letter by itself when it applies."
 		}
+		change = func(ai *config.AIReplies) error {
+			ai.Letters = slices.DeleteFunc(slices.Clone(ai.Letters), func(d string) bool { return d == digest })
+			if action == "approve" {
+				ai.Letters = append(ai.Letters, digest)
+			}
+			return nil
+		}
 	case "save":
-		limit, err := strconv.ParseFloat(strings.TrimSpace(r.PostFormValue("limit")), 64)
-		if err != nil || !(limit >= 1 && limit <= aiMaxLimit) { // also refuses NaN
-			answer("Nothing was saved. The monthly limit must be between $1 and $1000.", false)
-			return
+		limit, limitErr := strconv.ParseFloat(strings.TrimSpace(r.PostFormValue("limit")), 64)
+		if limitErr == nil && limit != 0 {
+			limitErr = actions.CheckSetting("ai_replies.monthly_limit", r.PostFormValue("limit"))
 		}
 		to := strings.TrimSpace(r.PostFormValue("daily_to"))
 		if a, err := mail.ParseAddress(to); to != "" && (err != nil || a.Address != to) {
 			answer("Nothing was saved. The place for the daily email is not an email address.", false)
 			return
 		}
-		ai.DailyTo = to
-		ai.MonthlyLimit, ai.NoDailyEmail, ai.Allow = limit, r.PostFormValue("daily") == "", nil
-		for _, c := range aireply.Choices() {
-			if slices.Contains(r.PostForm["allow"], c.ID) {
-				ai.Allow = append(ai.Allow, c.ID)
+		change = func(ai *config.AIReplies) error {
+			if limit != ai.Limit() && (limitErr != nil || limit == 0) { // the file may hold more than can be set here
+				return actions.Refusal{Kind: actions.Invalid, Text: "Nothing was saved. The monthly limit must be between $1 and $1000."}
 			}
+			ai.DailyTo = to
+			ai.MonthlyLimit, ai.NoDailyEmail, ai.Allow = limit, r.PostFormValue("daily") == "", nil
+			for _, c := range aireply.Choices() {
+				if slices.Contains(r.PostForm["allow"], c.ID) {
+					ai.Allow = append(ai.Allow, c.ID)
+				}
+			}
+			return nil
 		}
 		msg = "Saved."
 	default:
 		http.Error(w, "unknown action", http.StatusBadRequest)
 		return
 	}
-	if err := s.saveConfig(&newCfg); err != nil {
-		answer("Failed to save configuration: "+err.Error(), false)
+	if err := s.act().Update(func(c *config.Config) error { return change(&c.AIReplies) }); err != nil {
+		answer(saveProblem(err), false)
 		return
 	}
-	s.useConfig(&newCfg)
 	answer(msg, true)
 }

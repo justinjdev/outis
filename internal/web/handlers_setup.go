@@ -8,10 +8,11 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"slices"
 	"time"
 
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/config"
-	"github.com/justinjdev/outis/internal/dpa"
 	"github.com/justinjdev/outis/internal/email"
 )
 
@@ -242,54 +243,30 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	// Re-running the wizard (Settings -> Edit Email Settings) updates the
 	// existing config: only the primary profile, email and send mode change;
 	// other profiles, inbox, options and schedule are kept.
-	defer s.lockConfig()()
-	cfg := &config.Config{
-		Profiles: []config.NamedProfile{{ID: config.DefaultProfileID, Profile: session.Profile}},
-		Options: config.Options{
-			// gdpr, like the CLI's `init` default.
-			Template:    "gdpr",
-			RateLimitMs: 2000,
-		},
-	}
-	if cur := s.getConfig(); cur != nil && cur.HasProfile() {
-		updated := *cur
-		primary := cur.PrimaryProfile().ID
-		updated.Profiles = append([]config.NamedProfile(nil), cur.GetProfiles()...)
-		for i := range updated.Profiles {
-			if updated.Profiles[i].ID == primary {
-				updated.Profiles[i].Profile = applyProfileForm(updated.Profiles[i].Profile, session.Profile)
+	err := s.act().UpdateStarting(func(c *config.Config) error {
+		if c.HasProfile() {
+			primary := c.PrimaryProfile().ID
+			c.Profiles = slices.Clone(c.GetProfiles())
+			for i := range c.Profiles {
+				if c.Profiles[i].ID == primary {
+					c.Profiles[i].Profile = applyProfileForm(c.Profiles[i].Profile, session.Profile)
+				}
 			}
+		} else {
+			*c = config.Config{Profiles: []config.NamedProfile{{ID: config.DefaultProfileID, Profile: session.Profile}}}
+			actions.SetupDefaults(c, session.Profile)
 		}
-		cfg = &updated
-	} else {
-		if session.Profile.InTexas() {
-			cfg.Options.Template = "tdpsa"
+		c.Email, c.Options.SendMode = session.Email, ""
+		if session.ManualSend {
+			c.Email, c.Options.SendMode = config.EmailConfig{}, "manual"
 		}
-		// the "New: account deletion checklist" question is for upgrades
-		cfg.Social.Enabled = new(true)
-		if dpa.InGDPRArea(session.Profile.Country) {
-			// A new European setup starts with European and worldwide brokers;
-			// the first-send card offers the rest.
-			cfg.Options.Regions = []string{"eu"}
-		}
-	}
-	cfg.Email = session.Email
-	cfg.Options.SendMode = ""
-	if session.ManualSend {
-		cfg.Options.SendMode = "manual"
-		cfg.Email = config.EmailConfig{}
-	}
-
-	if err := s.saveConfig(cfg); err != nil {
-		data := map[string]interface{}{
-			"Title": "Setup - Error",
-			"Error": err.Error(),
-		}
-		s.renderWithCSRF(w, r, "setup/complete.html", data)
+		return nil
+	})
+	if err != nil {
+		// setup/complete.html has no place for an error and would say all is set
+		http.Error(w, saveProblem(err), http.StatusInternalServerError)
 		return
 	}
-
-	s.config.Store(cfg)
 
 	// Clear session - credentials are now saved to config file
 	s.clearSession(w, r)
