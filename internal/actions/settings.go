@@ -147,7 +147,7 @@ func (e *Env) planSettings(cfg *config.Config, in []Setting) (SettingsPlan, erro
 			plan.Asks = plan.Asks || c.Rule != config.RuleFree
 		}
 	}
-	plan.State, plan.After = settingsState(cfg), after
+	plan.State, plan.After = SettingsState(cfg), after
 	return plan, nil
 }
 
@@ -239,8 +239,8 @@ func (e *Env) brokerIDs(cfg, c *config.Config, value string) (string, error) {
 	return strings.Join(ids, ","), nil
 }
 
-// settingsState stands for every setting, without any secret.
-func settingsState(c *config.Config) string {
+// SettingsState stands for every setting, without any secret.
+func SettingsState(c *config.Config) string {
 	all := map[string]string{"schedule.all_brokers": strings.Join(c.Schedule.AllBrokers, ","), "ai_replies.daily_to": c.AIReplies.DailyTo}
 	for _, k := range config.Keys {
 		all[k.Name] = k.Get(c)

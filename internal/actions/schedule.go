@@ -38,18 +38,12 @@ func (e *Env) Automation(p config.NamedProfile, action string, hours int) error 
 		}
 		return e.ChangeSettings([]Setting{{"schedule.interval_hours", strconv.Itoa(hours)}})
 	case "install":
-		if unset {
-			return Refusal{Blocked, "Finish setup before scheduling."}
-		}
-		if !schedule.Supported() {
-			return Refusal{Blocked, "Your OS has no supported scheduler. Use the in-app option instead."}
-		}
-		job, err := schedule.NewJob(e.Cfg, e.ConfigPath)
-		if err == nil {
-			err = e.OS.Install(job)
-		}
+		job, err := e.osJob()
 		if err != nil {
-			return Refusal{Blocked, "Couldn't install the scheduled job: " + err.Error()}
+			return err
+		}
+		if err := e.OS.Install(job); err != nil {
+			return notInstalled(err)
 		}
 		return nil
 	case "remove":
@@ -67,6 +61,46 @@ func (e *Env) Automation(p config.NamedProfile, action string, hours int) error 
 		return e.RunNow()
 	}
 	return Refusal{Invalid, "Unknown action"}
+}
+
+// AutomationRule says what an Automation action takes: starting runs is like
+// turning on schedule.enabled, stopping them like turning it off.
+func AutomationRule(action string) config.Rule {
+	off, on := &config.Config{}, &config.Config{Schedule: config.Schedule{Enabled: true}}
+	if action == "disable" || action == "remove" {
+		return config.RuleFor("schedule.enabled", on, off)
+	}
+	return config.RuleFor("schedule.enabled", off, on)
+}
+
+// CanSchedule says why "install" would be refused, without doing it.
+func (e *Env) CanSchedule() error {
+	if err := gateBlocked(e.CycleGated); err != nil {
+		return err
+	}
+	_, err := e.osJob()
+	return err
+}
+
+// replaced in tests, which run from a temporary program and on any OS
+var newJob, schedulerSupported = schedule.NewJob, schedule.Supported
+
+func (e *Env) osJob() (schedule.Job, error) {
+	if e.Cfg == nil {
+		return schedule.Job{}, Refusal{Blocked, "Finish setup before scheduling."}
+	}
+	if !schedulerSupported() {
+		return schedule.Job{}, Refusal{Blocked, "Your OS has no supported scheduler. Use the in-app option instead."}
+	}
+	job, err := newJob(e.Cfg, e.ConfigPath)
+	if err != nil {
+		return job, notInstalled(err)
+	}
+	return job, nil
+}
+
+func notInstalled(err error) Refusal {
+	return Refusal{Blocked, "Couldn't install the scheduled job: " + err.Error()}
 }
 
 // startBlocked refuses a change that lets automatic runs send before the

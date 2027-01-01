@@ -60,6 +60,15 @@ func (e *Env) CheckProfile(p config.Profile) (config.Profile, map[string]string)
 	return p, errs
 }
 
+// ProfileRefusal puts what CheckProfile found into one Invalid refusal.
+func ProfileRefusal(errs map[string]string) Refusal {
+	var all []string
+	for _, field := range slices.Sorted(maps.Keys(errs)) {
+		all = append(all, field+": "+errs[field])
+	}
+	return Refusal{Invalid, strings.Join(all, ". ") + ". Nothing was saved."}
+}
+
 // filled is the entries that aren't blank, trimmed, in a new slice.
 func filled(in []string) []string {
 	var out []string
@@ -78,11 +87,7 @@ func filled(in []string) []string {
 func (e *Env) SaveProfile(id string, p config.Profile) error {
 	p, errs := e.CheckProfile(p)
 	if len(errs) > 0 {
-		var all []string
-		for _, field := range slices.Sorted(maps.Keys(errs)) {
-			all = append(all, field+": "+errs[field])
-		}
-		return Refusal{Invalid, strings.Join(all, ". ")}
+		return ProfileRefusal(errs)
 	}
 	seen, seenFirst, err := savedProfile(e.Cfg, id)
 	if err != nil {
