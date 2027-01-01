@@ -55,6 +55,7 @@ func TestStartOnAllInterfaces(t *testing.T) {
 	s.port = freePort(t)
 	s.ListenHost = "0.0.0.0"
 	s.dataDir = t.TempDir()
+	connsEnded := connsEnd(t, s)
 	done := make(chan error, 1)
 	go func() { done <- s.Start() }()
 
@@ -90,6 +91,7 @@ func TestStartOnAllInterfaces(t *testing.T) {
 	if err := s.Shutdown(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	connsEnded()
 	if err := <-done; err != nil {
 		t.Errorf("Start after Shutdown = %v", err)
 	}

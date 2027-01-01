@@ -73,6 +73,7 @@ type Server struct {
 	redirecter    *http.Server
 	stopScheduler context.CancelFunc
 	shutDown      bool
+	connState     func(net.Conn, http.ConnState) // tests wait with it until every connection ended
 
 	// The in-app scheduler (scheduler.go). The OS hooks are fields so tests
 	// never touch the real launchd or systemd.
@@ -178,6 +179,7 @@ func (s *Server) Start() error {
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
+		ConnState:    s.connState,
 	}
 	if s.HTTPS {
 		conf, err := s.tlsConfig()
@@ -189,7 +191,7 @@ func (s *Server) Start() error {
 		if s.RedirectPort > 0 {
 			s.redirecter = &http.Server{
 				Addr: listenAddr(s.ListenHost, s.RedirectPort), Handler: s.redirectToHTTPS(),
-				ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second,
+				ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, ConnState: s.connState,
 			}
 		}
 	}
