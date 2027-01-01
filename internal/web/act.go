@@ -57,9 +57,9 @@ func (s *Server) update(change func(*config.Config) error) error {
 	if _, err := config.Load(s.configPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	was := s.getConfig()
 	s.refreshConfig()
-	next, err := actions.Change(s.getConfig(), change)
+	was := s.getConfig()
+	next, err := actions.Change(was, change)
 	if err != nil {
 		return actions.AsRefusal(err)
 	}
