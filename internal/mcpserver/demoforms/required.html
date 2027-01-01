@@ -1,0 +1,12 @@
+<h2>Remove my information</h2>
+<form method="post" action="/received">
+<label>First name * <input name="first_name" required></label>
+<label>Last name * <input name="last_name" required></label>
+<label for="mail">Email address</label><input id="mail" type="email" name="email" aria-required="true">
+<label>City (required) <input name="city"></label>
+<label>Phone <input type="tel" name="phone"></label>
+<label>Street address <input name="address"></label>
+<label>Request type * <select name="request" required><option value="">Choose one</option><option>Delete my data</option><option>Do not sell</option></select></label>
+<label><input type="checkbox" name="consent" required>I am the person named above</label>
+<button>Submit request</button>
+</form>

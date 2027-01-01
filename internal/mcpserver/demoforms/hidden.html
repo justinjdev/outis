@@ -1,0 +1,13 @@
+<h2>Opt out</h2>
+<form method="post" action="/received">
+<label>Email <input type="email" name="email" required></label>
+<div hidden><label>First name <input name="first_name" required></label></div>
+<label style="position:absolute;left:-9999px">Last name <input name="last_name" required></label>
+<div style="opacity:0"><label>Phone <input name="phone" required></label></div>
+<label>City <input name="city" required style="width:1px;height:1px;padding:0;border:0"></label>
+<div aria-hidden="true"><label>ZIP code <input name="zip" required></label></div>
+<div style="height:0;overflow:hidden"><label>State <input name="state" required></label></div>
+<label>Street address <input name="address" required tabindex="-1"></label>
+<label style="visibility:hidden">Country <input name="country" required></label>
+<button>Opt out</button>
+</form>

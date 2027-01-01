@@ -371,7 +371,7 @@ func TestGetStatusReportsDemoConfigPath(t *testing.T) {
 }
 
 func TestDemoHandlerPages(t *testing.T) {
-	srv := httptest.NewServer(demoHandler())
+	srv := httptest.NewServer(demoHandler(""))
 	defer srv.Close()
 	get := func(method, path string) (int, string) {
 		t.Helper()
