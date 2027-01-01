@@ -5103,8 +5103,8 @@ brokers:
       website: https://www.tl1mkt.com/
       opt_out_url: https://www.tl1mkt.com/opt-out/
       region: us
-      category: device-id-only
-      notes: 'Checked 2027-01-01: it says it stores no names, addresses, email addresses or phone numbers and needs your advertising ID to act; its policy lists device IDs, cookies, location and hashed emails. The page also takes an opt-out by email address. Questions go to privacy@tl1mkt.com; info@tl1mkt.com bounced on 2026-08-21.'
+      category: marketing
+      notes: 'Checked 2027-01-01: it says it stores no names, addresses, email addresses or phone numbers and needs your advertising ID to stop a sale; its policy lists device IDs, cookies, location and hashed emails. The opt-out page also takes an email address, so it can be used without the advertising ID. Questions go to privacy@tl1mkt.com; info@tl1mkt.com bounced on 2026-08-21.'
       sources:
         - https://www.tl1mkt.com/do-not-sell/
         - https://www.tl1mkt.com/privacy/
