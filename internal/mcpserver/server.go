@@ -270,7 +270,7 @@ func addTool[I any](s *Service, name, description string, output *jsonschema.Sch
 		ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 		defer cancel()
 		defer context.AfterFunc(s.closing, cancel)()
-		return fn(ctx, req, in)
+		return s.hideIDs(fn(ctx, req, in))
 	})
 }
 

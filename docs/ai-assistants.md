@@ -28,7 +28,7 @@ Unless you turn on AI replies in Settings, which sends companies' answers to Ant
 
 - profile fields from `prepare_batch`: first, last and full name, email, phone, address, city, state, ZIP, country and date of birth, whichever you filled in;
 - your profile from `get_profile`: names, emails, phones, addresses now and before, and nationality. It says that a date of birth, ID number or advertising ID is saved, not what it is;
-- the letters in full, from `get_letters` and in a batch preview, with every detail they carry. That can include your date of birth, and the Turkish letter prints your ID number;
+- the letters in full, from `get_letters` and in a batch preview, with every detail they carry. That can include your date of birth. Your ID number, which the Turkish letter prints, is taken out of every answer first, though a screenshot of a form can still show it;
 - your settings from `get_settings`, without mail servers, passwords and keys, and how things stand from `get_overview` and `get_progress`;
 - task and reply text from `get_task` and `get_reply`: the sender, subject and up to 16,000 characters of a broker's reply, and with `get_reply` the rest of that conversation, shortened;
 - senders and subjects from `list_replies`, and the mail that matched no broker from `list_unmatched_replies`, which can include mail that has nothing to do with Outis;
