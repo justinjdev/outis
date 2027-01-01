@@ -35,7 +35,7 @@ type SharedLetter struct {
 // one approval, then the cycles do the rest.
 type EveryoneView struct {
 	Total, Written, Left int
-	MayHaveGone          []string // names of those not in Left because their letter was interrupted
+	MayHaveGone          []string // names of those not in Left whose letter may or may not have gone
 	Kinds                []BrokerKind
 	Sample               Letter         // the first of Letters
 	Letters              []SharedLetter // every different one, the most common first
@@ -70,6 +70,9 @@ func (e *Env) Everyone(p config.NamedProfile) (*EveryoneView, error) {
 		kinds[b.Category] = append(kinds[b.Category], b)
 		if Written(b) {
 			v.Written++
+			if mayHaveGone(b) {
+				v.MayHaveGone = append(v.MayHaveGone, b.Name)
+			}
 			continue
 		}
 		if interrupted, sending := begun(b.ID); interrupted || sending {

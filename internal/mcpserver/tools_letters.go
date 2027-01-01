@@ -75,7 +75,7 @@ type everyoneOut struct {
 	Total      int              `json:"total"`
 	Written    int              `json:"written"`
 	Left       int              `json:"left"`
-	MayBeGone  []string         `json:"may_have_gone,omitempty" jsonschema:"Companies left out because their letter was interrupted and may have gone. The user should check their Sent folder"`
+	MayBeGone  []string         `json:"may_have_gone,omitempty" jsonschema:"Companies left out because a letter may have been sent. The user should check their Sent folder"`
 	On         bool             `json:"on" jsonschema:"The user approved writing to them"`
 	Automatic  bool             `json:"automatic" jsonschema:"Automatic runs are turned on; without them nothing goes out"`
 	DailyLimit int              `json:"daily_limit"`
@@ -261,10 +261,10 @@ func whyNot(l actions.Letter) string {
 		return "no email address is known"
 	case l.Sending:
 		return "its letter is being sent now"
-	case l.Interrupted:
-		return "may already have gone; check before writing again"
 	case l.Held:
 		return "it answered, and that reply is being handled"
+	case l.Interrupted:
+		return "a letter may have been sent, the user should check their Sent folder"
 	}
 	return "written to on " + l.LastSent
 }
@@ -314,8 +314,7 @@ func (s *Service) canSend(e *actions.Env, p config.NamedProfile, tool string) er
 func (s *Service) stopLetters() (map[string]any, error) {
 	id, err := s.askProfile()
 	if err != nil {
-		s.jobs.Stop(0) // whose they are can't be told, and a stop must not fail
-		return nil, err
+		return nil, fmt.Errorf("it can't be told whose send to stop: %w. Nothing was stopped. Name the profile with --profile where outis mcp is set up, or ask the user to press Stop on the Letters page in Outis", err)
 	}
 	job := s.jobs.GetActive(id) // maybe started on the web page or in another chat
 	if job != nil {
@@ -444,6 +443,9 @@ func (s *Service) planEveryoneIn(e *actions.Env, p config.NamedProfile, in setEv
 	if err != nil {
 		return fail(refused(e, p, tool, err))
 	}
+	if v != nil && v.Left == 0 && len(v.MayHaveGone) > 0 {
+		return blocked(fmt.Sprintf("There is no other data broker left to write to. To these a letter may have been sent, check your Sent folder: %s. Nothing was changed.", quotedList(v.MayHaveGone)))
+	}
 	if v == nil || v.Left == 0 {
 		return blocked("There is no other data broker left to write to. Nothing was changed.")
 	}
@@ -483,6 +485,9 @@ func (s *Service) planEveryoneIn(e *actions.Env, p config.NamedProfile, in setEv
 		page:  map[string]any{"emails": emails},
 	}
 	a.Notes = append(a.Notes, whoGetsWhich(v.Letters)...)
+	if len(v.MayHaveGone) > 0 {
+		a.Notes = append(a.Notes, fmt.Sprintf("Left out, because a letter may have been sent, check your Sent folder: %s.", quotedList(v.MayHaveGone)))
+	}
 	if also.Mailbox {
 		a.Notes = append(a.Notes, "Starting turns on automatic runs for every profile. "+strings.Join(workNote(also), " "))
 	}
@@ -525,13 +530,17 @@ func whoGetsWhich(letters []actions.SharedLetter) []string {
 	}
 	notes := []string{fmt.Sprintf("There are %d different letters, all shown in Outis. The first is to %s, and every company not named below gets it, with its own name.", len(letters), quoted(letters[0].Name))}
 	for i, l := range letters[1:] {
-		var names []string
-		for _, b := range l.Brokers {
-			names = append(names, quoted(b.Name))
-		}
-		notes = append(notes, fmt.Sprintf("Letter %d goes to: %s.", i+2, strings.Join(names, ", ")))
+		notes = append(notes, fmt.Sprintf("Letter %d goes to: %s.", i+2, quotedList(brokerNames(l.Brokers))))
 	}
 	return notes
+}
+
+func quotedList(names []string) string {
+	out := make([]string, len(names))
+	for i, name := range names {
+		out[i] = quoted(name)
+	}
+	return strings.Join(out, ", ")
 }
 
 func days(n int) string {

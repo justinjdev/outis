@@ -15,6 +15,7 @@ import (
 	"github.com/justinjdev/outis/internal/aireply"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/email"
+	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/schedule"
 )
 
@@ -32,8 +33,9 @@ type Letter struct {
 	// Held means the company answered and its reply is being handled, so the
 	// whole letter must not go out again yet. Waiting is then set too.
 	Held bool
-	// Interrupted means Outis ended while it sent this letter, or could not
-	// record it, so it may already have gone. Waiting is then set too.
+	// Interrupted means Outis ended while it sent this letter, could not record
+	// it, or got no final answer from the mail server, so it may already have
+	// gone. Waiting is then set too.
 	Interrupted bool
 	// Sending means the letter is on its way right now. Waiting is then set too.
 	Sending bool
@@ -69,6 +71,7 @@ func (e *Env) Letters(p config.NamedProfile) (LetterList, error) {
 	for _, b := range rows {
 		isHeld := slices.Contains(held, b.ID)
 		interrupted, sending := begun(b.ID)
+		interrupted = interrupted || mayHaveGone(b)
 		b.Waiting = b.Waiting || isHeld || interrupted || sending
 		if !CanWrite(b) {
 			l.Others = append(l.Others, Letter{BrokerWithStatus: b, Held: isHeld, Interrupted: interrupted, Sending: sending})
@@ -83,6 +86,11 @@ func (e *Env) Letters(p config.NamedProfile) (LetterList, error) {
 	}
 	l.Shown = hex.EncodeToString(h.Sum(nil))
 	return l, nil
+}
+
+// mayHaveGone reports a last letter that nobody knows the end of.
+func mayHaveGone(b BrokerWithStatus) bool {
+	return b.Waiting && b.Status == string(history.StatusUnconfirmed)
 }
 
 // begun finds the companies whose letter was started and not recorded: each is

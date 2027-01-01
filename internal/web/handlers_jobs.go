@@ -88,7 +88,13 @@ func (s *Server) handleAPISendOne(w http.ResponseWriter, r *http.Request) {
 		writeFragment(w, http.StatusConflict, `<span class="text-error" translate="no" lang="en">`+historyUnreadable+`</span>`)
 	}
 
-	// Same rules as Send all: exclusions, regions and the resend cooldown.
+	// Same rules as Send all: exclusions, regions, the resend cooldown, and the
+	// letter chosen once.
+	letters, err := s.act().FixLetters(activeProfile, []BrokerWithStatus{{Broker: *br}})
+	if err != nil {
+		refuseUnreadable(err)
+		return
+	}
 	eligible, err := s.act().BrokersFor(activeProfile.ID, brokerQuery{Status: "eligible", Only: []string{br.ID}, AllCountries: true})
 	if err != nil {
 		refuseUnreadable(err)
@@ -111,11 +117,21 @@ func (s *Server) handleAPISendOne(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	why, err := letters.LeftOut(cfg, *br)
+	if err != nil {
+		refuseUnreadable(err)
+		return
+	}
+	if why != "" {
+		writeFragment(w, http.StatusConflict, `<span class="text-warning" translate="no" lang="en">Not sent. `+template.HTMLEscapeString(why)+`</span>`)
+		return
+	}
+
 	sender := email.NewSMTPSender(emailCfg.SMTP, emailCfg.From)
 
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	record, err := email.SendRemoval(ctx, sender, s.tmplEngine, email.ChooseLetter(s.historyStore, cfg.Options.FollowUp, cfg.RequestTemplate(activeProfile.Profile), activeProfile.ID, *br, time.Now()), activeProfile, emailCfg.From, *br)
+	record, err := email.SendRemoval(ctx, sender, s.tmplEngine, letters.For(*br), activeProfile, emailCfg.From, *br)
 	if errors.Is(err, email.ErrNotStarted) {
 		writeFragment(w, http.StatusConflict, `<span class="text-warning">Not sent: `+template.HTMLEscapeString(strings.TrimPrefix(err.Error(), "not sent: "))+`</span>`)
 		return
