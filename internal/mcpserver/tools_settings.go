@@ -535,7 +535,7 @@ func settingsNotes(e *actions.Env, plan actions.SettingsPlan) ([]string, error) 
 	before, after := e.Cfg, plan.After
 	quiet := after.Clone()
 	quiet.Schedule.SendRequests, quiet.Schedule.AllBrokers = false, nil
-	more, guardOff := after.Schedule.Enabled && !before.Schedule.Enabled, false
+	more, guardOff := false, false
 	for _, c := range plan.Changes {
 		if c.Rule != config.RuleBox {
 			continue
