@@ -60,13 +60,18 @@ func TestSetupLeft(t *testing.T) {
 		t.Errorf("locked and without mail: %v", got)
 	}
 	e.Cfg.PassphraseProtected, e.Cfg.Options.SendMode = false, "manual"
-	if got := e.SetupLeft(p); len(got) != 0 {
-		t.Errorf("sending by hand needs no account: %v", got)
+	if got := e.SetupLeft(p); !slices.Equal(stepIDs(got), []string{"manual"}) || got[0].Optional || got[0].Page != "mail" {
+		t.Errorf("Outis sends nothing while the person does it by hand: %v", got)
+	}
+	e.Cfg.Options.SendMode, e.Cfg.Options.DryRun = "", true
+	e.Cfg.Email = config.EmailConfig{From: "pat@example.org", SMTP: config.SMTPConfig{Host: "mail.example", Port: 587, Username: "pat", Password: "x"}}
+	if got := e.SetupLeft(p); !slices.Equal(stepIDs(got), []string{"dryrun"}) || got[0].Optional || got[0].Page != "" {
+		t.Errorf("a test run sends nothing: %v", got)
 	}
 }
 
-// Every company is listed, however many, and those outside the United States
-// have an overview too.
+// Every company is listed, however many. Outside the United States the groups
+// are the rows of the home page there.
 func TestOverviewIsUncut(t *testing.T) {
 	for _, country := range []string{"US", "Norway"} {
 		e := testEnv(t)
@@ -83,6 +88,18 @@ func TestOverviewIsUncut(t *testing.T) {
 		o, err := e.Overview(p, time.Now())
 		if err != nil {
 			t.Fatal(err)
+		}
+		if country != "US" {
+			if len(o.Groups) != 5 || o.Written != 1 || o.Unwritten != 69 {
+				t.Errorf("%s: %+v", country, o)
+			}
+			if err := e.Store.OverridePipelineStatus("default", "c0", history.PipelineAwaitingResponse); err != nil {
+				t.Fatal(err)
+			}
+			if o, err = e.Overview(p, time.Now()); err != nil || len(o.In(LedgerWaiting).Companies) != 1 || o.In(LedgerWaiting).Companies[0].Name != "C 0" {
+				t.Errorf("%s: %+v, %v", country, o.Groups, err)
+			}
+			continue
 		}
 		if len(o.In(GroupNew).Companies) != 69 || len(o.In(GroupWaiting).Companies) != 1 || o.Unwritten != 69 {
 			t.Errorf("%s: %d new, %d waiting, %d unwritten", country, len(o.In(GroupNew).Companies), len(o.In(GroupWaiting).Companies), o.Unwritten)

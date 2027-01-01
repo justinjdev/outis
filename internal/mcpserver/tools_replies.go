@@ -340,7 +340,9 @@ func (s *Service) planSendReply(_ context.Context, in sendReplyInput) (ask, func
 	a.State = digest(fmt.Sprintf("%q", []string{company, reply.Subject, account.Host, strconv.Itoa(account.Port), account.Username, strconv.FormatInt(m.ID, 10), m.MessageID, m.EmailFrom, m.EmailSubject, m.EmailBody}))
 
 	return a, func(ctx context.Context) (map[string]any, error) {
-		if err := e.SendReply(ctx, p, in.ReplyID, reply); err != nil {
+		letter, cancel := untilSent(ctx)
+		defer cancel()
+		if err := e.SendReply(letter, p, in.ReplyID, reply); err != nil {
 			return nil, err
 		}
 		return map[string]any{"sent": true, "company": foreignLine(company), "to": reply.To}, nil

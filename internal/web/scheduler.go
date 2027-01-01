@@ -8,8 +8,10 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 
+	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/schedule"
 )
 
@@ -59,6 +61,9 @@ func (s *Server) cycleDue() bool {
 	if cfg := s.getConfig(); cfg != nil {
 		hours = cfg.Schedule.IntervalHours
 	}
+	if st != nil && strings.Contains(st.Error, config.ErrLocked.Error()) && config.PassphraseUnlocked() {
+		return true // the last one only lacked what the person has entered since
+	}
 	return st == nil || time.Since(st.LastRun) >= schedule.IntervalFor(hours)
 }
 
@@ -89,7 +94,17 @@ func (s *Server) startCycle() bool {
 			log.Printf("Automatic run: can't find the outis binary: %v", err)
 			return
 		}
-		cmd := exec.Command(exe, "auto", "--once", "--config", s.configPath) //nolint:gosec // runs our own binary with our own config path
+		args := []string{"auto", "--once", "--config", s.configPath}
+		// whatever the loaded config says: the run reads the file, which another
+		// process may have protected since
+		pass := config.HeldPassphrase()
+		if pass != "" {
+			args = append(args, "--passphrase-stdin")
+		}
+		cmd := exec.Command(exe, args...) //nolint:gosec // runs our own binary with our own config path
+		if pass != "" {
+			cmd.Stdin = strings.NewReader(pass) // other programs can see arguments and the environment
+		}
 		cmd.Env = append(os.Environ(), "OUTIS_AUTO_MODE=serve")
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 		log.Printf("Automatic run starting")

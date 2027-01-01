@@ -160,19 +160,22 @@ func TestEndedQuestionsAreForgotten(t *testing.T) {
 	}
 	const profile = `{"ask":{"kind":"profile","changes":["born 1990-01-02"]}}`
 	const letters = `{"ask":{"kind":"letters","count":1,"companies":["Acme"]}}`
+	const batch = `{"ask":{"kind":"batch"},"profile_fields":{"date_of_birth":"1990-01-02"},"emails":[{"broker_id":"acme","body":"born 1990-01-02"}]}`
 	add("old", profile, -time.Second)
 	add("open", profile, time.Minute)
-	for _, id := range []string{"used", "sent", "no", "withdrawn", "broken"} {
+	for _, id := range []string{"used", "sent", "batch", "no", "withdrawn", "broken"} {
 		preview := profile
 		switch id {
 		case "sent":
 			preview = letters
+		case "batch":
+			preview = batch
 		case "broken":
 			preview = "born 1990-01-02"
 		}
 		add(id, preview, time.Minute)
 	}
-	for _, id := range []string{"used", "sent", "broken"} {
+	for _, id := range []string{"used", "sent", "batch", "broken"} {
 		if err := s.ApproveBatch(id, "web"); err != nil {
 			t.Fatal(err)
 		}
@@ -186,7 +189,8 @@ func TestEndedQuestionsAreForgotten(t *testing.T) {
 	if err := s.WithdrawApproval("withdrawn"); err != nil {
 		t.Fatal(err)
 	}
-	for id, want := range map[string]string{"old": "{}", "used": "{}", "no": "{}", "withdrawn": "{}", "broken": "{}", "sent": letters, "open": profile} {
+	for id, want := range map[string]string{"old": "{}", "used": "{}", "no": "{}", "withdrawn": "{}", "broken": "{}", "sent": letters, "open": profile,
+		"batch": `{"used":true,"ask":{"kind":"batch"},"emails":[{"broker_id":"acme"}]}`} {
 		if got := text(id); got != want {
 			t.Errorf("%s: preview = %s, want %s", id, got, want)
 		}

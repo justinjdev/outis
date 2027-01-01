@@ -5,10 +5,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/justinjdev/outis/internal/mcpserver"
@@ -21,55 +24,77 @@ func mcpCmd() *cobra.Command {
 	var chromePath, profile string
 	cmd := &cobra.Command{
 		Use: "mcp", Short: "Let an AI assistant on this computer work through your tasks (experimental)",
-		Long: `Start a local MCP server on the same settings and history as the web app.
-What needs your yes is asked in a box in the chat or on the Automation page. If
-the web app isn't open when one of its pages is needed, this starts it for this
-computer only, until the assistant disconnects. Chrome or Chromium is needed for
-browser actions. Use --demo to try it on made-up local forms.`,
+		Long: `Connect an AI assistant to the Outis that runs on this computer. The assistant
+starts this command itself. It only passes messages on: the tools run in Outis,
+so keep the web app open. What needs your yes is asked in a box in the chat or on
+the Automation page. Use --demo to try it on made-up local forms without a
+running Outis.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if chromePath != "" && !demo {
+				return errors.New("--chrome-path works only with --demo: the running Outis starts Chrome")
+			}
 			mcpserver.Version = version
-			// stdout carries the protocol alone: anything else printed there, such
-			// as by the web app this may start, would break the connection
+			// stdout carries the protocol alone: anything else printed there would
+			// break the connection
 			protocol := os.Stdout
 			os.Stdout = os.Stderr
 			defer func() { os.Stdout = protocol }()
 			ctx, stop := signal.NotifyContext(cmd.Context(), syscall.SIGINT, syscall.SIGTERM)
 			defer stop()
-			var s *mcpserver.Service
-			var cleanup func()
-			var err error
 			if demo {
-				s, cleanup, err = mcpserver.NewDemo(headless, chromePath)
-			} else {
-				s, err = mcpserver.New(mcpserver.Options{ConfigPath: resolveConfigPath(), BrokerPath: brokerFile, ProfileID: profile, Headless: headless, ChromePath: chromePath})
+				return runDemo(ctx, protocol, headless, chromePath)
 			}
-			if err != nil {
-				return err
-			}
-			if cleanup != nil {
-				defer cleanup()
-			}
-			defer func() { _ = s.Close() }()
-			var web *pages
-			s.ConnectPages(func(configPath, brokerPath string) func(string) (string, bool, error) {
-				web = newPages(configPath, brokerPath, demo)
-				return web.open
-			})
-			defer web.close()
-			fmt.Fprintln(os.Stderr, "Outis MCP (experimental) ready. Waiting for a local client; logs use stderr.")
-			err = s.MCP.Run(ctx, &mcp.IOTransport{Reader: os.Stdin, Writer: keepOpen{protocol}})
-			if ctx.Err() != nil {
-				return context.Cause(ctx)
-			}
-			return err
+			fmt.Fprintln(os.Stderr, "Connecting an assistant to the running Outis (experimental). Logs use stderr.")
+			return connectAssistant(ctx, os.Stdin, protocol, resolveConfigPath(), linkHello{Profile: profile, Headless: headless})
 		},
 	}
 	cmd.Flags().BoolVar(&headless, "headless", false, "Hide Chrome (visible by default for verification handoff)")
 	cmd.Flags().BoolVar(&demo, "demo", false, "Use isolated fake data and local sample forms; never access real email or brokers")
-	cmd.Flags().StringVar(&chromePath, "chrome-path", "", "Optional path to Chrome/Chromium")
+	cmd.Flags().StringVar(&chromePath, "chrome-path", "", "With --demo: path to Chrome or Chromium")
 	cmd.Flags().StringVar(&profile, "profile", "", "Profile to work for; needed when there is more than one")
 	return cmd
+}
+
+func runDemo(ctx context.Context, protocol io.Writer, headless bool, chromePath string) error {
+	s, cleanup, err := mcpserver.NewDemo(headless, chromePath)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	defer func() { _ = s.Close() }()
+	fmt.Fprintln(os.Stderr, "Outis MCP demo ready. Waiting for a local client; logs use stderr.")
+	err = s.MCP.Run(ctx, &mcp.IOTransport{Reader: os.Stdin, Writer: keepOpen{protocol}})
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	return err
+}
+
+const notRunning = "Outis isn't running. Open the Outis app, or start its container, then ask again."
+
+// connectAssistant passes messages between in and out and the Outis that runs on
+// configPath's folder, until in ends. It opens no history and sends no mail.
+func connectAssistant(ctx context.Context, in io.Reader, out io.Writer, configPath string, hello linkHello) error {
+	var tooLong atomic.Bool
+	b := &bridge{out: out}
+	b.dial = func() (io.ReadWriteCloser, error) {
+		conn, err := dialLink(configPath, hello)
+		tooLong.Store(errors.Is(err, syscall.EINVAL))
+		return conn, err
+	}
+	b.absent = func() io.ReadWriteCloser {
+		s := mcpserver.NewAbsent(func() string {
+			if tooLong.Load() {
+				return "Outis can't be reached, because the path of its data folder is too long: " + linkPath(configPath)
+			}
+			return notRunning
+		})
+		near, far := net.Pipe()
+		go func() { _ = s.MCP.Run(ctx, &mcp.IOTransport{Reader: far, Writer: far}) }()
+		return near
+	}
+	return b.run(ctx, in)
 }
 
 // keepOpen ignores Close, as the SDK's own stdio transport does with stdout.

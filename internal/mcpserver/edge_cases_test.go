@@ -64,25 +64,20 @@ func TestSendHonoursCancelWhileRateLimited(t *testing.T) {
 	}
 }
 
-func TestSendRelayRejectionIsReportedAsUnknownNotSent(t *testing.T) {
+func TestSendFailedLoginIsNotSentAndCanBeRepeated(t *testing.T) {
 	relay := smtptest.Start(t)
 	relay.FailAuth()
 	s := smtpService(t, relay)
 	id := beginTestBatch(t, s, prepareInput{BrokerIDs: []string{"one"}})
-	out, err := s.send(context.Background(), sendInput{id, "one"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out["sent"] != false || out["outcome"] != "unknown" {
-		t.Fatalf("failed delivery reported as %+v", out)
+	if out, err := s.send(context.Background(), sendInput{id, "one"}); err == nil || !strings.Contains(err.Error(), "not sent: SMTP authentication failed") {
+		t.Fatalf("failed delivery reported as %+v, %v", out, err)
 	}
 	if len(relay.Recipients()) != 0 {
 		t.Fatal("relay accepted a recipient")
 	}
 	// a failed send must not start the 25-day cooldown
-	again, err := s.send(context.Background(), sendInput{id, "one"})
-	if err != nil || again["reason"] == "cooldown" {
-		t.Fatalf("failure started a cooldown: %+v %v", again, err)
+	if again, err := s.send(context.Background(), sendInput{id, "one"}); err == nil || !strings.Contains(err.Error(), "not sent") {
+		t.Fatalf("failure started a cooldown or kept its claim: %+v %v", again, err)
 	}
 }
 

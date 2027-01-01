@@ -148,15 +148,9 @@ func (s *Server) brokers() *broker.BrokerDatabase { return s.brokerDB.Load() }
 // handlers and the send job read it, so writers load, copy, mutate and store.
 func (s *Server) getConfig() *config.Config { return s.config.Load() }
 
-func newHTTPServer(addr string, h http.Handler) *http.Server {
-	return &http.Server{
-		Addr:         addr,
-		Handler:      h,
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 15 * time.Second,
-		IdleTimeout:  60 * time.Second,
-	}
-}
+// Jobs holds the sends that are running, for whoever else starts some here. Stop
+// it once Shutdown returned and before closing the history.
+func (s *Server) Jobs() *JobManager { return s.jobManager }
 
 // Start serves until Shutdown. It returns at once if Shutdown already ran.
 func (s *Server) Start() error {
@@ -174,7 +168,13 @@ func (s *Server) Start() error {
 		s.lifeMu.Unlock()
 		return nil
 	}
-	srv := newHTTPServer(listenAddr(s.ListenHost, s.port), router)
+	srv := &http.Server{
+		Addr:         listenAddr(s.ListenHost, s.port),
+		Handler:      router,
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 15 * time.Second,
+		IdleTimeout:  60 * time.Second,
+	}
 	if s.HTTPS {
 		conf, err := s.tlsConfig()
 		if err != nil {
@@ -211,10 +211,6 @@ func (s *Server) Start() error {
 		}
 		go func() { _ = redirecter.Serve(plain) }()
 	}
-
-	address := loopbackURL(ln.Addr(), s.HTTPS)
-	srv.Handler = s.answerCheck(address, router)
-	defer s.publishAddress(address)()
 
 	go s.runScheduler(schedCtx)
 	if IsLoopbackListen(s.ListenHost) { // a non-loopback bind is a container: no browser there

@@ -129,12 +129,20 @@ func (s *Store) WithdrawApproval(planID string) error {
 }
 
 // forgetEnded empties the questions that are over, which can quote a birth
-// date or a reply. ApprovedSend still needs the letters that were sent. The
-// answer itself is already stored, so a failure here is only logged.
+// date or a reply. ApprovedSend still needs the letters that were sent, and of a
+// batch that was begun which companies it writes to. The answer itself is
+// already stored, so a failure here is only logged.
 func (s *Store) forgetEnded() {
+	if _, err := s.exec(`UPDATE batch_approvals SET preview = json_object('used', json('true'), 'ask', json_object('kind', 'batch'), 'emails',
+			json((SELECT json_group_array(json_object('broker_id', json_extract(value, '$.broker_id'))) FROM json_each(preview, '$.emails'))))
+		WHERE approved_at IS NOT NULL AND consumed_at IS NOT NULL
+		AND CASE WHEN json_valid(preview) THEN json_extract(preview, '$.ask.kind') = 'batch' AND json_type(preview, '$.used') IS NULL AND json_array_length(preview, '$.emails') > 0 END`); err != nil {
+		log.Printf("Warning: could not shorten answered questions in the history: %v", err)
+	}
 	if _, err := s.exec(`UPDATE batch_approvals SET preview = '{}'
 		WHERE preview != '{}' AND (consumed_at IS NOT NULL OR expires_at <= ?)
-		AND CASE WHEN json_valid(preview) THEN IFNULL(json_extract(preview, '$.ask.kind'), '') ELSE '' END != 'letters'`, time.Now().UTC()); err != nil {
+		AND CASE WHEN json_valid(preview) THEN IFNULL(json_extract(preview, '$.ask.kind'), '') ELSE '' END != 'letters'
+		AND CASE WHEN json_valid(preview) THEN json_type(preview, '$.used') END IS NULL`, time.Now().UTC()); err != nil {
 		log.Printf("Warning: could not clear answered questions from the history: %v", err)
 	}
 }

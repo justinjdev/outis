@@ -1,8 +1,8 @@
 // Copyright the Delistd contributors.
 // SPDX-License-Identifier: MIT
 
-// Package mcpserver exposes Outis's local workflow to an MCP client over stdio.
-// It calls no LLM and shares the web UI's config and history.
+// Package mcpserver exposes Outis's local workflow to one MCP client. It calls
+// no LLM and shares the web UI's config and history.
 package mcpserver
 
 import (
@@ -10,12 +10,14 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
@@ -42,6 +44,11 @@ type Options struct {
 	// whether a browser was opened. Nil when there is no way to. It runs with
 	// the service locked, so it must be quick and not call back into it.
 	OpenPage func(page string) (url string, opened bool, err error)
+	// Store and Jobs are the running Outis's own, for one of several
+	// connections to it. Close leaves them alone. Left out, the service opens
+	// the history itself and its sends end with it.
+	Store *history.Store
+	Jobs  *actions.JobManager
 }
 
 type pageSession interface {
@@ -67,7 +74,11 @@ type Service struct {
 	prompts       []time.Time             // when a box or page was last put in front of the person
 	boxes         map[string]openBox      // open questions, by the random state only the client program holds
 	approvalPages map[string]approvalPage // where a stored request was shown, by its ID
-	jobs          *actions.JobManager     // sends this process runs itself
+	jobs          *actions.JobManager     // the sends that are running, the web app's too
+	ownStore      bool
+	absent        func() string // why no tool can work, see NewAbsent
+	closing       context.Context
+	cancelCalls   context.CancelFunc
 }
 
 // actor names the agent client that recorded a change, for the Tasks page and export.
@@ -77,11 +88,33 @@ func New(opts Options) (*Service, error) {
 	if opts.ConfigPath == "" {
 		opts.ConfigPath = config.DefaultConfigPath()
 	}
-	store, err := history.NewStore(history.DBPathFor(opts.ConfigPath))
-	if err != nil {
-		return nil, err
+	store, own := opts.Store, opts.Store == nil
+	if own {
+		var err error
+		if store, err = history.NewStore(history.DBPathFor(opts.ConfigPath)); err != nil {
+			return nil, err
+		}
 	}
-	s := &Service{opts: opts, store: store, plans: make(map[string]*batchPlan), pages: make(map[string]*taskPage), boxes: make(map[string]openBox), approvalPages: make(map[string]approvalPage), jobs: actions.NewJobManager()}
+	s := newService(opts)
+	s.store, s.ownStore = store, own
+	return s, nil
+}
+
+// NewAbsent is a service with the same tools, none of which works: each call
+// fails with why. It opens and writes nothing. It answers the client while there
+// is no Outis to connect to.
+func NewAbsent(why func() string) *Service {
+	s := newService(Options{})
+	s.absent = why
+	return s
+}
+
+func newService(opts Options) *Service {
+	s := &Service{opts: opts, plans: make(map[string]*batchPlan), pages: make(map[string]*taskPage), boxes: make(map[string]openBox), approvalPages: make(map[string]approvalPage), jobs: opts.Jobs}
+	if s.jobs == nil {
+		s.jobs = actions.NewJobManager()
+	}
+	s.closing, s.cancelCalls = context.WithCancel(context.Background())
 	s.newPage = func(c browser.BrowserConfig, policy browser.URLPolicy) (pageSession, error) {
 		return browser.NewAutomationSession(c, policy)
 	}
@@ -90,13 +123,22 @@ func New(opts Options) (*Service, error) {
 	})
 	s.register()
 	registerTools(s)
-	return s, nil
+	return s
 }
 
+// Close ends the batch and its browser pages, after the tool call in hand, which
+// it cuts short. Sends end too, except in a running Outis, where they go on.
 func (s *Service) Close() error {
-	s.jobs.Stop(0) // at once, without waiting for a tool call still running
+	s.cancelCalls()
+	if s.ownStore {
+		s.jobs.Stop(0) // at once, without waiting for a tool call still running
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !s.ownStore {
+		s.endBatch()
+		return nil
+	}
 	if !s.jobs.Stop(closeWait) { // also a send that call started; the history must stay open until its letter is recorded
 		log.Printf("Stopped waiting for the letter being sent. Outis notes it as unconfirmed.")
 	}
@@ -186,7 +228,16 @@ func addTool[I any](s *Service, name, description string, output *jsonschema.Sch
 	destructive := !read
 	mcp.AddTool(s.MCP, &mcp.Tool{Name: name, Description: description, InputSchema: inputSchema[I](name), OutputSchema: output, Annotations: &mcp.ToolAnnotations{
 		ReadOnlyHint: read, DestructiveHint: &destructive, OpenWorldHint: &external,
-	}}, func(ctx context.Context, req *mcp.CallToolRequest, in I) (*mcp.CallToolResult, map[string]any, error) {
+	}}, func(ctx context.Context, req *mcp.CallToolRequest, in I) (res *mcp.CallToolResult, out map[string]any, err error) {
+		if s.absent != nil {
+			return nil, nil, errors.New(s.absent())
+		}
+		defer func() { // a mistake in one tool must not end the web app that runs it
+			if r := recover(); r != nil {
+				log.Printf("Tool %s failed: %v\n%s", name, r, debug.Stack())
+				res, out, err = nil, nil, errors.New("outis made a mistake, so the result is unknown; the user can find the details in its log")
+			}
+		}()
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if err := ctx.Err(); err != nil {
@@ -199,10 +250,11 @@ func addTool[I any](s *Service, name, description string, output *jsonschema.Sch
 			}
 		}
 		if s.owner != req.Session {
-			return nil, nil, fmt.Errorf("this local server serves one client session; start another process")
+			return nil, nil, fmt.Errorf("this connection serves one client session; open another")
 		}
 		ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 		defer cancel()
+		defer context.AfterFunc(s.closing, cancel)()
 		return fn(ctx, req, in)
 	})
 }

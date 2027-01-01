@@ -737,7 +737,12 @@
             "you",
             "waiting",
             "new",
-            "gone"
+            "gone",
+            "awaiting_response",
+            "confirmed",
+            "rejected",
+            "no_data_held",
+            "action_needed"
           ],
           "type": "string"
         },
@@ -830,7 +835,12 @@
                   "you",
                   "waiting",
                   "new",
-                  "gone"
+                  "gone",
+                  "awaiting_response",
+                  "confirmed",
+                  "rejected",
+                  "no_data_held",
+                  "action_needed"
                 ],
                 "type": "string"
               },
@@ -892,6 +902,8 @@
                   "unlock",
                   "mail",
                   "law",
+                  "manual",
+                  "dryrun",
                   "mailbox"
                 ],
                 "type": "string"
@@ -1070,7 +1082,7 @@
   },
   {
     "name": "get_progress",
-    "description": "How the last approved send of letters is going: how many went out, failed or are left. It works after a restart too. Use it after send_letters, or when the user asks whether the letters went out.",
+    "description": "How the last approved send of letters is going: how many went out, failed or are left. It works after a restart too. Use it after send_letters or send_email, or when the user asks whether the letters went out.",
     "annotations": {
       "destructiveHint": false,
       "idempotentHint": false,
@@ -1085,7 +1097,7 @@
       "additionalProperties": false,
       "properties": {
         "approved_at": {
-          "description": "When the user approved the last send of letters",
+          "description": "When the user approved the last send of letters, by send_letters or in a batch for send_email",
           "type": "string"
         },
         "daily_limit": {
@@ -1114,12 +1126,17 @@
         "sent": {
           "type": "integer"
         },
+        "starting": {
+          "description": "Approved a moment ago; the first letter goes out soon",
+          "type": "boolean"
+        },
         "total": {
           "type": "integer"
         }
       },
       "required": [
         "running",
+        "starting",
         "total",
         "sent",
         "may_have_gone",

@@ -11,9 +11,11 @@ import (
 
 // ApprovedSend is a send of letters the person said yes to in the assistant.
 type ApprovedSend struct {
+	Kind      string    // "letters", sent in one go, or "batch", sent one by one
 	At        time.Time // when the yes was used
-	Count     int
-	Companies []string // as the person was shown them
+	Count     int       // of letters; a batch's forms don't count
+	BrokerIDs []string  // empty when the approval holds none
+	Companies []string  // as the person was shown them
 }
 
 // LastApprovedSend is the profile's newest one, or nil. Approvals are kept for
@@ -37,10 +39,23 @@ func (s *Store) LastApprovedSend(profileID string) (*ApprovedSend, error) {
 				Count     int      `json:"count"`
 				Companies []string `json:"companies"`
 			} `json:"ask"`
+			Emails []struct {
+				BrokerID string `json:"broker_id"`
+			} `json:"emails"`
 		}
-		if json.Unmarshal([]byte(preview), &p) == nil && p.Ask.Kind == "letters" {
-			return &ApprovedSend{At: localTime(at), Count: p.Ask.Count, Companies: p.Ask.Companies}, nil
+		if json.Unmarshal([]byte(preview), &p) != nil || p.Ask.Kind != "letters" && (p.Ask.Kind != "batch" || len(p.Emails) == 0) {
+			continue
 		}
+		out := &ApprovedSend{Kind: p.Ask.Kind, At: localTime(at), Count: p.Ask.Count, Companies: p.Ask.Companies}
+		for _, m := range p.Emails {
+			if m.BrokerID != "" {
+				out.BrokerIDs = append(out.BrokerIDs, m.BrokerID)
+			}
+		}
+		if p.Ask.Kind == "batch" {
+			out.Count = len(p.Emails)
+		}
+		return out, nil
 	}
 	return nil, rows.Err()
 }

@@ -11,6 +11,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/justinjdev/outis/internal/actions"
+	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/email"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/inbox"
@@ -139,6 +141,14 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 	if !ec.Configured() {
 		return nil, fmt.Errorf("configure email in Outis's Settings")
 	}
+	if _, err := config.Reveal(ec.SMTP.Password); err != nil {
+		err = actions.AsRefusal(err)
+		if r, ok := err.(actions.Refusal); ok {
+			r.Text += ` Nothing was sent. Call open_page with page "unlock", and once the person has entered it, call send_email again.`
+			return nil, r
+		}
+		return nil, fmt.Errorf("not sent: %w", err)
+	}
 	sender := email.NewSMTPSender(ec.SMTP, ec.From)
 	// count bounces too: a new send must not collide with an accepted message later marked bounced
 	status, err := s.store.GetBrokerStatus(p.Profile.ID, b.ID)
@@ -153,9 +163,11 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 		}
 		return map[string]any{"sent": false, "outcome": "needs_user", "problem": err.Error(), "attempts": attempts}, nil
 	}
-	record, err := email.SendRemoval(ctx, sender, engine, email.ChooseLetter(s.store, p.Config.Options.FollowUp, p.Config.RequestTemplate(p.Profile.Profile), p.Profile.ID, b, time.Now()), p.Profile, ec.From, b)
-	if errors.Is(err, email.ErrNotStarted) {
-		// nothing was attempted, so the claim needs no review
+	letter, cancel := untilSent(ctx)
+	defer cancel()
+	record, err := email.SendRemoval(letter, sender, engine, email.ChooseLetter(s.store, p.Config.Options.FollowUp, p.Config.RequestTemplate(p.Profile.Profile), p.Profile.ID, b, time.Now()), p.Profile, ec.From, b)
+	if err != nil {
+		// no record, so nothing was attempted and the claim needs no review
 		if releaseErr := s.store.RetryAutomationAction(p.Profile.ID, key); releaseErr != nil {
 			return nil, errors.Join(err, releaseErr)
 		}
@@ -165,14 +177,20 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 		return nil, err
 	}
 	p.LastSend = time.Now()
-	if err != nil {
-		return nil, err
-	}
 	if err := s.store.Add(record); err != nil {
+		if record.Status == history.StatusFailed {
+			return nil, fmt.Errorf("the email was not sent (%s), and that could not be saved to the history; review before retrying: %w", record.Error, err)
+		}
 		if record.Status == history.StatusSent {
 			_ = s.store.JournalUnrecordedSend(record) // replays as sent; without it the start replays as unconfirmed
 		}
 		return nil, fmt.Errorf("email may have been sent but history could not be saved; review before retrying: %w", err)
+	}
+	if record.Status == history.StatusFailed { // certainly not sent, so it may be tried again
+		if err := s.store.RetryAutomationAction(p.Profile.ID, key); err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("not sent: %s", record.Error)
 	}
 	state, note := "submitted", "SMTP accepted the removal request; awaiting the broker's reply."
 	if record.Status != history.StatusSent {
@@ -182,6 +200,17 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 		return nil, err
 	}
 	return map[string]any{"sent": record.Status == history.StatusSent, "outcome": state, "note": note, "action_key": key}, nil
+}
+
+// untilSent is ctx for one letter, which is finished even when the client or
+// Outis closes: cut off halfway, nobody could tell whether it went out. The
+// call's own time limit stays.
+func untilSent(ctx context.Context) (context.Context, context.CancelFunc) {
+	until := time.Now().Add(30 * time.Second)
+	if end, ok := ctx.Deadline(); ok && end.Before(until) {
+		until = end
+	}
+	return context.WithDeadline(context.WithoutCancel(ctx), until)
 }
 
 // listUnmatched shows mail that looks like a reply but matched no broker. It is

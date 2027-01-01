@@ -50,8 +50,16 @@ docs/              reference docs
 
 ### MCP automation
 
-`cmd/outis/mcp.go` exposes `internal/mcpserver` through the official Go MCP SDK. The
-server is local and serves one client session. The client supplies the AI.
+`internal/mcpserver` holds the tools, served through the official Go MCP SDK. They
+run inside `outis serve`: `cmd/outis/link.go` listens on `claude.sock` beside the
+config and gives each connection an `mcpserver.Service` of its own, with its own
+lock, batch and browser pages, on the web server's history store and `JobManager`.
+So a send belongs to Outis and outlives the connection that started it. On closing,
+the connections end first, then the web requests, then the sends after the letter in
+hand, and the history last. `outis mcp` is `cmd/outis/bridge.go`, which passes lines between the
+client and the socket. It repeats the client's opening messages when Outis comes
+back, answers from `mcpserver.NewAbsent` while there is none, and never sends a
+request twice. Only `--demo` runs the tools in its own process. The client supplies the AI.
 `begin_batch` and `retry_action` work only after a person approves a stored
 preview (`batch_approvals`: single use, expiring, bound to the preview's digest)
 on the web UI's Automation page; the server then

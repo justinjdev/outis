@@ -4,6 +4,7 @@
 package web
 
 import (
+	"os"
 	"os/exec"
 	"runtime"
 
@@ -22,6 +23,44 @@ var OpenBrowser = func(url string) {
 	if name, args := browserCommand(runtime.GOOS, url); name != "" {
 		_ = exec.Command(name, args...).Start()
 	}
+}
+
+// pagePaths are the only pages an assistant can have opened.
+var pagePaths = map[string]string{
+	"mail":      "/setup/email", // leads to the details first when there are none
+	"approvals": "/automation",
+	"unlock":    "/unlock",
+	"letters":   "/letters",
+	"replies":   "/pipeline",
+	"settings":  "/settings",
+}
+
+// PageURL is the address of one of the pages open_page names, or "". here says
+// that a browser on this computer certainly reaches it: a server for a network
+// is often in a container, and its address is then for the person to judge.
+func (s *Server) PageURL(page string) (url string, here bool) {
+	path, ok := pagePaths[page]
+	if !ok {
+		return "", false
+	}
+	return s.address() + path, IsLoopbackListen(s.ListenHost)
+}
+
+// ShowPage opens one of our own addresses in the default browser, and reports
+// false where there is none to open.
+func ShowPage(url string) bool {
+	name, _ := browserCommand(runtime.GOOS, url)
+	if name == "" {
+		return false
+	}
+	if _, err := exec.LookPath(name); err != nil {
+		return false
+	}
+	if runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+		return false // a server: xdg-open would fail unseen
+	}
+	OpenBrowser(url)
+	return true
 }
 
 // browserCommand is the command line that opens url on goos, or "" where

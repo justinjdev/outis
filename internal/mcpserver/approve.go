@@ -283,6 +283,8 @@ func (s *Service) onPage(tool, why, planID string, expires time.Time) *refusal {
 	}
 	where := "Ask the user to open the Automation page in Outis"
 	switch {
+	case s.demo != nil:
+		where = s.demo.review() + " and go to Automation. Ask them to read it there"
 	case page.opened:
 		where = "The Automation page in Outis was opened for the user: " + page.url + " Ask them to read it there"
 	case page.url != "":

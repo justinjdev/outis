@@ -16,6 +16,7 @@ import (
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/mcpserver"
 	"github.com/justinjdev/outis/internal/schedule"
 	"github.com/justinjdev/outis/internal/template"
 	"github.com/justinjdev/outis/internal/web"
@@ -52,6 +53,10 @@ It answers only this computer unless you pass --listen, and then it has a login.
 func runServe(port int, listen string) error {
 	return runServeWith(port, listen, "", serveOptions{})
 }
+
+// lastLetter is how long closing waits for the letter in hand, which has 30
+// seconds to go out.
+const lastLetter = 40 * time.Second
 
 // serveOptions are serve's settings for a network.
 type serveOptions struct {
@@ -119,18 +124,50 @@ func runServeWith(port int, listen string, allowedHostsRaw string, opts serveOpt
 	server.HTTPS, server.RedirectPort = opts.https, opts.redirectPort
 	warnPlainNetwork(os.Stdout, listen, opts.https)
 
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+	mcpserver.Version = version
+	assistants, err := startLink(mcpserver.Options{
+		ConfigPath: configPath, BrokerPath: brokerFile, Store: store, Jobs: server.Jobs(),
+		OpenPage: func(page string) (string, bool, error) {
+			url, here := server.PageURL(page)
+			if url == "" {
+				return "", false, fmt.Errorf("outis has no page %q to open", page)
+			}
+			return url, here && web.ShowPage(url), nil
+		},
+	})
+	if err != nil {
+		fmt.Printf("⚠️  AI assistants can't connect to this Outis: %v\n", err)
+	}
 
-	go func() {
-		<-sigChan
-		fmt.Println("\nShutting down...")
+	shutdown := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = server.Shutdown(ctx)
+	}
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(sigChan)
+	go func() {
+		<-sigChan
+		signal.Stop(sigChan) // a second one ends Outis at once
+		fmt.Println("\nShutting down...")
+		shutdown()
 	}()
 
-	return server.Start()
+	err = server.Start()
+	// Start returns before the last requests are done. Nothing may start a send
+	// or write to the history after this.
+	if assistants != nil {
+		assistants.close()
+	}
+	shutdown()
+	if server.Jobs().AnyActive() || server.Jobs().AnyStopping() {
+		fmt.Println("Finishing the letter being sent...")
+	}
+	if !server.Jobs().Stop(lastLetter) {
+		fmt.Println("Stopped waiting for it. Outis notes it as unconfirmed.")
+	}
+	return err
 }
 
 // warnPlainNetwork says what plain HTTP means when others can reach the web UI.

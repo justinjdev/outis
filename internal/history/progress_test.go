@@ -60,6 +60,18 @@ func TestLastApprovedSend(t *testing.T) {
 	if err != nil || got == nil || got.Count != 2 || !slices.Equal(got.Companies, []string{"One", "Two"}) || got.At.Before(before) {
 		t.Errorf("last send: %+v, %v", got, err)
 	}
+
+	mails := `"emails":[{"broker_id":"one","to":"a@one.example"},{"broker_id":"two"}]`
+	use("with-ids", "pat", `{"ask":{"kind":"letters","count":2,"companies":["One","Two"]},`+mails+`}`, true, true)
+	if got, err = s.LastApprovedSend("pat"); err != nil || got.Kind != "letters" || !slices.Equal(got.BrokerIDs, []string{"one", "two"}) {
+		t.Errorf("with IDs: %+v, %v", got, err)
+	}
+	time.Sleep(2 * time.Millisecond)
+	use("batch", "pat", `{"ask":{"kind":"batch","count":3,"companies":["One, email to a@one.example","Two","Three, its form"]},`+mails+`}`, true, true)
+	use("forms-only", "pat", `{"ask":{"kind":"batch","count":1,"companies":["Three, its form"]},"emails":[]}`, true, true)
+	if got, err = s.LastApprovedSend("pat"); err != nil || got.Kind != "batch" || got.Count != 2 || !slices.Equal(got.BrokerIDs, []string{"one", "two"}) {
+		t.Errorf("a batch counts its letters: %+v, %v", got, err)
+	}
 }
 
 func TestRequestsSince(t *testing.T) {

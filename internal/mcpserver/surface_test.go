@@ -215,26 +215,7 @@ func TestInputSchemasAcceptSamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids := func(n int) []any {
-		out := make([]any, n)
-		for i := range out {
-			out[i] = "x"
-		}
-		return out
-	}
-	good := map[string][]m{
-		"get_status": {{}}, "list_brokers": {{}, {"offset": 0, "limit": 10}}, "list_tasks": {{}}, "get_task": {{"task_id": "t"}},
-		"prepare_batch": {{"task_ids": ids(1)}, {"broker_ids": ids(100)}, {"task_ids": ids(1), "broker_ids": ids(1)}},
-		"begin_batch":   {{"batch_id": "b"}}, "end_batch": {{"batch_id": "b"}}, "scan_inbox": {{}}, "list_unmatched_replies": {{}},
-		"send_email": {{"batch_id": "b", "broker_id": "x"}}, "open_task": {{"batch_id": "b", "task_id": "t"}},
-		"observe_page": {{"batch_id": "b", "task_id": "t"}}, "get_screenshot": {{"batch_id": "b", "task_id": "t"}},
-		"browser_action": {{"batch_id": "b", "task_id": "t", "snapshot_id": "s", "ref": "r", "action": "fill", "profile_field": "email"}},
-		"record_result":  {{"batch_id": "b", "task_id": "t", "snapshot_id": "s", "outcome": "submitted", "evidence": "e"}},
-		"retry_action": {
-			{"batch_id": "b", "task_id": "t", "action_key": "k", "reason": "r"},
-			{"batch_id": "b", "broker_id": "x", "action_key": "k", "reason": "r", "approval_id": "a"},
-		},
-	}
+	good := goodSamples()
 	bad := map[string][]m{
 		"prepare_batch": {{}, {"task_ids": []any{}}, {"broker_ids": ids(101)}, {"task_ids": ids(60), "broker_ids": ids(60)}},
 		"retry_action": {
@@ -244,7 +225,6 @@ func TestInputSchemasAcceptSamples(t *testing.T) {
 		"browser_action": {{"batch_id": "b", "task_id": "t", "snapshot_id": "s", "ref": "r", "action": "type"}},
 	}
 	for _, a := range allSamples() {
-		maps.Copy(good, a.good)
 		maps.Copy(bad, a.bad)
 	}
 	for _, tool := range list.Tools {
@@ -266,6 +246,35 @@ func TestInputSchemasAcceptSamples(t *testing.T) {
 			}
 		}
 	}
+}
+
+// goodSamples are arguments each tool's schema accepts.
+func goodSamples() map[string][]m {
+	good := map[string][]m{
+		"get_status": {{}}, "list_brokers": {{}, {"offset": 0, "limit": 10}}, "list_tasks": {{}}, "get_task": {{"task_id": "t"}},
+		"prepare_batch": {{"task_ids": ids(1)}, {"broker_ids": ids(100)}, {"task_ids": ids(1), "broker_ids": ids(1)}},
+		"begin_batch":   {{"batch_id": "b"}}, "end_batch": {{"batch_id": "b"}}, "scan_inbox": {{}}, "list_unmatched_replies": {{}},
+		"send_email": {{"batch_id": "b", "broker_id": "x"}}, "open_task": {{"batch_id": "b", "task_id": "t"}},
+		"observe_page": {{"batch_id": "b", "task_id": "t"}}, "get_screenshot": {{"batch_id": "b", "task_id": "t"}},
+		"browser_action": {{"batch_id": "b", "task_id": "t", "snapshot_id": "s", "ref": "r", "action": "fill", "profile_field": "email"}},
+		"record_result":  {{"batch_id": "b", "task_id": "t", "snapshot_id": "s", "outcome": "submitted", "evidence": "e"}},
+		"retry_action": {
+			{"batch_id": "b", "task_id": "t", "action_key": "k", "reason": "r"},
+			{"batch_id": "b", "broker_id": "x", "action_key": "k", "reason": "r", "approval_id": "a"},
+		},
+	}
+	for _, a := range allSamples() {
+		maps.Copy(good, a.good)
+	}
+	return good
+}
+
+func ids(n int) []any {
+	out := make([]any, n)
+	for i := range out {
+		out[i] = "x"
+	}
+	return out
 }
 
 // No advertised schema may use a ["null", X] union: handlers return empty

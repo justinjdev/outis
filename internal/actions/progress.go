@@ -12,6 +12,9 @@ import (
 	"github.com/justinjdev/outis/internal/history"
 )
 
+// startTime is how long an approved send may take to try its first letter.
+const startTime = 2 * time.Minute
+
 // Progress is how the last approved send of letters stands. It comes from the
 // history, so it holds after a restart and counts what any Outis sent.
 type Progress struct {
@@ -26,7 +29,9 @@ type Progress struct {
 	Sent        int
 	Unconfirmed int // may have gone out, so not to be repeated unasked
 	Failed      int
-	Left        int // not tried yet
+	Left        int  // not tried yet
+	Batch       bool // the assistant sends these one by one, with send_email
+	Starting    bool // approved a moment ago, and no letter tried yet
 }
 
 // Progress works out how p's last approved send stands.
@@ -56,10 +61,21 @@ func (e *Env) Progress(p config.NamedProfile) (Progress, error) {
 		return out, err
 	}
 
-	status := map[string]history.Status{} // by company name and ID; the newest counts
-	set := func(st history.Status, keys ...string) {
-		for _, k := range keys {
-			status[companyKey(k)] = st
+	// By company. A letter that went out, or may have, stays so whatever a later
+	// try did.
+	companies, byID := last.BrokerIDs, len(last.BrokerIDs) > 0
+	if !byID {
+		companies = last.Companies
+	}
+	weight := map[history.Status]int{history.StatusFailed: 1, history.StatusUnconfirmed: 2, history.StatusSent: 3}
+	status := map[string]history.Status{}
+	set := func(st history.Status, id, name string) {
+		key := id
+		if !byID {
+			key = companyKey(name)
+		}
+		if weight[st] > weight[status[key]] {
+			status[key] = st
 		}
 	}
 	if !out.Running { // otherwise it is the letter being sent right now
@@ -70,11 +86,16 @@ func (e *Env) Progress(p config.NamedProfile) (Progress, error) {
 		}
 	}
 	for _, r := range requests {
-		set(r.Status, r.BrokerID, r.BrokerName)
+		if r.Template != history.MethodForm && r.SentMethod != history.MethodForm {
+			set(r.Status, r.BrokerID, r.BrokerName)
+		}
 	}
-	out.Approved, out.Total = last.At, max(last.Count, len(last.Companies))
-	for _, c := range last.Companies {
-		switch status[companyKey(c)] {
+	out.Approved, out.Total, out.Batch = last.At, max(last.Count, len(companies)), last.Kind == "batch"
+	for _, c := range companies {
+		if !byID {
+			c = companyKey(c)
+		}
+		switch status[c] {
 		case history.StatusSent:
 			out.Sent++
 		case history.StatusUnconfirmed:
@@ -84,6 +105,7 @@ func (e *Env) Progress(p config.NamedProfile) (Progress, error) {
 		}
 	}
 	out.Left = out.Total - out.Sent - out.Unconfirmed - out.Failed
+	out.Starting = !out.Running && !out.Batch && out.Left == out.Total && time.Since(last.At) < startTime
 	return out, nil
 }
 

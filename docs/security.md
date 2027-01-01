@@ -10,7 +10,7 @@ What Outis stores, what leaves your machine, and which checks stand between untr
 | The brokers | The request: your name and the details you entered. Forms and confirmation links open on the broker's own site | Sending, and when you or an approved assistant batch open a form or link |
 | GitHub | A conditional download of the public `brokers.yaml`; none of your details | Only when you press the update button in Settings, Broker List |
 | Anthropic (`api.anthropic.com`) | The subject and text of a company's reply, with the details in your profile replaced by labels and the quoted copy of your letter cut off; the company's name; the date of your request; which kinds of details you allow. Never attachments, passwords or your profile. Anthropic keeps it for 30 days | Only with AI replies turned on (Settings) and your own API key saved: once per new reply, after a mailbox check |
-| Your AI agent | What the MCP tools return | Only with `outis mcp` running and a batch you approved |
+| Your AI agent | What the MCP tools return | Only while you have an assistant connected through `outis mcp`. What it may send or change needs your yes |
 
 There is no account, sync or telemetry. The project never receives anything.
 
@@ -30,12 +30,13 @@ Everything is under `~/.outis` (or the directory in `--config`):
 - `history.db` (SQLite): requests, replies, tasks, pipeline stage, account checklist marks, the account emails you sent and your "still listed?" checks, and what Claude made of each reply (summary, quoted sentence, draft, cost), per profile. Account marks and listing checks live here and never in the config, because they show where you have accounts or where your data is.
 - `brokers.yaml`, `brokers.local.yaml`, `dead-emails.yaml`, `brokers.stamp`, `brokers.etag`: the downloaded list, your own entries, cleared addresses and update bookkeeping.
 - `auto.lock`, `auto-state.json`, `auto.log`: unattended cycles.
+- `claude.sock`: where AI assistants reach the running Outis, mode 0600. It exists only while Outis runs.
 
 Settings, Danger Zone, "Clear selected data" deletes history and checklist data.
 
 ## Mail passwords
 
-`smtp.password`, `inbox.password` and the Claude API key (`ai_replies.api_key`) are saved as `enc:v1:...`, AES-256-GCM under a key derived from the machine ID and your user. A config copied to another machine does not decrypt there, so re-enter the passwords after moving. Anyone logged in as you can still run Outis. Settings, Passphrase adds a second gate: the passwords then cannot be decrypted without it. With a passphrase set, the system schedule cannot be installed, and the web app asks for it once after each start. There is no recovery for a forgotten passphrase. SMTP and IMAP use TLS: port 465 or 993 is implicit TLS, other ports require STARTTLS, and `use_tls: false` is accepted only for a local relay without a username. Loopback hosts such as Proton Mail Bridge skip certificate verification.
+`smtp.password`, `inbox.password` and the Claude API key (`ai_replies.api_key`) are saved as `enc:v1:...`, AES-256-GCM under a key derived from the machine ID and your user. A config copied to another machine does not decrypt there, so re-enter the passwords after moving. Anyone logged in as you can still run Outis. Settings, Passphrase adds a second gate: the passwords then cannot be decrypted without it. With a passphrase set, the system schedule cannot be installed, and the web app asks for it once after each start. Runs the web app starts get it from there over a pipe, never in a file, an argument or the environment; a run without it stops before the first letter. There is no recovery for a forgotten passphrase. SMTP and IMAP use TLS: port 465 or 993 is implicit TLS, other ports require STARTTLS, and `use_tls: false` is accepted only for a local relay without a username. Loopback hosts such as Proton Mail Bridge skip certificate verification.
 
 ## The web UI
 
@@ -75,7 +76,7 @@ The list decides where your personal data is mailed, so updates are guarded:
 
 ## Agent access
 
-`outis mcp` is experimental. Batches and retries start only after you approve a stored preview, once and for 15 minutes, bound to the preview's contents. Browser actions are limited to the selected broker's own hosts. See [mcp.md](mcp.md).
+`outis mcp` is experimental. Batches and retries start only after you approve a stored preview, once and for 15 minutes, bound to the preview's contents. Browser actions are limited to the selected broker's own hosts. The tools run in the Outis you have open, which listens for them on `claude.sock` in its data folder and on no network port. Any program running as your user can connect to it and answer its questions as a chat app does, just as it could read your files. See [mcp.md](mcp.md).
 
 ## Reporting a problem
 
