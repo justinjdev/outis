@@ -19,6 +19,7 @@ import (
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/smtptest"
 )
 
 // overviewSamples are the sample arguments TestInputSchemasAcceptSamples checks.
@@ -247,5 +248,39 @@ func TestLockedOverviewPointsToTheUnlockPage(t *testing.T) {
 	s.opts.OpenPage = func(page string) (string, bool, error) { return "http://127.0.0.1:1/" + page, true, nil }
 	if got := callOverview[openPageOut](t, "open_page", pageInput{Page: "unlock"}, s.openPage); !got.Opened {
 		t.Errorf("unlock page: %+v", got)
+	}
+}
+
+func TestProgressNotes(t *testing.T) {
+	e := &actions.Env{Cfg: &config.Config{}}
+	now := time.Now()
+	for _, tc := range []struct {
+		g         actions.Progress
+		want, not string
+	}{
+		{actions.Progress{Approved: now, Total: 2, Left: 2, Starting: true, DailyLimit: 9}, "starting", "new yes"},
+		{actions.Progress{Approved: now, Total: 2, Left: 2, DailyLimit: 9}, "new yes", "starting"},
+		{actions.Progress{Approved: now, Total: 2, Left: 1, Sent: 1, DailyLimit: 9, Batch: true}, "send_email", "stopped"},
+		{actions.Progress{Approved: now, Total: 2, Left: 1, Sent: 1, DailyLimit: 1, Batch: true, SentDay: 1}, "daily limit", "starting"},
+	} {
+		if got := progressNote(e, tc.g); !strings.Contains(got, tc.want) || strings.Contains(got, tc.not) {
+			t.Errorf("%+v: %q", tc.g, got)
+		}
+	}
+}
+
+// send_email's letters are an approved send too.
+func TestProgressCountsABatchsLetters(t *testing.T) {
+	relay := smtptest.Start(t)
+	s := smtpService(t, relay)
+	id := beginTestBatch(t, s, prepareInput{BrokerIDs: []string{"one"}})
+	if g := callOverview[progressOut](t, "get_progress", emptyInput{}, s.progress); g.Total != 1 || g.Left != 1 || g.Starting {
+		t.Errorf("before sending: %+v", g)
+	}
+	if _, err := s.send(context.Background(), sendInput{id, "one"}); err != nil {
+		t.Fatal(err)
+	}
+	if g := callOverview[progressOut](t, "get_progress", emptyInput{}, s.progress); g.Total != 1 || g.Sent != 1 || g.Left != 0 {
+		t.Errorf("after sending: %+v", g)
 	}
 }
