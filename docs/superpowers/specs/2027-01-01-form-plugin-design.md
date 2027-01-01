@@ -118,7 +118,7 @@ The plugin has no standing access to any company's site. Pressing its button let
 
 - **Address expected:** it fills in at once. Outis works out what is expected and puts it on the sheet as full addresses, port included:
   - If the form is on the company's own domain: that website's host and the form's host, each with and without `www.`.
-  - If it is anywhere else, such as Google Forms, OneTrust or Smartsheet: only that form. The host must match, the path must be the listed one or below it, and everything after `?` in the listed address must be there. Other companies have forms on the same host. This needs no list of such platforms.
+  - If it is anywhere else, such as Google Forms, OneTrust or Smartsheet: only that form. The host must match, the path must be the listed one or below it, and everything after `?` in the listed address must be there. So must a `#/...` part, which some one-page sites use to name the company. Other companies have forms on the same host. This needs no list of such platforms.
 - **Another address:** it fills in nothing and shows "This page is on forms.example.net. Outis expected example.com." with **Fill in here anyway**. Some companies' privacy pages lead to a form elsewhere, so refusing outright would make those useless. The yes counts for that page only.
 - **Not HTTPS:** never, and the sheet shows no "Open and fill" for such an address. The one exception is for testing: Outis itself is open at a loopback address (`127.0.0.1` or `localhost`), and the form's listed address is loopback too, on exactly that port. No setting turns this on for anything else.
 - **A form inside a frame from another site:** Firefox doesn't let the plugin in. It says so, and you copy from the sheet.
@@ -235,7 +235,7 @@ No test opens a real company's form.
 
 ## Found on the way, not part of this
 
-- Claude's form filling uses `NewURLPolicy` as it is. There, one company's Google Form lets any other Google Form through, and a PrivacyPillar or Smartsheet form any other on that host. Worth its own fix.
+- Claude's form filling let one company's Google Form open any other, and the same on PrivacyPillar and Smartsheet. Fixed on the branch `claude/shared-form-address-c39e02`, not merged yet.
 - At least two listed forms have an `http:` address (`zipstorm`, `countshark`), and two go through the short links of `forms.gle` (`growbots`, `revenuebase`). The plugin won't fill in the first two and asks on the others until someone has checked and corrected the list.
 
 ## Calls I made, for you to check

@@ -85,6 +85,7 @@ type formPlace struct {
 	Origin string            `json:"origin"`          // scheme, host and port
 	Path   string            `json:"path,omitempty"`  // this path or below; "" is any
 	Query  map[string]string `json:"query,omitempty"` // must all be there
+	Route  string            `json:"route,omitempty"` // a "#/..." route, this one or below
 }
 func expectedPlaces(b broker.Broker) []formPlace
 func (s *Server) formProfile(w http.ResponseWriter, r *http.Request) (config.NamedProfile, bool)
@@ -115,6 +116,7 @@ func TestExpectedPlaces(t *testing.T) {
 		{"https://acme.example", "https://privacy.acme.example/f", `[{"origin":"https://acme.example"},{"origin":"https://www.acme.example"},{"origin":"https://privacy.acme.example"},{"origin":"https://www.privacy.acme.example"}]`},
 		{"https://acme.example", "https://docs.google.com/forms/d/e/ID1/viewform", `[{"origin":"https://docs.google.com","path":"/forms/d/e/ID1/viewform"}]`},
 		{"https://acme.example", "https://portal.example/dsar/form?formid=1&orgid=2", `[{"origin":"https://portal.example","path":"/dsar/form","query":{"formid":"1","orgid":"2"}}]`},
+		{"https://acme.example", "https://portal.example/#/form/A1", `[{"origin":"https://portal.example","path":"/","route":"/form/A1"}]`},
 		{"", "https://acme.example/form", `[{"origin":"https://acme.example","path":"/form"}]`},
 		{"http://127.0.0.1:9", "http://127.0.0.1:9/form", `[{"origin":"http://127.0.0.1:9"}]`},
 		{"https://acme.example", "http://acme.example/form", `null`},
@@ -307,7 +309,7 @@ Manifest values: `manifest_version` 3; `name` "Outis form helper"; `version` "0.
 
 | Test | Asserts |
 |---|---|
-| `TestPluginPlace` | With expected `[{"origin":"https://docs.google.com","path":"/forms/d/e/A"}]`: `/forms/d/e/A/viewform` expected, `/forms/d/e/AB` other, `/forms/d/e/B` other. A missing query value: other. `http://acme.example`: insecure. `http://127.0.0.1:9` with Outis on `http://localhost:8080`: expected if listed, other if not; with Outis on `http://192.168.1.20:8080`: insecure |
+| `TestPluginPlace` | With expected `[{"origin":"https://docs.google.com","path":"/forms/d/e/A"}]`: `/forms/d/e/A/viewform` expected, `/forms/d/e/AB` other, `/forms/d/e/B` other. A missing query value, or another `#/` route than the listed one: other. `http://acme.example`: insecure. `http://127.0.0.1:9` with Outis on `http://localhost:8080`: expected if listed, other if not; with Outis on `http://192.168.1.20:8080`: insecure |
 | `TestPluginHandsOverOnlyFromTheConnectedOutis` | `open` from `http://192.168.1.20:8080` when that is connected opens one tab with `url`. From port 9090 of the same host, or with format 2: no tab, nothing stored, and for format 2 `problem` is `"format"` |
 | `TestPluginFollowsTabsOfTheForm` | A tab whose `openerTabId` is the form's tab gets the same form ID. One opened from the sheet or any other tab gets none |
 | `TestPluginForgets` | The form is gone from `session` when its last tab closes, and after the alarm at 60 minutes, but not when one of its two tabs closes |
