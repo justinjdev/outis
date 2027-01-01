@@ -30,6 +30,9 @@ const (
 	overdueAfter         = 50 * 24 * time.Hour
 	overdueAfterExtended = 95 * 24 * time.Hour
 
+	// afterAnswer is how long the deadline letter waits once the person wrote.
+	afterAnswer = 14 * 24 * time.Hour
+
 	// ActionOverdue marks the timer's own letter in the list of decisions. It
 	// answers no reply, so its row has the request's ID, negative.
 	ActionOverdue = "overdue"
@@ -309,7 +312,7 @@ func (s *state) message(b broker.Broker, r history.BrokerResponse, req *history.
 	if err != nil {
 		return email.Message{}, errors.New("it only wrote from an address that takes no answers")
 	}
-	m := email.Message{To: to, From: s.Cfg.EmailForProfile(s.p).From, Subject: adidreply.Subject(r.EmailSubject), Body: body, InReplyTo: r.MessageID}
+	m := email.Message{To: to, From: s.Cfg.EmailForProfile(s.p).From, Subject: adidreply.Subject(visible(r.EmailSubject)), Body: body, InReplyTo: r.MessageID}
 	if req != nil && req.MessageID != "" { // the letter's own ID keeps the next answer matched to it
 		m.References = append(m.References, req.MessageID)
 	}
@@ -441,6 +444,9 @@ type answered struct {
 	extension bool
 	waiting   bool // something about it is on the person's list
 	appealed  bool
+	byHand    bool // the person answered it
+	lastHand  time.Time
+	unread    bool // the person answered an email that Claude never read: it may hold an extension or a final answer
 }
 
 func (s *state) answered() (map[string]answered, error) {
@@ -459,6 +465,12 @@ func (s *state) answered() (map[string]answered, error) {
 		a.extension = a.extension || r.Extension
 		a.waiting = a.waiting || r.State != history.AIDone && r.State != history.AISent && r.State != history.AILeft
 		a.appealed = slices.Contains(s.taken[r.BrokerID], slot(LetterAppeal, &req))
+		if slices.Contains(s.taken[r.BrokerID], draftSlot(r.ResponseID)) {
+			a.byHand, a.unread = true, a.unread || r.Action == ""
+			if r.UpdatedAt.After(a.lastHand) {
+				a.lastHand = r.UpdatedAt
+			}
+		}
 		out[r.BrokerID] = a
 	}
 	return out, nil
@@ -479,7 +491,7 @@ func (s *state) overdue() ([]outgoing, error) {
 			wait = overdueAfterExtended
 		}
 		open := a.req.PipelineStatus == history.PipelineAwaitingResponse || a.req.PipelineStatus == history.PipelineEmailSent
-		if !open || a.waiting || s.now.Sub(a.req.SentAt) < wait || !texasLetters(s.p.Profile, &a.req) ||
+		if !open || a.waiting || a.unread || a.byHand && s.now.Sub(a.lastHand) < afterAnswer || s.now.Sub(a.req.SentAt) < wait || !texasLetters(s.p.Profile, &a.req) ||
 			slices.Contains(s.taken[id], slot(LetterOverdue, &a.req)) || s.automatic(id) >= maxAutomatic {
 			continue
 		}
@@ -498,11 +510,9 @@ func (s *state) overdue() ([]outgoing, error) {
 
 // Holding lists the companies an automatic run must not send the whole request
 // to again: they answered it, so the deadline letter or the appeal's 60 days
-// come first.
+// come first. So does a conversation the person is having, in any state and
+// with AI replies off too.
 func Holding(cfg *config.Config, store *history.Store, p config.NamedProfile, now time.Time) ([]string, error) {
-	if !cfg.AIReplies.Active() {
-		return nil, nil
-	}
 	s, err := load(Deps{Cfg: cfg, Store: store}, p, now)
 	if err != nil {
 		return nil, err
@@ -514,7 +524,8 @@ func Holding(cfg *config.Config, store *history.Store, p config.NamedProfile, no
 	var out []string
 	for id, a := range companies {
 		open := !slices.Contains([]history.PipelineStatus{history.PipelineConfirmed, history.PipelineNoData, history.PipelineFailed}, a.req.PipelineStatus)
-		if open && now.Sub(a.req.SentAt) < overdueAfterExtended && texasLetters(p.Profile, &a.req) && (Approved(cfg, LetterOverdue) || a.appealed) {
+		letterDue := cfg.AIReplies.Active() && texasLetters(p.Profile, &a.req) && (Approved(cfg, LetterOverdue) || a.appealed)
+		if open && now.Sub(a.req.SentAt) < overdueAfterExtended && (letterDue || a.byHand) {
 			out = append(out, id)
 		}
 	}

@@ -33,7 +33,8 @@ type Reply struct {
 type planned struct {
 	message  email.Message
 	review   history.AIReview
-	verified bool
+	reply    history.BrokerResponse
+	warnings []string
 }
 
 func draftSlot(responseID int64) string { return fmt.Sprintf("draft:%d", responseID) }
@@ -71,6 +72,9 @@ func planReply(d Deps, p config.NamedProfile, responseID int64, text string, now
 	if reply == nil {
 		return refuse("its email is no longer stored")
 	}
+	if reply.ResponseType == "bounced" {
+		return refuse("this is a notice that your letter did not arrive, so there is nobody to answer")
+	}
 	if review != nil && review.Sent != "" {
 		return refuse("this email was already answered")
 	}
@@ -87,14 +91,57 @@ func planReply(d Deps, p config.NamedProfile, responseID int64, text string, now
 		}
 		return refuse("this company is no longer on the list")
 	}
-	m, err := s.message(b, *reply, s.request(*reply), text)
+	req := s.request(*reply)
+	m, err := s.message(b, *reply, req, text)
 	if err != nil {
 		return nil, nil, err
 	}
-	if review == nil { // without a request: nobody read whether the email leaves one open
+	if review == nil {
 		review = &history.AIReview{ResponseID: responseID, ProfileID: p.ID, BrokerID: reply.BrokerID, BrokerName: reply.BrokerName, Summary: "You answered this email yourself."}
 	}
-	return s, &planned{m, *review, !reply.Unverified}, nil
+	if req != nil && review.RequestID == 0 { // ties the answer to the request, so that isn't repeated meanwhile
+		review.RequestID = req.ID
+	}
+	a := &planned{message: m, review: *review, reply: *reply}
+	open, err := s.unsettled(reply.BrokerID, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	if open {
+		a.warnings = []string{"An earlier letter to this company may already have gone out. Check your Sent mail first."}
+	}
+	return s, a, nil
+}
+
+// unsettled reports whether something was sent to the company about req
+// without Outis knowing that it arrived.
+func (s *state) unsettled(brokerID string, req *history.Record) (bool, error) {
+	if req == nil {
+		return false, nil
+	}
+	reviews, err := s.Store.AIReviews(s.p.ID, "", -1)
+	if err != nil {
+		return false, err
+	}
+	open := map[string]bool{}
+	for _, l := range Letters {
+		open[slot(l.ID, req)] = true
+	}
+	for _, r := range s.responses {
+		if r.BrokerID == brokerID && s.request(r) != nil {
+			open[draftSlot(r.ID)] = true
+		}
+	}
+	for _, r := range reviews {
+		if r.BrokerID != brokerID || r.Sent == "" {
+			continue
+		}
+		delete(open, draftSlot(r.ResponseID))
+		if r.Letter != "" {
+			delete(open, slot(r.Letter, &history.Record{ID: r.RequestID}))
+		}
+	}
+	return slices.ContainsFunc(s.taken[brokerID], func(taken string) bool { return open[taken] }), nil
 }
 
 // PlanReply returns what SendReply would send, or why it would refuse. It
@@ -104,12 +151,13 @@ func PlanReply(d Deps, p config.NamedProfile, responseID int64, text string, now
 	if err != nil {
 		return Reply{}, err
 	}
-	r := Reply{To: a.message.To, From: a.message.From, Subject: a.message.Subject, Text: a.message.Body, Details: givenOut(p.Profile, text), Verified: a.verified}
+	r := Reply{To: a.message.To, From: a.message.From, Subject: a.message.Subject, Text: a.message.Body, Details: givenOut(p.Profile, text), Verified: !a.reply.Unverified}
 	if d.Cfg.AIReplies.Active() {
-		r.Warnings = Warnings(d.Cfg, p.Profile, text)
+		r.Warnings = warnings(d.Cfg, p.Profile, text, a.reply.EmailBody)
 	} else { // nobody was asked which details to allow, and Details names them
-		r.Warnings = linkWarning(text)
+		r.Warnings = notices(text, a.reply.EmailBody)
 	}
+	r.Warnings = append(a.warnings, r.Warnings...)
 	return r, nil
 }
 
@@ -125,14 +173,12 @@ func SendReply(ctx context.Context, d Deps, p config.NamedProfile, responseID in
 	if err != nil && (!final || errors.Is(err, errNotTaken)) {
 		return err
 	}
-	if r.State == history.AIQueued {
-		r.Letter = "" // this answer goes out in its place
-	}
+	r.Letter = "" // what went out is the person's text, not the letter that was meant to
 	r.State, r.Sent = history.AISent, text
 	if err != nil {
 		r.State, r.Sent, r.Draft, r.Reason = history.AIDone, "", text, "Your reply: "+err.Error()+"."
 	}
-	if saveErr := errors.Join(d.Store.SaveAIReview(&r), d.Store.DismissBrokerResponse(responseID, p.ID)); saveErr != nil {
+	if saveErr := errors.Join(d.Store.SaveAIReview(&r), d.Store.DismissBrokerResponse(responseID, p.ID), s.closeDeadlineCard(a.reply, responseID)); saveErr != nil {
 		if err == nil {
 			return fmt.Errorf("your reply went out, but Outis could not record it: %w", saveErr)
 		}
@@ -141,20 +187,103 @@ func SendReply(ctx context.Context, d Deps, p config.NamedProfile, responseID in
 	return err
 }
 
-// plain undoes what makes the same text look different to a pattern: special
-// spaces, dashes and quotation marks, and characters that can't be seen.
-func plain(s string) string {
+// closeDeadlineCard takes back an open offer to remind the company of its
+// deadline once its newest email has an answer: both answer that email.
+func (s *state) closeDeadlineCard(answered history.BrokerResponse, responseID int64) error {
+	req, newest := s.request(answered), s.newest(answered.BrokerID)
+	if responseID < 0 || req == nil || newest == nil || newest.ID != responseID {
+		return nil
+	}
+	card, err := s.Store.AIReview(-req.ID, s.p.ID)
+	if err != nil || card == nil || card.State != history.AIWaiting {
+		return err
+	}
+	card.State, card.Reason = history.AIDone, "You answered its newest email instead."
+	return s.Store.SaveAIReview(card)
+}
+
+// hidden reports whether r can't be seen on a page, such as the marks that turn
+// text around and the tag characters that spell a second text. Spaces, tabs and
+// new lines are not hidden.
+func hidden(r rune) bool {
+	return !unicode.IsPrint(r) && !unicode.Is(unicode.Zs, r) && r != '\n' && r != '\t' ||
+		unicode.In(r, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point) || r == '\u2800' // an empty Braille cell
+}
+
+var hiddenNames = map[rune]string{
+	'\r': "a carriage return", '\u00ad': "a soft hyphen", '\u200b': "a zero-width space", '\u200c': "a zero-width non-joiner", '\u200d': "a zero-width joiner",
+	'\ufeff': "a byte order mark", '\ufe0f': "the mark that colors an emoji",
+}
+
+// hiddenIn names the first character of text that can't be seen, or "".
+func hiddenIn(text string) string {
+	if !utf8.ValidString(text) {
+		return "a broken one"
+	}
+	for _, r := range strings.ReplaceAll(text, "\r\n", "\n") {
+		if !hidden(r) {
+			continue
+		}
+		what := fmt.Sprintf("U+%04X", r)
+		switch name := hiddenNames[r]; {
+		case name != "":
+			what += ", " + name
+		case unicode.Is(unicode.Bidi_Control, r):
+			what += ", a mark that changes the direction of text"
+		case r >= 0xE0000 && r <= 0xE007F:
+			what += ", a tag character"
+		}
+		return what
+	}
+	return ""
+}
+
+// visible drops what hidden finds.
+func visible(s string) string {
 	return strings.Map(func(r rune) rune {
-		switch {
-		case unicode.Is(unicode.Zs, r):
-			return ' '
-		case unicode.Is(unicode.Pd, r), r == '\u2212':
-			return '-'
-		case unicode.Is(unicode.Cf, r):
+		if hidden(r) && r != '\r' { // a header's line break becomes a space later
 			return -1
 		}
 		return r
-	}, norm.NFKC.String(plainQuotes.Replace(s)))
+	}, strings.ToValidUTF8(s, ""))
+}
+
+// plain undoes what makes the same text look different to a pattern: special
+// spaces, dashes, digits and quotation marks, and marks on digits.
+func plain(s string) string {
+	var b strings.Builder
+	digit := false
+	for _, r := range norm.NFKC.String(plainQuotes.Replace(strings.ReplaceAll(s, "\r\n", "\n"))) {
+		switch {
+		case hidden(r), digit && unicode.Is(unicode.M, r):
+			continue
+		case unicode.Is(unicode.Zs, r):
+			r = ' '
+		case unicode.Is(unicode.Pd, r), r == '\u2212':
+			r = '-'
+		case unicode.IsDigit(r):
+			r = asciiDigit(r)
+		}
+		digit = unicode.IsDigit(r)
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// asciiDigit turns a digit of any script into 0 to 9. Unicode keeps each
+// script's ten together, from zero up.
+func asciiDigit(r rune) rune {
+	for _, t := range unicode.Nd.R16 {
+		if rune(t.Lo) <= r && r <= rune(t.Hi) {
+			return '0' + (r-rune(t.Lo))%10
+		}
+	}
+	for _, t := range unicode.Nd.R32 {
+		if rune(t.Lo) <= r && r <= rune(t.Hi) {
+			return '0' + (r-rune(t.Lo))%10
+		}
+	}
+	return r
 }
 
 // loose keeps letters and digits where they are and blanks out the rest.

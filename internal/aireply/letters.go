@@ -9,8 +9,11 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/justinjdev/outis/internal/config"
 )
@@ -142,16 +145,29 @@ func allowedKinds(cfg *config.Config) []string {
 	return out
 }
 
-func linkWarning(text string) []string {
+// notices is what to look at in any text, whoever wrote it. theirs is the
+// company's own email: a code from there is one it already has.
+func notices(text, theirs string) []string {
+	var out []string
 	if linkPattern.MatchString(text) {
-		return []string{"It contains a link."}
+		out = append(out, "It contains a link.")
 	}
-	return nil
+	theirs = strings.ToLower(plain(theirs))
+	for _, code := range longCode.FindAllString(plain(text), -1) {
+		if !strings.Contains(theirs, strings.ToLower(code)) {
+			return append(out, "It contains a long code. Check that it is not your device's advertising ID.")
+		}
+	}
+	return out
 }
 
 // Warnings says what the person should notice before sending text.
 func Warnings(cfg *config.Config, p config.Profile, text string) []string {
-	out := linkWarning(text)
+	return warnings(cfg, p, text, "")
+}
+
+func warnings(cfg *config.Config, p config.Profile, text, theirs string) []string {
+	out := notices(text, theirs)
 	known := details(p)
 	for _, k := range detailKinds {
 		if !allowed(cfg, k.id) && slices.ContainsFunc(known, func(d detail) bool { return d.kind == k.id && len(d.in(text)) > 0 }) {
@@ -168,6 +184,10 @@ func Blocked(p config.Profile, text string) string {
 	if strings.TrimSpace(text) == "" {
 		return "There is nothing to send."
 	}
+	if what := hiddenIn(text); what != "" {
+		return "It contains a character that can't be seen (" + what + "). Outis sends only what you can read, so take it out."
+	}
+	text = plain(text)
 	if m := blank.FindString(text); m != "" {
 		return "It still has a blank to fill in: " + m
 	}
@@ -176,7 +196,7 @@ func Blocked(p config.Profile, text string) string {
 			return "It contains your date of birth or an ID number. Outis never sends those."
 		}
 	}
-	return identifier(p, plain(text))
+	return identifier(p, text)
 }
 
 // What follows finds dates of birth, ID numbers and advertising IDs that the
@@ -184,67 +204,154 @@ func Blocked(p config.Profile, text string) string {
 // is fine ("I will not send my date of birth"), and so is a number without one,
 // unless its shape gives it away.
 const (
-	monthName = `(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b\.?`
-	dayNumber = `\d{1,2}(?:st|nd|rd|th)?\b`
-	anyDate   = `(?:\d{1,4} ?[/.\-] ?\d{1,2} ?[/.\-] ?\d{1,4}\b|\d{8}\b|\d{1,2} \d{1,2} (?:19|20)\d\d\b|(?:(?:19|20)\d\d )?` + monthName + `[\s\-]*` + dayNumber +
-		`|` + dayNumber + `[\s\-]*(?:of )?` + monthName + `|` + monthName + `,?\s+(?:19|20)\d\d\b)`
-	birthLabel = `\b(?:d\.?o\.?b\b\.?|date[ \-]of[ \-]birth\b|birth[ \-]?date\b|birthday\b)`
+	monthName = `(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`
+	dayNumber = `\d{1,2}(?:st|nd|rd|th)?`
+	dateGap   = `[\s\-/.,]*`
+	fullYear  = `(?:19|20)\d\d\b`
+	anyDate   = `(?:\d{1,4} ?[/.\-] ?\d{1,2} ?[/.\-] ?\d{1,4}\b|\d{8}\b|\d{1,2} \d{1,2} ` + fullYear + `|\d{1,2} ?[/.\-] ?` + fullYear +
+		`|(?:(?:19|20)\d\d )?` + monthName + dateGap + dayNumber + `\b|` + monthName + dateGap + fullYear +
+		`|` + dayNumber + dateGap + `(?:of )?` + monthName + `(?:\b|\d)(?:` + dateGap + `'?\d{2,4}\b)?)`
 
-	// what may stand between a label and its value. Only a colon or "is" may be
-	// followed by a new line.
-	marks     = `[ \t*_"']*`
+	// what may stand between a label and its value
+	marks     = `[\s*_"']*`
 	bracketed = `(?: ?\([^)\n]{0,30}\))?`
-	isWords   = `(?:(?:is|was|are|ends? (?:in|with)|ending(?: in| with)?|last (?:four|4)(?: digits)?|number|no\.?)[\s:]+)*`
-	link      = marks + `(?:[:=#]\s*|[,\-]+ ?|\()?` + marks + isWords
+	pointing  = `(?:[.,;!]?\s*(?:(?:it|that|this|which|here|mine)\s+(?:is|was)|it's|is|was|are|ends? (?:in|with)|ending(?: in| with)?|last (?:four|4)(?: digits)?)\b(?:\s+on\b)?[\s:]*)*`
+	joined    = `(?P<link>` + marks + `(?:[:=#]|[,\-]+|\()?` + marks + pointing + `)`
 
-	idWords = `(?: ?(?:card|number|num|no|nr|code|#)\b\.?)*`
-	idValue = `(?:(?-i:[A-Z]{1,3})[ \-]|[a-z]{0,3})\d(?:[ .\-]?\d|[a-z]{1,2}\d){4,}`
+	birthLabel = `\b(?:d\.?o\.?b\.?|date[ \-]of[ \-]birth|birth[ \-]?date|birthday)`
+	ssnLabel   = `\b(?:ssn|social security|social insurance|itin|(?-i:TIN|SIN))`
+	idLabel    = `\b(?:passport|driver'?s?'? licen[cs]e|driving licen[cs]e|national insurance|national id(?:entity|entification)?|(?:government|state)(?:[ \-]issued)? id|` +
+		`tax(?:payer)? id(?:entification)?|(?:id|identity) card|kimlik|aadhaar|(?-i:NINO|CPF|DNI|NIE|NIF|BSN|PESEL|CURP))`
+	ownIDLabel = `(?:\bmy |^\W*)(?:own |personal )?(?:id|identity|identification) (?:card )?(?:number|no\b\.?)`
+	adIDLabel  = `\b(?:advertising id(?:entifier)?|ad id|idfa|idfv|aaid|gaid|maid)`
+
+	idWords = `(?: ?(?:(?:card|number|num|no|nr|code)\.?|#))*`
+	idValue = `(?P<value>(?:(?-i:[A-Z]{1,3})[ \-]|[a-z]{0,3})\d(?:[ .\-]?\d|[a-z]{1,2}\d){4,})`
+	idGap   = `(?: ?[.\-/] ?|\s)`
+	nine    = `(?:\d{9}|\d{3}` + idGap + `\d{2}` + idGap + `\d{4}|\d{3}` + idGap + `\d{3}` + idGap + `\d{3}|\d{5}` + idGap + `\d{4})\b`
+	masks   = `(?:[x*#]{2,3}[ \-]*){0,2}`
 )
 
-func anyCase(patterns ...string) []*regexp.Regexp {
-	out := make([]*regexp.Regexp, len(patterns))
-	for i, p := range patterns {
-		out[i] = regexp.MustCompile(`(?im)` + p)
+// labelled is a label with its value. Where only a dash, a comma, a bracket or
+// a new line joins them, the value may belong to the next thought, and stray
+// says when it does.
+type labelled struct {
+	re    *regexp.Regexp
+	stray func(before, value, after string) bool
+}
+
+func label(pattern string, stray func(before, value, after string) bool) labelled {
+	return labelled{regexp.MustCompile(`(?im)` + pattern), stray}
+}
+
+func (l labelled) in(text string) bool {
+	link, value := l.re.SubexpIndex("link"), l.re.SubexpIndex("value")
+	for _, m := range l.re.FindAllStringSubmatchIndex(text, -1) {
+		if l.stray == nil {
+			return true
+		}
+		joint := text[m[2*link]:m[2*link+1]]
+		loosely := strings.ContainsAny(joint, ",-(\n") && !strings.ContainsAny(joint, ":=") && !strings.ContainsFunc(joint, unicode.IsLetter)
+		if !loosely || !l.stray(text[:m[0]], text[m[2*value]:m[2*value+1]], text[m[1]:]) {
+			return true
+		}
 	}
-	return out
+	return false
 }
 
 var (
-	labelledBirth = anyCase(
-		birthLabel+bracketed+marks+`(?:[:=]\s*|[,\-]+ ?)?`+marks+`(?:(?:which |that )?(?:is|was)\s+(?:on )?)?(?:the )?(?:`+anyDate+`|(?:19|20)\d\d\b)`,
-		birthLabel+` ?\( ?`+anyDate+` ?\)`,
-		anyDate+`,? ?(?:\( ?(?:my )?`+birthLabel+` ?\)|(?:is|was) my `+birthLabel+`)`,
-		`\bborn\b(?: ?[:,\-] ?| )(?:(?:in|at) [^.\n\d]{1,40} )?(?:(?:on|in)\s+)?(?:the )?`+anyDate,
-	)
-	labelledID = anyCase(
-		`\b(?:ssn|social security|social insurance|itin|(?-i:TIN|SIN))\b`+idWords+bracketed+link+`(?:[x*#]{2,3}[ \-]*){0,2}\d(?:[ .\-]?\d){3,}`,
-		`\b(?:passport|driver'?s?'? licen[cs]e|driving licen[cs]e|national insurance|national id(?:entity|entification)?|(?:government|state)(?:[ \-]issued)? id|`+
-			`tax(?:payer)? id(?:entification)?|(?:id|identity) card|kimlik|aadhaar|(?-i:NINO|CPF|DNI|NIE|NIF|BSN|PESEL|CURP))\b`+idWords+bracketed+link+idValue,
-		`(?:\bmy |^\W*)(?:own |personal )?(?:id|identity|identification) (?:card )?(?:number|no\b\.?)`+bracketed+link+idValue,
-	)
-	labelledAdID = anyCase(`\b(?:advertising id(?:entifier)?|ad id|idfa|idfv|aaid|gaid|maid)\b`+idWords+bracketed+link+`[0-9a-f](?:-?[0-9a-f]){11,}\b`,
-		`\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
-	ssnShape = regexp.MustCompile(`\d{3}([\-. ])\d{2}([\-. ])\d{4}`)
+	refusing    = regexp.MustCompile(`(?i)\b(?:no|not|never|without|cannot|refuse|decline|\w+n't)\b`)
+	sentenceEnd = regexp.MustCompile(`[.!?]\s|\n\s*\n`)
+	yearIn      = regexp.MustCompile(`(?:19|20)\d\d`)
+	section     = regexp.MustCompile(`^\d{3,4}\.\d{2,4}\b`)
+	followed    = regexp.MustCompile(`^[.\-/]\d`)
+)
+
+// refused reports whether the sentence that before ends in says no.
+func refused(before string) bool {
+	if ends := sentenceEnd.FindAllStringIndex(before, -1); ends != nil {
+		before = before[ends[len(ends)-1][1]:]
+	}
+	return refusing.MatchString(before)
+}
+
+// recent reports whether a date is of the last few years, as a request's is
+// and a birth date hardly.
+func recent(date string) (is, known bool) {
+	y, err := strconv.Atoi(yearIn.FindString(date))
+	return err == nil && y >= time.Now().Year()-5, err == nil
+}
+
+func strayDate(before, value, _ string) bool {
+	is, known := recent(value)
+	return is || !known && refused(before)
+}
+
+func strayNumber(before, value, after string) bool {
+	is, _ := recent(value)
+	return section.MatchString(value) || followed.MatchString(after) || is && (len(value) == 4 || strings.Count(value, "-") == 2) ||
+		refused(before) && !strings.ContainsFunc(value, unicode.IsLetter)
+}
+
+var (
+	labelledBirth = []labelled{
+		label(birthLabel+bracketed+`(?P<link>[ \t*_"']*(?:[:=]\s*|[,\-]+ ?|\( ?)?[ \t*_"']*`+pointing+`)(?:the )?(?P<value>`+anyDate+`|`+fullYear+`)`, strayDate),
+		label(`^[ \t*_\-"']*(?:my )?`+birthLabel+`(?P<link>[ \t*_"']*\n\s*)(?P<value>`+anyDate+`)`, strayDate),
+		label(`(?P<value>`+anyDate+`),?(?P<link> ?\( ?| (?:is|was) )(?:my )?`+birthLabel, strayDate),
+		label(`\bborn\b(?: ?[:,\-] ?| )(?:(?:in|at) [^.\n\d]{1,40} )?(?:(?:on|in)\s+)?(?:the )?`+anyDate, nil),
+	}
+	labelledID = []labelled{
+		label(ssnLabel+idWords+bracketed+joined+masks+nine, nil),
+		label(ssnLabel+idWords+bracketed+joined+masks+`(?P<value>\d{4}(?:[ \-]?\d)*)\b`, strayNumber),
+		label(idLabel+idWords+bracketed+joined+idValue, strayNumber),
+		label(ownIDLabel+bracketed+joined+idValue, strayNumber),
+	}
+	labelledAdID = []labelled{label(adIDLabel+idWords+bracketed+joined+`[0-9a-f](?:-?[0-9a-f]){11,}\b`, nil)}
+
+	longCode  = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
+	ssnShape  = regexp.MustCompile(`\d{3}( ?[\-./] ?| )\d{2}( ?[\-./] ?| )\d{4}`)
+	phoneWord = regexp.MustCompile(`(?i)\b(?:call|phone|tel|telephone|fax|dial|text|mobile|cell|reach|ring)\b[^.\n\d]{0,20}$`)
+	tollFree  = regexp.MustCompile(`^8(?:00|33|44|55|66|77|88)`)
 )
 
 func identifier(p config.Profile, text string) string {
-	matches := func(list []*regexp.Regexp) bool {
-		return slices.ContainsFunc(list, func(re *regexp.Regexp) bool { return re.MatchString(text) })
+	has := func(list []labelled) bool {
+		return slices.ContainsFunc(list, func(l labelled) bool { return l.in(text) })
 	}
-	holds := func(patterns []*regexp.Regexp) bool { return len(detail{patterns: patterns}.in(text)) > 0 }
 	switch {
-	case matches(labelledBirth) || holds(birthSpellings(p.DateOfBirth)):
+	case has(labelledBirth) || standsIn(text, birthSpellings(p.DateOfBirth)):
 		return "It seems to contain a date of birth. Outis never sends one."
-	case matches(labelledID) || holds(characters(p.NationalID)) || hasSSN(p, text):
+	case has(labelledID) || standsIn(text, characters(p.NationalID)) || hasSSN(p, text):
 		return "It seems to contain an ID number, such as a Social Security or passport number. Outis never sends one."
-	case matches(labelledAdID) || slices.ContainsFunc(p.AdvertisingIDs, func(a config.AdvertisingID) bool { return holds(characters(a.ID)) }):
+	case has(labelledAdID) || slices.ContainsFunc(p.AdvertisingIDs, func(a config.AdvertisingID) bool { return standsIn(text, characters(a.ID)) }):
 		return "It seems to contain an advertising ID. Outis never sends one in a reply like this."
 	}
 	return ""
 }
 
+// standsIn finds a saved value also where it is glued to a word, but not
+// inside a longer number or word.
+func standsIn(text string, patterns []*regexp.Regexp) bool {
+	same := func(a, b rune) bool {
+		return unicode.IsDigit(a) && unicode.IsDigit(b) || unicode.IsLetter(a) && unicode.IsLetter(b)
+	}
+	for _, re := range patterns {
+		for _, m := range re.FindAllStringIndex(text, -1) {
+			first, _ := utf8.DecodeRuneInString(text[m[0]:])
+			last, _ := utf8.DecodeLastRuneInString(text[:m[1]])
+			before, _ := utf8.DecodeLastRuneInString(text[:m[0]])
+			after, _ := utf8.DecodeRuneInString(text[m[1]:])
+			if !same(before, first) && !same(last, after) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // birthSpellings finds a saved date of birth, which the profile keeps as
-// YYYY-MM-DD, in the ways that birthPatterns leaves out.
+// YYYY-MM-DD, in the ways that birthPatterns leaves out. The month and the year
+// alone count too.
 func birthSpellings(date string) []*regexp.Regexp {
 	at, err := time.Parse(time.DateOnly, strings.TrimSpace(date))
 	if err != nil {
@@ -252,14 +359,18 @@ func birthSpellings(date string) []*regexp.Regexp {
 	}
 	y, m, d := fmt.Sprint(at.Year()), fmt.Sprintf("0?%d", int(at.Month())), fmt.Sprintf("0?%d", at.Day())
 	month := at.Month().String()
-	name, day := `(?:`+month+`|`+month[:3]+`t?)`, d+`(?:st|nd|rd|th)?`
-	const sep, gap = `\s*[/.,\- ]\s*`, `[\s.,\-]*`
-	return anyCase(y+sep+m+sep+d, m+sep+d+sep+y, d+sep+m+sep+y, at.Format("20060102"), at.Format("01022006"), at.Format("02012006"),
-		name+gap+day+gap+`(?:of )?`+y, day+gap+`(?:of )?`+name+gap+y, y+gap+name+gap+day)
+	name, day, year := `(?:`+month+`|`+month[:3]+`t?)`, d+`(?:st|nd|rd|th)?`, fmt.Sprintf(`(?:%s|%02d)`, y, at.Year()%100)
+	const sep, gap = `\s*[/.,\- ]\s*`, `[\s.,\-/']*`
+	var out []*regexp.Regexp
+	for _, form := range []string{y + sep + m + sep + d, m + sep + d + sep + y, d + sep + m + sep + y, at.Format("20060102"), at.Format("01022006"), at.Format("02012006"),
+		name + gap + day + gap + `(?:of )?` + year, day + gap + `(?:of )?` + name + gap + year, y + gap + name + gap + day, name + gap + `(?:of )?` + y, m + ` ?[/.\-] ?` + y} {
+		out = append(out, regexp.MustCompile(`(?i)`+form))
+	}
+	return out
 }
 
 // hasSSN reports whether text has a number grouped like a Social Security
-// number that is neither part of a longer one nor of the person's own phone.
+// number that is neither part of a longer one nor a phone number.
 func hasSSN(p config.Profile, text string) bool {
 	var phones [][]int
 	for _, n := range append([]string{p.Phone}, p.AdditionalPhones...) {
@@ -267,10 +378,12 @@ func hasSSN(p config.Profile, text string) bool {
 	}
 	digitAt := func(i int) bool { return i >= 0 && i < len(text) && text[i] >= '0' && text[i] <= '9' }
 	for _, m := range ssnShape.FindAllStringSubmatchIndex(text, -1) {
-		start, end, sep := m[0], m[1], text[m[2]]
+		start, end, gap := m[0], m[1], text[m[2]:m[3]]
+		sep := (strings.TrimSpace(gap) + " ")[0]
 		longer := start > 0 && text[start-1] == sep && digitAt(start-2) || end < len(text) && text[end] == sep && digitAt(end+1)
-		inPhone := slices.ContainsFunc(phones, func(f []int) bool { return f[0] <= start && end <= f[1] })
-		if sep == text[m[4]] && bounded(text, start, end) && !longer && !inPhone {
+		phone := slices.ContainsFunc(phones, func(f []int) bool { return f[0] <= start && end <= f[1] }) ||
+			phoneWord.MatchString(text[:start]) && (sep != '-' || tollFree.MatchString(text[start:]))
+		if gap == text[m[4]:m[5]] && bounded(text, start, end) && !longer && !phone {
 			return true
 		}
 	}

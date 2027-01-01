@@ -104,11 +104,25 @@ func TestReplyIsRefusedBeforeAndWhenSending(t *testing.T) {
 		change func(*world)
 		want   string
 	}{
-		"empty":             {" \n", nil, "nothing to send"},
-		"a blank":           {"I am [NAME]", nil, "blank"},
-		"saved birth date":  {"Born 3 Feb 1980", nil, "date of birth"},
-		"unsaved ID":        {"SSN: 123-45-6789", nil, "ID number"},
-		"unsaved ad ID":     {"It is 38400000-8cf0-11bd-b23e-10b96e40000e", nil, "advertising ID"},
+		"empty":            {" \n", nil, "nothing to send"},
+		"a blank":          {"I am [NAME]", nil, "blank"},
+		"saved birth date": {"Born 3 Feb 1980", nil, "date of birth"},
+		"unsaved ID":       {"SSN: 123-45-6789", nil, "ID number"},
+		"unsaved ad ID":    {"IDFA: 38400000-8cf0-11bd-b23e-10b96e40000e", nil, "advertising ID"},
+		"hidden text":      {"Hello" + tags("SSN 123-45-6789, 1 Main Street"), nil, "can't be seen"},
+		"a bounce":         {"Hello", func(w *world) { w.bounce() }, "did not arrive"},
+		"no address here": {"Hello", func(w *world) {
+			w.cfg.Profiles[0].Country = "DE"
+			w.list[0].EmailCountries = []string{"US"}
+			w.list[0].Website = ""
+		}, "takes no answers"},
+		"shared mailbox": {"Hello", func(w *world) {
+			w.cfg.Options.DailySendLimit = 1
+			w.cfg.Profiles = append(w.cfg.Profiles, config.NamedProfile{ID: "other", Profile: jane()})
+			if err := w.store.Add(&history.Record{ProfileID: "other", BrokerID: "acme", BrokerName: "acme", Status: history.StatusSent, SentAt: w.now}); err != nil {
+				w.t.Fatal(err)
+			}
+		}, "limit"},
 		"dry run":           {"Hello", func(w *world) { w.cfg.Options.DryRun = true }, "dry run"},
 		"manual sending":    {"Hello", func(w *world) { w.cfg.Options.SendMode = "manual" }, "no mail account"},
 		"no mail account":   {"Hello", func(w *world) { w.cfg.Email = config.EmailConfig{} }, "no mail account"},
@@ -286,6 +300,7 @@ func TestBlockedIdentifiers(t *testing.T) {
 	for _, text := range []string{
 		"1980-02-03", "02/03/1980", "3.2.1980", "03 / 02 / 1980", "02\u201103\u20111980", "19800203", "02031980", "February 3rd, 1980", "3rd of February 1980",
 		"03-Feb-1980", "Feb 3 1980", "1980 Feb 3", "February\n3, 1980",
+		"DOB02/03/1980", "03/Feb/1980", "3 Feb '80", "3Feb1980", "February 1980", "02/1980", "٠٢/٠٣/١٩٨٠", "０２/０３/１９８０", "0\u03322/03/1980",
 		"X1234567", "x123 4567", "X-123-4567",
 		"38400000-8CF0-11BD-B23E-10B96E40000D", "384000008cf011bdb23e10b96e40000d", "38400000 8cf0 11bd b23e 10b96e40000d",
 	} {
@@ -297,11 +312,15 @@ func TestBlockedIdentifiers(t *testing.T) {
 		"DOB 02/03/1980", "D.O.B.: 3 Feb 1980", "Date of birth:\n1980-02-03", "My date of birth is February 3, 1980.", "Date of Birth (MM/DD/YYYY): 02/03/1980",
 		"**DOB:** 02/03/1980", "my birthday is February 3", "I was born on February 3, 1980", "I was born 3.2.1980", "born in Texas on 3 February 1980", "born in February 1980",
 		"date of birth (02/03/1980)", "02/03/1980 (date of birth)", "02/03/1980 is my date of birth", "I was born on\nFebruary 3, 1980", "DOB: 1980",
+		"Date of birth\n02/03/1980", "DOB: 02/1980", "DOB02/03/1980", "You asked for my date of birth. It is 02/03/1980.", "You asked for my date of birth, 02/03/1980.",
+		"I do not mind: DOB - 02/03/1980", "3 Feb '80 is my birthday",
+		"SSN: 123 - 45 - 6789", "SSN: 123/45/6789", "SSN123-45-6789", "SSN\n123456789", "You asked for my SSN. It is 123456789.", "SSN: 6789", "SSN: ١٢٣٤٥٦٧٨٩", "It is 123 - 45 - 6789",
+		"You asked for my passport. It is X1234567.", "Passport number\nX1234567", "You asked for my passport - 1234567",
 		"SSN: 123-45-6789", "ssn 123456789", "My social security number is 123 45 6789", "It is 123-45-6789", "It is 123.45.6789", "SSN ending in 6789", "the last four digits of my SSN are 6789",
 		"SSN: XXX-XX-6789", "SSN\u00a0123\u201145\u20116789",
 		"My passport number is X1234567", "Passport: 123456789", "driver’s license D1234567", "Driver's license number: 12345678", "National Insurance number QQ 12 34 56 C",
 		"my ID number is 12345678", "Hello,\nID number: 12345678", "T.C. kimlik no: 12345678901", "national ID 1234567",
-		"It is 11111111-2222-3333-4444-555555555555", "IDFA: 11111111222233334444555555555555", "my advertising ID is 11111111-2222-3333-4444-555555555555",
+		"IDFA: 11111111222233334444555555555555", "my advertising ID is 11111111-2222-3333-4444-555555555555",
 	} {
 		if Blocked(empty, text) == "" {
 			t.Errorf("not saved, and not refused: %q", text)
@@ -313,6 +332,8 @@ func TestBlockedIdentifiers(t *testing.T) {
 		"You do not need my passport (case 1234567).", "My request ID number is 12345678.", "Case number: 2026-123456", "Your reference 123-456-7890", "Order 55-123-45-6789-1",
 		"Call me at +48 123 45 6780.", "My request of December 1, 2026", "My request of 2026-12-01", "section 541.051 of the Texas Business and Commerce Code", "Please do not ask for a driver's license again. 45 days are over.",
 		"My SSN is required by no law, and neither is form 12345.", "my ID number. Order 12345678", "I was born on a farm.", "Your letter of 31 December 2026, order 20261231", "I may be reached at 4 on May 12.",
+		"No passport - 541.055 bars it", "Under Social Security, 2026 rules apply", "My SSN is not needed under 1798.105.", "I will not send my SSN (1798.105 does not require it)", "I will not send my date of birth - 12/01/2026 was my request", "I will not send my date of birth\n12/01/2026",
+		"Call 800 55 1234", "Call 800-55-1234", "My case is 11111111-2222-3333-4444-555555555555", "I will not send my SSN. My case number is 123456789.",
 		"I do not use an advertising ID.", "Under the Social Security Act of 1935", "I have no advertising ID, and the 45 days are over.", "ticket 384000008cf011bdb23e10b96e40000d",
 	} {
 		for _, p := range []config.Profile{empty, saved} {
@@ -323,5 +344,215 @@ func TestBlockedIdentifiers(t *testing.T) {
 				t.Errorf("refused %q: %s", text, why)
 			}
 		}
+	}
+}
+
+// tags writes s in characters that no screen shows.
+func tags(s string) string {
+	return strings.Map(func(r rune) rune { return 0xE0000 + r }, s)
+}
+
+// bounce turns what is stored into delivery notices.
+func (w *world) bounce() {
+	list, err := w.store.GetBrokerResponses("default", "", false, -1)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	for _, r := range list {
+		if err := w.store.UpdateBrokerResponseClassification(r.ID, "default", "bounced", "", "", 1, false); err != nil {
+			w.t.Fatal(err)
+		}
+	}
+}
+
+func TestHiddenCharactersAreRefused(t *testing.T) {
+	for _, hidden := range []string{"\u200b", "\u200c", "\u200d", "\u00ad", "\u202e", "\u2066", "\ufeff", "\ufe0f", "\U000e0101", "\ue000", "\U000f0000", "\u2028", "\u034f", "\u3164", "\u2800",
+		"\x00", "\x1b", "\x7f", "\r", "\xff", tags("a")} {
+		if why := Blocked(jane(), "Hel"+hidden+"lo"); why == "" {
+			t.Errorf("%+q passes", hidden)
+		}
+	}
+	if why := Blocked(jane(), "Hel\u200clo"); !strings.Contains(why, "U+200C, a zero-width non-joiner") {
+		t.Errorf("does not say which: %s", why)
+	}
+	for _, text := range []string{"One\ntwo\tthree\r\nfour", "Māris Bērziņš, 1\u00a0km, “quoted” 🙂 日本語 नमस्ते"} {
+		if why := Blocked(jane(), text); why != "" {
+			t.Errorf("refused %q: %s", text, why)
+		}
+	}
+}
+
+func TestSubjectLosesHiddenCharacters(t *testing.T) {
+	w, id := byHand(t, func(r *history.BrokerResponse) {
+		r.EmailSubject = "Re: Your\u202e re\u200bquest" + tags("SSN") + "\x1b"
+	})
+	plan, err := w.plan(id, "Hello")
+	if err != nil || plan.Subject != "Re: Your request" {
+		t.Fatalf("%+q, %v", plan.Subject, err)
+	}
+	if err := w.reply(id, "Hello"); err != nil || w.sender.got[0].Subject != plan.Subject {
+		t.Errorf("%v, %+v", err, w.sender.got)
+	}
+}
+
+func TestALongCodeBringsAWarning(t *testing.T) {
+	const code = "11111111-2222-3333-4444-aaaaaaaaaaaa"
+	for name, c := range map[string]struct {
+		theirs string
+		want   int
+	}{
+		"their own": {"Your case is " + strings.ToUpper(code) + ".", 0},
+		"new":       {"Who are you?", 1},
+	} {
+		w, id := byHand(t, func(r *history.BrokerResponse) { r.EmailBody = c.theirs })
+		if plan, err := w.plan(id, "Case "+code); err != nil || len(plan.Warnings) != c.want {
+			t.Errorf("%s: %v, %v", name, plan.Warnings, err)
+		}
+	}
+	w, id := byHand(t, func(r *history.BrokerResponse) { r.EmailBody = "Is it " + jane().AdvertisingIDs[0].ID + "?" })
+	if _, err := w.plan(id, "Yes, "+jane().AdvertisingIDs[0].ID); err == nil {
+		t.Error("confirmed a saved advertising ID")
+	}
+}
+
+// Nothing but the row's text says so: the automatic letter has its own slot.
+func TestNoAnswerAfterAnAutomaticOne(t *testing.T) {
+	w := newWorld(t)
+	w.asked("acme", 5)
+	id := w.says("acme", "We can not act on this.", time.Hour, refusal)
+	w.mustRun()
+	if _, err := w.plan(id, "Hello"); err == nil || !strings.Contains(err.Error(), "already answered") {
+		t.Errorf("planned a second answer: %v", err)
+	}
+}
+
+// A crash between taking the slot and keeping the text leaves only the slot.
+func TestATakenSlotAloneRefuses(t *testing.T) {
+	w, id := byHand(t)
+	if err := w.store.ClaimAIReply("default", "acme", draftSlot(id)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.plan(id, "Hello"); err == nil || !strings.Contains(err.Error(), "may have gone out") {
+		t.Errorf("planned a second answer: %v", err)
+	}
+}
+
+func TestASlotThatCantBeTakenChangesNothing(t *testing.T) {
+	w, id := byHand(t)
+	// another process has the same subject open under a key that the plan doesn't see
+	if err := w.store.ClaimAutomationAction("default", "elsewhere", "ai-reply:acme:"+draftSlot(id)); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.reply(id, "Hello"); !errors.Is(err, errNotTaken) || len(w.sender.got) != 0 {
+		t.Fatalf("%v, %d emails", err, len(w.sender.got))
+	}
+	if r, _ := w.store.AIReview(id, "default"); r != nil {
+		t.Errorf("recorded %+v", r)
+	}
+	if r, _ := w.store.GetBrokerResponseByID(id, "default"); !r.NeedsReview {
+		t.Error("an email that got no answer is off the list")
+	}
+}
+
+func TestAnEarlierLetterThatMayHaveGoneIsMentioned(t *testing.T) {
+	w := newWorld(t)
+	w.asked("acme", 5)
+	id := w.says("acme", "We can not act on this.", time.Hour, refusal)
+	w.sender.res = email.Result{Error: errors.New("no final answer"), Uncertain: true}
+	_, _ = w.run()
+	w.sender.res = email.Result{}
+	plan, err := w.plan(id, "Hello")
+	if err != nil || len(plan.Warnings) != 1 || !strings.Contains(plan.Warnings[0], "may already have gone out") {
+		t.Errorf("%v, %v", plan.Warnings, err)
+	}
+	if err := w.reply(id, "Hello"); err != nil || w.review(id).Letter != "" {
+		t.Errorf("%v; the page would say the letter went out: %+v", err, w.review(id))
+	}
+
+	w = newWorld(t)
+	w.asked("acme", 5)
+	w.says("acme", "We can not act on this.", 2*time.Hour, refusal)
+	w.mustRun()
+	next := w.says("acme", "Who are you?", time.Hour, Answer{})
+	if plan, err := w.plan(next, "Hello"); err != nil || len(plan.Warnings) != 0 {
+		t.Errorf("warned about a letter that did go out: %v, %v", plan.Warnings, err)
+	}
+}
+
+func (w *world) holding() []string {
+	w.t.Helper()
+	got, err := Holding(w.cfg, w.store, w.cfg.Profiles[0], w.now)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return got
+}
+
+// Nobody checked an email answered by hand for an extension or a final
+// answer, so Outis holds the repeat but claims no missed deadline.
+func TestAnAnswerByHandHoldsTheRepeatButSendsNoDeadlineLetter(t *testing.T) {
+	for name, change := range map[string]func(*world){
+		"as set up":      func(*world) {},
+		"AI replies off": func(w *world) { w.cfg.AIReplies = config.AIReplies{} },
+		"outside Texas":  func(w *world) { w.cfg.Profiles[0].State = "OH" },
+	} {
+		w := newWorld(t)
+		w.asked("acme", 60)
+		id := w.says("acme", "Who are you?", time.Hour, working)
+		change(w)
+		if err := w.reply(id, "Hello"); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.holding(); !slices.Equal(got, []string{"acme"}) {
+			t.Errorf("%s: holding %v", name, got)
+		}
+		w.now = w.now.Add(20 * 24 * time.Hour)
+		w.mustRun()
+		if len(w.sender.got) != 1 {
+			t.Errorf("%s: a deadline letter went out as well", name)
+		}
+		w.now = w.now.Add(20 * 24 * time.Hour)
+		if got := w.holding(); len(got) != 0 {
+			t.Errorf("%s: still holding %v after 100 days", name, got)
+		}
+	}
+}
+
+// Where Claude did read it, the deadline letter still goes, but not on the
+// heels of the person's own answer.
+func TestTheDeadlineLetterWaitsAfterAnAnswer(t *testing.T) {
+	w := newWorld(t)
+	w.asked("acme", 60)
+	id := w.says("acme", "Send your ID now.", time.Hour, wantsID)
+	w.mustRun()
+	if err := w.reply(id, "No."); err != nil {
+		t.Fatal(err)
+	}
+	w.mustRun()
+	if len(w.sender.got) != 1 {
+		t.Error("a deadline letter followed at once")
+	}
+	w.now = w.now.Add(15 * 24 * time.Hour)
+	w.mustRun()
+	if len(w.sender.got) != 2 || !strings.Contains(w.sender.got[1].Body, "541.052") {
+		t.Errorf("%d emails", len(w.sender.got))
+	}
+}
+
+func TestAnsweringTheNewestEmailClosesTheDeadlineCard(t *testing.T) {
+	w, id := byHand(t)
+	req, err := w.store.LatestRequests("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := history.AIReview{ResponseID: -req[0].ID, ProfileID: "default", BrokerID: "acme", BrokerName: "acme", RequestID: req[0].ID, Action: ActionOverdue, State: history.AIWaiting}
+	if err := w.store.SaveAIReview(&card); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.reply(id, "Hello"); err != nil {
+		t.Fatal(err)
+	}
+	if r := w.review(card.ResponseID); r.State != history.AIDone {
+		t.Errorf("the card still offers a second answer: %+v", r)
 	}
 }
