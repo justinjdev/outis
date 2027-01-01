@@ -24,32 +24,28 @@
         {{with .Note}}<p class="text-primary text-sm">{{.}}</p>{{end}}
 
         {{with .Ask}}
-        <div class="space-y-3 text-sm" translate="no" lang="en">
-            {{with .To}}<p class="text-primary">To: <strong class="break-all">{{.}}</strong></p>{{end}}
-            {{with .From}}<p class="text-primary">From: <span class="break-all">{{.}}</span></p>{{end}}
-            {{range .Notes}}<p class="text-primary">Note: {{.}}</p>{{end}}
-            {{with $p.Hidden}}<p class="text-primary">Note: {{.}} hidden characters are left out here but are still in the original.</p>{{end}}
-            {{with .Count}}<p class="text-primary">How many: {{.}}</p>{{end}}
-            {{if .Details}}<p class="text-primary">Your details shared: {{range $i, $d := .Details}}{{if $i}}, {{end}}{{$d}}{{end}}</p>{{end}}
-            {{if .Changes}}
-            <div>
-                <h3 class="font-semibold text-primary">Changes</h3>
-                <ul class="mt-1 text-secondary">{{range .Changes}}<li class="break-all whitespace-pre-wrap">{{.Name}}: from "{{.Before}}" to "{{.After}}"</li>{{end}}</ul>
-            </div>
-            {{end}}
-            {{if .Companies}}
-            <div>
-                <h3 class="font-semibold text-primary">Companies</h3>
-                <ul class="mt-1 text-secondary">{{range .Companies}}<li class="break-all">{{.}}</li>{{end}}</ul>
-            </div>
-            {{end}}
-            {{if .Text}}
-            <div>
-                <h3 class="font-semibold text-primary">{{if eq .Kind "retry"}}The assistant's reason{{else}}The text{{end}}</h3>
-                <pre class="bg-surface mt-1 p-3 rounded-lg text-primary text-sm whitespace-pre-wrap">{{.Text}}</pre>
-            </div>
-            {{end}}
+        <div class="letter-paper" translate="no" lang="en">
+            <dl>
+                {{with .To}}<dt>To</dt><dd>{{.}}</dd>{{end}}
+                {{with .From}}<dt>From</dt><dd>{{.}}</dd>{{end}}
+                {{range .Notes}}<dt>Note</dt><dd>{{.}}</dd>{{end}}
+                {{with $p.Hidden}}<dt>Note</dt><dd>{{.}} hidden characters are left out here but are still in the original.</dd>{{end}}
+                {{if .Details}}<dt>Your details shared</dt><dd>{{range $i, $d := .Details}}{{if $i}}, {{end}}{{$d}}{{end}}</dd>{{end}}
+                {{with .Count}}<dt>How many</dt><dd>{{.}}</dd>{{end}}
+                {{range .Companies}}<dt>Company</dt><dd>{{.}}</dd>{{end}}
+            </dl>
+            {{if .Text}}<h3 class="font-semibold text-primary text-sm">{{if eq .Kind "retry"}}The assistant's reason{{else}}The text{{end}}</h3>
+            <pre>{{.Text}}</pre>{{end}}
         </div>
+        {{range .Changes}}
+        <div translate="no" lang="en">
+            <h3 class="font-semibold text-primary text-sm">Change: {{.Name}}</h3>
+            <p class="note-xs">Now</p>
+            <div class="letter-paper"><pre>{{.Before}}</pre></div>
+            <p class="note-xs">New</p>
+            <div class="letter-paper"><pre>{{.After}}</pre></div>
+        </div>
+        {{end}}
         {{end}}
 
         {{if .ProfileFields}}
@@ -77,7 +73,7 @@
             <div class="bg-surface mt-2 p-3 rounded-lg">
                 <p class="text-primary text-sm">To: {{.To}} <span class="text-muted">from {{.From}}</span></p>
                 <p class="note-secondary">Subject: {{.Subject}}</p>
-                <pre class="mt-2 text-secondary text-xs whitespace-pre-wrap">{{.Body}}</pre>
+                <div class="letter-paper"><pre>{{.Body}}</pre></div>
             </div>
             {{end}}
         </div>

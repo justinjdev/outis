@@ -108,16 +108,16 @@ func TestAutomationPageShowsEveryKindInFull(t *testing.T) {
 	if err := json.Unmarshal(raw, &previews); err != nil {
 		t.Fatal(err)
 	}
-	if len(previews) != len(approvalButtons) {
-		t.Errorf("%d kinds can be asked, the page knows %d", len(previews), len(approvalButtons))
+	if len(previews) != len(history.AskKinds) {
+		t.Errorf("%d kinds can be asked, the page knows %d", len(previews), len(history.AskKinds))
 	}
 	for kind, preview := range previews {
 		s := pipelineTestServer(t)
 		addApproval(t, s, "p", string(preview))
 		body := html.UnescapeString(do(t, s, http.MethodGet, "/automation", false).Body.String())
 		last := 0
-		for _, want := range []string{"Title-" + kind, "to@one.example", "from@example.com", "note-one", "1 hidden characters", "42", "detail-phone", `change-name: from "before-value" to "after-value"`,
-			"Company-A", "Company-B", "Line-one\nLine-two", approveButton, ">" + approvalButtons[kind][0] + "<", ">" + approvalButtons[kind][1] + "<"} {
+		for _, want := range []string{"Title-" + kind, "to@one.example", "from@example.com", "note-one", "1 hidden characters", "detail-phone", "42",
+			"Company-A", "Company-B", "<pre>Line-one\nLine-two</pre>", "change-name", "<pre>before-value</pre>", "<pre>after-value</pre>", approveButton, ">" + history.AskKinds[kind].Yes + "<", ">" + history.AskKinds[kind].No + "<"} {
 			at := strings.Index(body[last:], want)
 			if at < 0 {
 				t.Errorf("%s: no %q after the facts before it", kind, want)
@@ -134,12 +134,18 @@ func TestAutomationPageWontApproveWhatItCantExplain(t *testing.T) {
 		"empty":              `{}`,
 		"fields only":        `{"profile_fields":{"email":"a@example.com"}}`,
 		"unknown kind":       `{"ask":{"kind":"wire","title":"Pay?","text":"x"}}`,
-		"unknown field":      `{"ask":{"kind":"reply","title":"Send?","text":"x","attachment":"id.pdf"}}`,
+		"unknown field":      `{"ask":{"kind":"reply","title":"Send?","to":"a@b.example","from":"c@d.example","text":"x","attachment":"id.pdf"}}`,
 		"wrong type":         `{"ask":{"kind":"reply","title":"Send?","text":7}}`,
 		"no title":           `{"ask":{"kind":"reply","text":"x"}}`,
 		"says nothing":       `{"ask":{"kind":"reply","title":"Send?"}}`,
-		"hidden tag in text": `{"ask":{"kind":"reply","title":"Send?","text":"x\udb40\udc41"}}`,
-		"zero-width in text": `{"ask":{"kind":"reply","title":"Send?","text":"x\u200b"}}`,
+		"hidden tag in text": `{"ask":{"kind":"reply","title":"Send?","to":"a@b.example","from":"c@d.example","text":"x\udb40\udc41"}}`,
+		"zero-width in text": `{"ask":{"kind":"reply","title":"Send?","to":"a@b.example","from":"c@d.example","text":"x\u200b"}}`,
+		"no facts":           `{"ask":{"kind":"reply","title":"Send?","text":"x"}}`,
+		"unknown key":        `{"ask":{"kind":"reply","title":"Send?","to":"a@b.example","from":"c@d.example","text":"x"},"letters":["a"]}`,
+		"unknown task key":   `{"note":"n","tasks":[{"broker_name":"A","kind":"form","url":"https://a.example","extra":"x"}]}`,
+		"unknown email key":  `{"emails":[{"broker_id":"a","to":"a@b.example","from":"c@d.example","subject":"s","body":"b","cc":"x@y.example"}]}`,
+		"trailing data":      `{"note":"n"}{"note":"m"}`,
+		"hidden in a letter": `{"emails":[{"broker_id":"a","to":"a@b.example","from":"c@d.example","subject":"s","body":"b\u200b"}]}`,
 		"bidi in a change":   `{"ask":{"kind":"settings","title":"Save?","changes":[{"name":"n","before":"a","after":"b\u202e"}]}}`,
 	} {
 		s := pipelineTestServer(t)

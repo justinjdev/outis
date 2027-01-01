@@ -38,5 +38,3 @@ func withAreas[V any](base map[string]V, part func(toolArea) map[string]V) map[s
 	}
 	return all
 }
-
-var areaInputEnums = withAreas(map[string]map[string][]string{}, func(a toolArea) map[string]map[string][]string { return a.inputEnums })

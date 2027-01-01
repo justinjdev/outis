@@ -102,6 +102,29 @@ func TestApprovedForAndDecline(t *testing.T) {
 	}
 	none("approved, then declined", "alice", "d3")
 
+	for digest, want := range map[string]bool{"d": false, "d2": true, "d3": true, "other": false} {
+		if got, err := s.DeclinedSince("alice", digest, time.Now().Add(-time.Minute)); err != nil || got != want {
+			t.Errorf("DeclinedSince(%s) = %v, %v", digest, got, err)
+		}
+	}
+	if got, _ := s.DeclinedSince("alice", "d2", time.Now().Add(time.Minute)); got {
+		t.Error("an older no still counts")
+	}
+	if got, _ := s.DeclinedSince("bob", "d2", time.Now().Add(-time.Minute)); got {
+		t.Error("another profile's no counts")
+	}
+
+	add("gone", "alice", "d5", time.Minute)
+	if err := s.WithdrawApproval("gone"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ApproveBatch("gone", "web"); err == nil {
+		t.Error("approved a withdrawn request")
+	}
+	if got, _ := s.DeclinedSince("alice", "d5", time.Now().Add(-time.Minute)); got {
+		t.Error("a withdrawn request counts as a no")
+	}
+
 	add("old", "alice", "d4", -time.Second)
 	if err := s.DeclineBatch("old"); !errors.Is(err, ErrNoPendingApproval) {
 		t.Errorf("declined an expired request: %v", err)

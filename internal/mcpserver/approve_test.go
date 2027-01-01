@@ -41,6 +41,7 @@ type askTool struct {
 	boxes   int
 	message string
 	answer  answerFunc
+	planErr error
 }
 
 func choose(word string) answerFunc {
@@ -54,7 +55,7 @@ func respond(action string) answerFunc {
 }
 
 func testAsk() ask {
-	return ask{Kind: "reply", Title: "Outis: send this reply?", To: "privacy@one.example", From: "alice@example.com", Text: "Please delete my data.", State: "s1"}
+	return ask{Kind: "reply", Title: "Outis: send this reply?", To: "privacy@one.example", From: "alice@example.com", Companies: []string{"One"}, Text: "Please delete my data.", State: "s1"}
 }
 
 // byHand is a client that returns the question instead of showing it.
@@ -72,7 +73,7 @@ func newAskTool(t *testing.T, protocol string, opts mcp.ClientOptions) *askTool 
 			return h.ask, func(context.Context) (map[string]any, error) {
 				h.acted++
 				return map[string]any{"did": "it"}, nil
-			}, nil
+			}, h.planErr
 		})
 	}
 	if opts.Capabilities == nil {
@@ -156,9 +157,11 @@ func TestBoxAnswers(t *testing.T) {
 		if h.boxes != 2 {
 			t.Fatal("the second use did not ask again")
 		}
+		h.forget(t)
 		h.answer = respond("decline")
 		h.call(t, &mcp.CallToolParams{})
 		h.want(t, "decline", 1, 0)
+		h.forget(t)
 		h.answer = respond("cancel")
 		for range 2 {
 			if out := h.call(t, &mcp.CallToolParams{}); out["waiting"] != true || out["where"] != "page" {
@@ -182,6 +185,15 @@ func TestBoxYesIsRecordedWithTheClient(t *testing.T) {
 			t.Fatalf("approved_by = %q, %v", by, err)
 		}
 	})
+}
+
+// forget makes earlier answers and boxes long ago.
+func (h *askTool) forget(t *testing.T) {
+	t.Helper()
+	h.s.prompts = nil
+	if _, err := testDB(t, h.s).Exec(`UPDATE batch_approvals SET consumed_at = ? WHERE consumed_at IS NOT NULL`, time.Now().UTC().Add(-askRest-time.Second)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // open makes a first call and returns the state of the box it asks for.
@@ -214,6 +226,7 @@ func TestUnknownAnswerIsANo(t *testing.T) {
 			t.Errorf("%+v: %v", a, out)
 		}
 		h.want(t, fmt.Sprintf("%+v", a), 0, 0)
+		h.forget(t)
 	}
 }
 
@@ -222,7 +235,11 @@ func TestForgedAnswersDoNothing(t *testing.T) {
 	h.call(t, answerWith("", yes()))
 	h.want(t, "answer on a first call", 0, 0)
 	// a row that waits on the page, with no box for it
-	if _, err := h.s.pendingRow("alice", askDigest("alice", "test_ask", askIn{}, h.ask), h.ask); err != nil {
+	want, err := askDigest("alice", "test_ask", askIn{}, h.ask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.s.pendingRow("alice", want, h.ask); err != nil {
 		t.Fatal(err)
 	}
 	row := pendingRows(t, h.s)[0]
@@ -262,6 +279,7 @@ func TestAnswerCountsOnce(t *testing.T) {
 	state := h.open(t)
 	approveAllPending(t, h.s)
 	h.call(t, answerWith(state, &mcp.ElicitResult{Action: "decline"}))
+	h.forget(t)
 	h.open(t)
 	h.want(t, "no after an unused page approval", 1, 1)
 
@@ -368,7 +386,7 @@ func askVariants() map[string]ask {
 		a := testAsk()
 		switch name := typ.Field(i).Name; name {
 		case "Kind":
-			a.Kind = "letters"
+			a.Kind = "file"
 		case "Companies", "Details", "Notes":
 			reflect.ValueOf(&a).Elem().Field(i).Set(reflect.ValueOf([]string{"new"}))
 		case "Count":
@@ -468,7 +486,9 @@ func (h *askTool) refused(t *testing.T, a ask) {
 
 func TestUnexplainedAskIsRefused(t *testing.T) {
 	h := newAskTool(t, newProtocol, mcp.ClientOptions{})
-	for _, a := range []ask{{Title: "x", Text: "y"}, {Kind: "wire", Title: "x"}, {Kind: "reply", Text: "y"}} {
+	untitled, unknown, none := testAsk(), testAsk(), testAsk()
+	untitled.Title, unknown.Kind, none.Kind = "", "wire", ""
+	for _, a := range []ask{untitled, unknown, none} {
 		h.refused(t, a)
 	}
 	h.want(t, "unexplained", 0, 0)
@@ -544,6 +564,7 @@ func TestOpenPageOnceWhenItGoesToThePage(t *testing.T) {
 	if len(pages) != 1 {
 		t.Error("an answer in the box opened the page")
 	}
+	h.forget(t)
 	h.s.opts.OpenPage = func(string) (string, bool, error) { return "", false, fmt.Errorf("no browser") }
 	h.answer = respond("cancel")
 	if out := h.call(t, &mcp.CallToolParams{}); out["where"] != "page" || out["url"] != nil {
@@ -580,6 +601,7 @@ func TestBeginAndRetryUseTheBox(t *testing.T) {
 		if r := call("begin_batch", begin, choose("Don't allow")); !r.IsError || s.active != nil || len(pendingRows(t, s)) != 0 {
 			t.Fatalf("refused box: %+v", r)
 		}
+		(&askTool{s: s}).forget(t)
 		if r := call("begin_batch", begin, choose("Allow")); r.IsError || s.active == nil {
 			t.Fatalf("allowed box: %+v", r)
 		}
@@ -590,6 +612,7 @@ func TestBeginAndRetryUseTheBox(t *testing.T) {
 		if r := call("retry_action", retry, choose("Don't allow")); !r.IsError || boxes != 4 {
 			t.Fatalf("refused retry: %+v after %d boxes", r, boxes)
 		}
+		(&askTool{s: s}).forget(t)
 		if r := call("retry_action", retry, choose("Allow")); r.IsError {
 			t.Fatalf("allowed retry: %+v", r)
 		}
@@ -602,11 +625,15 @@ var updatePreviews = flag.Bool("update-previews", false, "rewrite testdata/appro
 // full, so a field added here and not there fails that test.
 func TestApprovalPreviewsGolden(t *testing.T) {
 	previews := map[string]json.RawMessage{}
-	for kind := range askWords {
-		previews[kind] = json.RawMessage(askPreview("alice", ask{
+	for kind := range history.AskKinds {
+		preview, err := askPreview("alice", ask{
 			Kind: kind, Title: "Title-" + kind, To: "to@one.example", From: "from@example.com", Count: 42, Companies: []string{"Company-A", "Company-B\u202e"}, Details: []string{"detail-phone"},
 			Text: "Line-one\nLine-two", Changes: []change{{"change-name", "before-value", "after-value"}}, Notes: []string{"note-one"}, State: "SECRET-STATE",
-		}))
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		previews[kind] = json.RawMessage(preview)
 	}
 	got, err := json.MarshalIndent(previews, "", "  ")
 	if err != nil {

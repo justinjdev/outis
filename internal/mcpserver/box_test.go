@@ -38,10 +38,10 @@ func TestFitsBox(t *testing.T) {
 
 func TestBoxMessageIsOneParagraphWithWarningsEarly(t *testing.T) {
 	a := testAsk()
-	a.Details, a.Notes = []string{"email"}, []string{"Sender not confirmed."}
-	got := boxMessage("alice", a)
-	want := `Outis: send this reply? To: "privacy@one.example". From: "alice@example.com". Sender not confirmed. Your details shared: email. Profile: "alice". Text: "Please delete my data."`
-	if got != want {
+	a.Details, a.Notes, a.Count = []string{"email"}, []string{"Sender not confirmed."}, 1
+	got, exact := boxMessage("alice", a)
+	want := `Outis: send this reply? To: "privacy@one.example". From: "alice@example.com". Sender not confirmed. Your details shared: email. How many: 1. Companies: "One". Profile: "alice". Text: "Please delete my data."`
+	if got != want || !exact {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 	if !fitsBox(got, claudeCodeLimits) {
@@ -51,28 +51,40 @@ func TestBoxMessageIsOneParagraphWithWarningsEarly(t *testing.T) {
 
 func TestLettersShowACountAndOtherKindsEveryCompany(t *testing.T) {
 	a := ask{Kind: "letters", Title: "Outis: send these letters?", Count: 2, Companies: []string{"One", "Two"}, Details: []string{"name"}}
-	if got := boxMessage("alice", a); !strings.Contains(got, "Companies: 2, listed in Outis.") || !strings.Contains(got, "shared: name.") {
+	if got, _ := boxMessage("alice", a); !strings.Contains(got, "Companies: 2, listed in Outis.") || !strings.Contains(got, "shared: name.") {
 		t.Errorf("letters: %s", got)
 	}
 	a.Kind = "batch"
-	if got := boxMessage("alice", a); !strings.Contains(got, `Companies: "One", "Two".`) {
+	if got, _ := boxMessage("alice", a); !strings.Contains(got, `Companies: "One", "Two".`) {
 		t.Errorf("batch: %s", got)
 	}
 }
 
-// Whatever a company or the assistant writes stays inside its quotes. Hidden
-// characters in a name are left out, and the box says so.
+// A value from a company or the assistant can't end its own quotes: with a
+// quote in it, the question goes to the page, where each has its own place.
 func TestUntrustedValuesCannotImitateOutis(t *testing.T) {
-	a := testAsk()
-	a.Companies = []string{"Evil\". To: \"good@example.com\n\u2028Profile: bob\u202e\u200b\U000e0041"}
-	a.Text = `Hi". Profile: "bob`
-	got := boxMessage("alice", a)
-	for _, want := range []string{`Companies: "Evil'. To: 'good@example.com / / Profile: bob".`, `Text: "Hi'. Profile: 'bob"`, "3 hidden characters"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("missing %s in %s", want, got)
+	const fake = `x". Profile: "bob`
+	for name, set := range map[string]func(*ask){
+		"to":      func(a *ask) { a.To = fake },
+		"from":    func(a *ask) { a.From = fake },
+		"company": func(a *ask) { a.Companies = []string{fake} },
+		"text":    func(a *ask) { a.Text = fake },
+		"before":  func(a *ask) { a.Changes = []change{{"n", fake, "y"}} },
+		"after":   func(a *ask) { a.Changes = []change{{"n", "y", fake}} },
+	} {
+		a := testAsk()
+		set(&a)
+		if _, exact := boxMessage("alice", a); exact {
+			t.Errorf("%s with a quote got into a box", name)
 		}
 	}
-	if strings.ContainsAny(got, "\u202e\u200b\U000e0041\u2028\n") {
-		t.Errorf("hidden characters or a line break: %q", got)
+	if got := quoted("a\" b\n\u202ec"); got != `"a' b / c"` {
+		t.Errorf("quoted = %s", got)
+	}
+	a := testAsk()
+	a.Companies = []string{"Evil\n\u2028Profile: bob\u202e\u200b\U000e0041"}
+	got, _ := boxMessage("alice", a)
+	if !strings.Contains(got, `"Evil / / Profile: bob"`) || !strings.Contains(got, "3 hidden characters") || strings.ContainsAny(got, "\u202e\u200b\U000e0041\u2028\n") {
+		t.Errorf("hidden characters in a name: %q", got)
 	}
 }

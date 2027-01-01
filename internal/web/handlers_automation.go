@@ -4,22 +4,24 @@
 package web
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/justinjdev/outis/internal/history"
 )
 
-// approvalPreview is the part of a batch preview the approver sees.
+// approvalPreview is a stored request as the approver sees it. Every key it can
+// have is here and on the page: one that isn't makes it unapprovable.
 type approvalPreview struct {
 	PlanID        string            `json:"-"`
 	Explained     bool              `json:"-"` // false: shown without an Approve button
 	Yes, No       string            `json:"-"`
-	Ask           *approvalAsk      `json:"-"`
+	Ask           *approvalAsk      `json:"ask"`
 	BatchID       string            `json:"batch_id"`
-	Hidden        int               `json:"hidden"` // invisible characters left out of Ask
+	Hidden        int               `json:"hidden"` // characters left out of names in Ask
 	ProfileID     string            `json:"profile_id"`
 	Note          string            `json:"note"`
 	ProfileFields map[string]string `json:"profile_fields"`
@@ -37,8 +39,7 @@ type approvalPreview struct {
 	} `json:"emails"`
 }
 
-// approvalAsk is the question internal/mcpserver puts to the person (its type
-// ask). A field or kind added there and not here is refused, not skipped.
+// approvalAsk is the question internal/mcpserver puts to the person (its type ask).
 type approvalAsk struct {
 	Kind      string   `json:"kind"`
 	Title     string   `json:"title"`
@@ -56,55 +57,57 @@ type approvalAsk struct {
 	Notes []string `json:"notes"`
 }
 
+func (q approvalAsk) facts() history.AskFacts {
+	f := history.AskFacts{"title": {q.Title}, "to": {q.To}, "from": {q.From}, "text": {q.Text}, "companies": q.Companies, "details": q.Details, "notes": q.Notes}
+	if q.Count > 0 {
+		f["count"] = []string{strconv.Itoa(q.Count)}
+	}
+	for _, c := range q.Changes {
+		f["changes"] = append(f["changes"], c.Name)
+	}
+	return f
+}
+
 // hides reports a character the page would not show, so the person would
 // approve something other than what they read.
-func (q approvalAsk) hides() bool {
-	all := slices.Concat([]string{q.Title, q.To, q.From, q.Text}, q.Companies, q.Details, q.Notes)
-	for _, c := range q.Changes {
-		all = append(all, c.Name, c.Before, c.After)
+func (p approvalPreview) hides() bool {
+	all := []string{p.Note, p.BatchID}
+	for k, v := range p.ProfileFields {
+		all = append(all, k, v)
+	}
+	for _, t := range p.Tasks {
+		all = append(all, t.BrokerName, t.Kind, t.URL)
+	}
+	for _, m := range p.Emails {
+		all = append(all, m.To, m.From, m.Subject, m.Body)
+	}
+	if q := p.Ask; q != nil {
+		all = slices.Concat(all, []string{q.Title, q.To, q.From, q.Text}, q.Companies, q.Details, q.Notes)
+		for _, c := range q.Changes {
+			all = append(all, c.Name, c.Before, c.After)
+		}
 	}
 	return slices.ContainsFunc(all, history.HasHidden)
 }
 
-// approvalButtons are the two answers per kind of question.
-var approvalButtons = map[string][2]string{
-	"batch": {"Allow", "Don't allow"}, "retry": {"Allow", "Don't allow"},
-	"reply": {"Send", "Don't send"}, "letters": {"Send", "Don't send"}, "everyone": {"Send", "Don't send"},
-	"profile": {"Save", "Don't save"}, "settings": {"Save", "Don't save"}, "file": {"File", "Don't file"},
-}
-
 // readApproval never drops a row: one it can't explain can still be declined.
 func readApproval(a history.BatchApproval) approvalPreview {
-	p := approvalPreview{No: "Don't allow"}
-	var raw struct {
-		Ask json.RawMessage `json:"ask"`
-	}
-	err := json.Unmarshal([]byte(a.Preview), &p)
-	if err == nil {
-		err = json.Unmarshal([]byte(a.Preview), &raw)
-	}
-	if err == nil && len(raw.Ask) > 0 {
-		p.Ask = &approvalAsk{}
-		dec := json.NewDecoder(bytes.NewReader(raw.Ask))
-		dec.DisallowUnknownFields()
-		err = dec.Decode(p.Ask)
+	var p approvalPreview
+	dec := json.NewDecoder(strings.NewReader(a.Preview))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&p); err != nil || dec.More() {
+		return approvalPreview{PlanID: a.PlanID, ProfileID: a.ProfileID, No: "Don't allow"}
 	}
 	p.PlanID, p.ProfileID = a.PlanID, a.ProfileID
-	switch {
-	case err != nil:
-		p.Ask = nil
-	case p.Ask != nil:
-		q := p.Ask
-		words, known := approvalButtons[q.Kind]
-		if known {
-			p.Yes, p.No = words[0], words[1]
-		}
-		says := q.To != "" || q.Count > 0 || len(q.Companies)+len(q.Details)+len(q.Changes)+len(q.Notes) > 0 || q.Text != ""
-		p.Explained = known && q.Title != "" && says && !q.hides()
-	default: // a preview without a question, as older versions store it
-		p.Yes = "Approve batch"
-		p.Explained = p.Note != "" || len(p.Tasks)+len(p.Emails) > 0
+	p.Yes, p.No = "Approve batch", "Don't allow"
+	if p.Ask == nil { // as older versions store it
+		p.Explained = (p.Note != "" || len(p.Tasks)+len(p.Emails) > 0) && !p.hides()
+		return p
 	}
+	if kind, ok := history.AskKinds[p.Ask.Kind]; ok {
+		p.Yes, p.No = kind.Yes, kind.No
+	}
+	p.Explained = p.Ask.facts().Explains(p.Ask.Kind) && !p.hides()
 	return p
 }
 

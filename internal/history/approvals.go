@@ -7,10 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 )
 
 // BatchApproval is an MCP batch preview waiting for a person. It's stored so the
@@ -22,19 +19,6 @@ type BatchApproval struct {
 	Preview   string
 	ExpiresAt time.Time
 }
-
-// HiddenRune reports a character a person reading the text would not see, or
-// that reorders what they see: control, zero-width, bidirectional, tag,
-// private-use and unassigned ones. Newline and tab are not hidden.
-func HiddenRune(r rune) bool {
-	if r == '\n' || r == '\t' {
-		return false
-	}
-	return !unicode.IsGraphic(r) || r == '\u2800' || unicode.In(r, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
-}
-
-// HasHidden reports whether approving s as it looks would approve something else.
-func HasHidden(s string) bool { return !utf8.ValidString(s) || strings.ContainsFunc(s, HiddenRune) }
 
 // ErrNoPendingApproval: unknown, expired, already approved or already spent.
 var ErrNoPendingApproval = errors.New("no pending approval for this batch")
@@ -101,10 +85,11 @@ func (s *Store) ApprovedFor(profileID, digest string) (planID string, err error)
 }
 
 // DeclineBatch ends a request, also one that was approved but not used yet:
-// the last answer is the no. A row spent without an approval is a declined one.
+// the last answer is the no. A row spent without an approval is a declined
+// one, so an approval that came before is taken off it.
 func (s *Store) DeclineBatch(planID string) error {
 	now := time.Now().UTC()
-	r, err := s.exec(`UPDATE batch_approvals SET consumed_at = ?
+	r, err := s.exec(`UPDATE batch_approvals SET consumed_at = ?, approved_at = NULL, approved_by = ''
 		WHERE plan_id = ? AND consumed_at IS NULL AND expires_at > ?`, now, planID, now)
 	if err != nil {
 		return err
@@ -113,6 +98,21 @@ func (s *Store) DeclineBatch(planID string) error {
 		return ErrNoPendingApproval
 	}
 	return nil
+}
+
+// WithdrawApproval takes a request away that nobody answered.
+func (s *Store) WithdrawApproval(planID string) error {
+	now := time.Now().UTC()
+	_, err := s.exec(`UPDATE batch_approvals SET expires_at = ? WHERE plan_id = ? AND consumed_at IS NULL AND expires_at > ?`, now, planID, now)
+	return err
+}
+
+// DeclinedSince reports whether the person said no to this exact digest after t.
+func (s *Store) DeclinedSince(profileID, digest string, t time.Time) (bool, error) {
+	var n int
+	err := s.queryRow(`SELECT COUNT(*) FROM batch_approvals
+		WHERE profile_id = ? AND digest = ? AND approved_at IS NULL AND consumed_at > ?`, normalizeProfileID(profileID), digest, t.UTC()).Scan(&n)
+	return n > 0, err
 }
 
 func (s *Store) PendingBatchApprovals() ([]BatchApproval, error) {

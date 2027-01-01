@@ -172,7 +172,14 @@ type m = map[string]any
 
 // toolSamples are an area's sample arguments by tool name: good ones must pass
 // the tool's input schema, bad ones must be refused. Every tool needs a good one.
-type toolSamples struct{ good, bad map[string][]m }
+type toolSamples struct {
+	good, bad map[string][]m
+	shown     map[string]func(*testing.T) // checkArgumentsShown for each tool that asks
+}
+
+func allSamples() []toolSamples {
+	return []toolSamples{firstSamples, lettersSamples, repliesSamples, settingsSamples, overviewSamples}
+}
 
 func resolveSchema(t *testing.T, raw any) *jsonschema.Resolved {
 	t.Helper()
@@ -236,7 +243,7 @@ func TestInputSchemasAcceptSamples(t *testing.T) {
 		},
 		"browser_action": {{"batch_id": "b", "task_id": "t", "snapshot_id": "s", "ref": "r", "action": "type"}},
 	}
-	for _, a := range []toolSamples{lettersSamples, repliesSamples, settingsSamples, overviewSamples} {
+	for _, a := range allSamples() {
 		maps.Copy(good, a.good)
 		maps.Copy(bad, a.bad)
 	}

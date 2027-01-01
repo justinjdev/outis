@@ -52,7 +52,9 @@ they are about to do. Outis asks you itself, in one of two places:
 
 A yes works once, for 15 minutes, and only for what was shown: a changed
 address, text or setting needs a new one. "Don't allow" ends the request. If you
-close the box, nothing happens and the request waits on the page. Text with
+close the box, nothing happens and the request waits on the page. After a no the
+same question gets no box for 5 minutes, and after 6 boxes or opened pages without
+a yes in 10 minutes the rest only waits on the page. Text with
 characters you couldn't see is refused. No tool takes an approval as an argument (the old `approval_id` of
 `retry_action` is ignored), so a client that auto-approves every tool cannot
 start a batch or release a retry by itself.
@@ -146,7 +148,7 @@ form state live only for the current browser session.
 
 ## What the interface promises
 
-The tool list is checked by a golden test (`internal/mcpserver/testdata/surface.golden.json`, run by `go test ./...`). It covers every tool name, argument name, type, required-ness and allowed value, every output field name and type, the tool annotations and the descriptions. A change to any of them fails the test until the golden file is updated on purpose, so the interface cannot drift by accident. Adding a tool, an optional argument, an enum value or an output field is allowed; renaming or removing one is a breaking change. The wording of `instructions`, `note`, `approve_with` and error messages is not covered: read them, do not parse them. Schemas stay plain so every client accepts them: no root `oneOf`/`anyOf`/`allOf` (Claude rejects the whole tool list over one), no type unions such as `["null","array"]`, only `type`, `properties`, `required` and simple keywords like `enum`, `minItems` and `maxItems`. `TestSchemasArePortable` enforces this, so rules like "exactly one of" live in descriptions and runtime checks. `outis mcp` stays experimental until it is promoted: the test makes a change visible, it does not yet promise none. [stability.md](stability.md) has not changed.
+The tool list is checked by a golden test (`internal/mcpserver/testdata/surface.golden.json`, run by `go test ./...`). It covers every tool name, argument name, type, required-ness and allowed value, every output field name and type, the tool annotations and the descriptions. A change to any of them fails the test until the golden file is updated on purpose, so the interface cannot drift by accident. Adding a tool, an optional argument, an enum value or an output field is allowed; renaming or removing one is a breaking change. One was made on purpose while this is experimental: `retry_action` no longer returns `approval_required`, `approval_id` and `approve_with`, because a call without your yes is now an error. The wording of `instructions`, `note`, `approve_with` and error messages is not covered: read them, do not parse them. Schemas stay plain so every client accepts them: no root `oneOf`/`anyOf`/`allOf` (Claude rejects the whole tool list over one), no type unions such as `["null","array"]`, only `type`, `properties`, `required` and simple keywords like `enum`, `minItems` and `maxItems`. `TestSchemasArePortable` enforces this, so rules like "exactly one of" live in descriptions and runtime checks. `outis mcp` stays experimental until it is promoted: the test makes a change visible, it does not yet promise none. [stability.md](stability.md) has not changed.
 
 ## Evidence, interruptions, and privacy
 

@@ -46,20 +46,6 @@ func TestPrepareValidation(t *testing.T) {
 	}
 }
 
-func TestPrepareLimitsUnusedPreviews(t *testing.T) {
-	s := testService(t)
-	ctx := context.Background()
-	var last error
-	for range 25 {
-		if _, last = s.prepare(ctx, prepareInput{BrokerIDs: []string{"one"}}); last != nil {
-			break
-		}
-	}
-	if last == nil || !strings.Contains(last.Error(), "too many unused previews") {
-		t.Fatalf("no cap on unused previews: %v", last)
-	}
-}
-
 func TestBeginRefusesUnknownAndSecondBatch(t *testing.T) {
 	s := testService(t)
 	ctx := context.Background()

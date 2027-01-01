@@ -6,9 +6,12 @@ package mcpserver
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -20,16 +23,22 @@ import (
 // approvalTTL is how long a question waits, in the box and on the page.
 const approvalTTL = 15 * time.Minute
 
-// maxPendingApprovals caps the requests an agent can leave waiting for one
-// profile, so it can't flood the approval queue.
+// maxPendingApprovals caps the requests of one kind an agent can leave waiting
+// for one profile, so it can't flood the page or block the other kinds.
 const maxPendingApprovals = 10
+
+const (
+	askRest      = 5 * time.Minute // after a no, before a box may ask the same again
+	maxPrompts   = 6               // boxes and opened pages without a yes, per promptWindow
+	promptWindow = 10 * time.Minute
+)
 
 // openBox is a question that was put to the client. Its key is random and goes
 // only to the client program, as RequestState. The stored row's ID is never
 // used for that, nor shown to the agent.
 type openBox struct {
-	planID, profileID, digest, kind string
-	expires                         time.Time
+	planID, digest, kind string
+	expires              time.Time
 }
 
 // boxCall is what the client program sent along with a tool call. All of it is
@@ -75,8 +84,11 @@ func (r *refusal) result() map[string]any {
 
 // registerAsk adds a tool that acts only after a person said yes to exactly
 // what plan worked out. plan runs on every call, twice or more per approval,
-// so it must change nothing. Only the function it returns may act.
+// so it must change nothing. Only the function it returns may act, and only
+// with what plan worked out and put in the ask: loading settings, a letter or an
+// address again there could pick up something the person never saw.
 func registerAsk[I any](s *Service, name, description string, external bool, plan func(context.Context, I) (ask, func(context.Context) (map[string]any, error), error)) {
+	s.askTools = append(s.askTools, name)
 	out := outputSchema(name, outputTypes[name])
 	addWaiting(out)
 	addTool(s, name, description, out, false, external, func(ctx context.Context, req *mcp.CallToolRequest, in I) (*mcp.CallToolResult, map[string]any, error) {
@@ -92,6 +104,7 @@ func registerAsk[I any](s *Service, name, description string, external bool, pla
 // error while there is no approval. covered is the part of the arguments the
 // approval binds.
 func registerAskOrFail[I any](s *Service, name, description string, covered func(I) any, plan func(context.Context, I) (ask, func(context.Context) (map[string]any, error), error)) {
+	s.askTools = append(s.askTools, name)
 	addTool(s, name, description, outputSchema(name, outputTypes[name]), false, false, func(ctx context.Context, req *mcp.CallToolRequest, in I) (*mcp.CallToolResult, map[string]any, error) {
 		return approveAndRun(ctx, s, name, in, covered(in), boxCallOf(req), plan)
 	})
@@ -119,18 +132,38 @@ func addWaiting(sc *jsonschema.Schema) {
 
 // askDigest binds an approval to the profile, the tool, its arguments and the
 // whole ask, State included.
-func askDigest(profileID, tool string, args any, a ask) string {
-	return digest(struct {
+func askDigest(profileID, tool string, args any, a ask) (string, error) {
+	v := struct {
 		Profile, Tool string
 		Args          any
 		Ask           ask
 		Page          map[string]any
-	}{profileID, tool, args, a, a.page})
+	}{profileID, tool, args, a, a.page}
+	if _, err := json.Marshal(v); err != nil {
+		return "", fmt.Errorf("outis cannot store this request, so it cannot ask for approval: %w", err)
+	}
+	return digest(v), nil
 }
 
 // approveAndRun is the only way from an ask to its action. A *refusal error
 // means nothing was done.
 func approveAndRun[I any](ctx context.Context, s *Service, tool string, in I, covered any, call boxCall, plan func(context.Context, I) (ask, func(context.Context) (map[string]any, error), error)) (*mcp.CallToolResult, map[string]any, error) {
+	var box openBox
+	answer := boxClosed
+	if call.answered {
+		var ok bool
+		if box, ok = s.takeBox(call.state); !ok {
+			return nil, nil, askAgain(call, tool, "That answer does not belong to an open question.")
+		}
+		// a no counts first, whatever has changed or fails since
+		if answer = readAnswer(box.kind, call.answer); answer == boxNo {
+			if err := s.store.DeclineBatch(box.planID); err != nil && !errors.Is(err, history.ErrNoPendingApproval) {
+				return nil, nil, err
+			}
+			return nil, nil, &refusal{declined: true, note: fmt.Sprintf("The user chose %q. Nothing was done. Do not ask again unless the user wants you to.", history.AskKinds[box.kind].No)}
+		}
+	}
+
 	profileID, err := s.askProfile()
 	if err != nil {
 		return nil, nil, err
@@ -139,37 +172,26 @@ func approveAndRun[I any](ctx context.Context, s *Service, tool string, in I, co
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, ok := askWords[a.Kind]; !ok || a.Title == "" {
-		return nil, nil, fmt.Errorf("outis cannot explain this request, so it cannot ask for approval")
+	if err := a.check(); err != nil {
+		return nil, nil, err
 	}
-	if a.hidesText() {
-		return nil, nil, fmt.Errorf("the text holds characters that can't be seen, so the user could not check it; nothing was done. Write it again in plain text")
+	want, err := askDigest(profileID, tool, covered, a)
+	if err != nil {
+		return nil, nil, err
 	}
-	want := askDigest(profileID, tool, covered, a)
 
-	var box openBox
-	if call.answered {
-		var ok bool
-		if box, ok = s.takeBox(call.state); !ok {
-			return nil, nil, askAgain(call, tool, "That answer does not belong to an open question.")
-		}
-		answer := readAnswer(box.kind, call.answer)
-		if answer == boxNo || (answer == boxYes && box.digest != want) {
-			if err := s.store.DeclineBatch(box.planID); err != nil && !errors.Is(err, history.ErrNoPendingApproval) {
+	if call.answered && box.digest != want {
+		if answer == boxYes { // a yes to something that is no longer so
+			if err := s.store.WithdrawApproval(box.planID); err != nil {
 				return nil, nil, err
 			}
 		}
-		if answer == boxNo {
-			return nil, nil, &refusal{declined: true, note: fmt.Sprintf("The user chose %q. Nothing was done. Do not ask again unless the user wants you to.", askWords[box.kind].no)}
-		}
-		if box.digest != want || box.profileID != profileID {
-			return nil, nil, askAgain(call, tool, "What the user saw has changed since.")
-		}
-		if answer == boxYes {
-			// it may have been approved on the page meanwhile, which ApprovedFor finds
-			if err := s.store.ApproveBatch(box.planID, "box:"+s.client); err != nil && !errors.Is(err, history.ErrNoPendingApproval) {
-				return nil, nil, err
-			}
+		return nil, nil, askAgain(call, tool, "What the user saw has changed since.")
+	}
+	if answer == boxYes {
+		// it may have been approved on the page meanwhile, which ApprovedFor finds
+		if err := s.store.ApproveBatch(box.planID, "box:"+s.client); err != nil && !errors.Is(err, history.ErrNoPendingApproval) {
+			return nil, nil, err
 		}
 	}
 
@@ -178,31 +200,53 @@ func approveAndRun[I any](ctx context.Context, s *Service, tool string, in I, co
 		err = s.store.ConsumeBatchApproval(profileID, planID, want)
 	}
 	if err == nil {
+		s.prompts = nil // the person is answering, so they can be asked more
 		out, err := act(ctx)
 		return nil, out, err
 	}
 	if !errors.Is(err, history.ErrNoPendingApproval) {
 		return nil, nil, err
 	}
-	if call.answered { // ask at most once per call
-		if readAnswer(box.kind, call.answer) == boxYes {
-			return nil, nil, askAgain(call, tool, "The question is no longer open.")
-		}
+	if answer == boxYes { // ask at most once per call
+		return nil, nil, askAgain(call, tool, "The question is no longer open.")
+	}
+	if call.answered {
 		return nil, nil, s.onPage(tool, "The user closed the box without answering.", box.planID, box.expires)
 	}
 
+	declined, err := s.store.DeclinedSince(profileID, want, time.Now().Add(-askRest))
+	if err != nil {
+		return nil, nil, err
+	}
 	row, err := s.pendingRow(profileID, want, a)
 	if err != nil {
 		return nil, nil, err
 	}
-	message := boxMessage(profileID, a)
-	if !call.canShow || !fitsBox(message, claudeCodeLimits) {
+	if declined {
+		return nil, nil, &refusal{waiting: true, declined: true, where: "page", note: fmt.Sprintf("The user said no to exactly this a few minutes ago, so they were not asked again. Nothing was done. Only if they say they changed their mind: they can approve it on the Automation page in Outis, and then you call %s again with the same arguments.", tool)}
+	}
+	message, exact := boxMessage(profileID, a)
+	if !call.canShow || !exact || !fitsBox(message, claudeCodeLimits) {
 		return nil, nil, s.onPage(tool, "This needs the user's approval, which has to happen in Outis.", row.PlanID, row.ExpiresAt)
+	}
+	if !s.mayPrompt() {
+		return nil, nil, s.onPage(tool, "The user was asked several times in the last minutes, so no box was shown.", row.PlanID, row.ExpiresAt)
 	}
 	return &mcp.CallToolResult{
 		InputRequests: mcp.InputRequestMap{boxKey: boxQuestion(message, a.Kind)},
-		RequestState:  s.openBox(openBox{planID: row.PlanID, profileID: profileID, digest: want, kind: a.Kind, expires: row.ExpiresAt}),
+		RequestState:  s.openBox(openBox{planID: row.PlanID, digest: want, kind: a.Kind, expires: row.ExpiresAt}),
 	}, nil, nil
+}
+
+// mayPrompt limits how often a box or a page is put in front of the person
+// without a yes in between. Past it a request only waits on the page.
+func (s *Service) mayPrompt() bool {
+	s.prompts = slices.DeleteFunc(s.prompts, func(t time.Time) bool { return time.Since(t) > promptWindow })
+	if len(s.prompts) >= maxPrompts {
+		return false
+	}
+	s.prompts = append(s.prompts, time.Now())
+	return true
 }
 
 // approvalPage is where a waiting request was shown. It is opened once per
@@ -217,7 +261,7 @@ type approvalPage struct {
 // send the user there.
 func (s *Service) onPage(tool, why, planID string, expires time.Time) *refusal {
 	page, seen := s.approvalPages[planID]
-	if !seen && s.opts.OpenPage != nil {
+	if !seen && s.opts.OpenPage != nil && s.mayPrompt() {
 		for id, old := range s.approvalPages {
 			if time.Now().After(old.expires) {
 				delete(s.approvalPages, id)
@@ -288,7 +332,7 @@ func (s *Service) pendingRow(profileID, want string, a ask) (history.BatchApprov
 	if err != nil {
 		return history.BatchApproval{}, err
 	}
-	waiting := 0
+	var same []history.BatchApproval // oldest first
 	for _, p := range pending {
 		if p.ProfileID != profileID {
 			continue
@@ -296,27 +340,41 @@ func (s *Service) pendingRow(profileID, want string, a ask) (history.BatchApprov
 		if p.Digest == want {
 			return p, nil
 		}
-		waiting++
+		if askKindOf(p) == a.Kind {
+			same = append(same, p)
+		}
 	}
-	if waiting >= maxPendingApprovals {
-		return history.BatchApproval{}, fmt.Errorf("%d approvals are already waiting for this profile; ask the user to answer them on the Automation page in Outis or wait 15 minutes for them to expire", waiting)
+	for ; len(same) >= maxPendingApprovals; same = same[1:] {
+		if a.Kind != "batch" {
+			return history.BatchApproval{}, fmt.Errorf("%d approvals like this are already waiting for this profile; ask the user to answer them on the Automation page in Outis or wait 15 minutes for them to expire", len(same))
+		}
+		// every prepare_batch stores one, most of them never used: the oldest gives way
+		if err := s.store.WithdrawApproval(same[0].PlanID); err != nil {
+			return history.BatchApproval{}, err
+		}
+		maps.DeleteFunc(s.plans, func(_ string, p *batchPlan) bool { return p.askDigest == same[0].Digest })
 	}
-	return s.storeAsk(profileID, want, a, time.Now().Add(approvalTTL))
-}
-
-func (s *Service) storeAsk(profileID, want string, a ask, expires time.Time) (history.BatchApproval, error) {
-	row := history.BatchApproval{PlanID: rand.Text(), ProfileID: profileID, Digest: want, Preview: askPreview(profileID, a), ExpiresAt: expires}
+	preview, err := askPreview(profileID, a)
+	if err != nil {
+		return history.BatchApproval{}, err
+	}
+	row := history.BatchApproval{PlanID: rand.Text(), ProfileID: profileID, Digest: want, Preview: preview, ExpiresAt: time.Now().Add(approvalTTL)}
 	return row, s.store.CreateBatchApproval(row)
 }
 
-// askPreview is what the Automation page reads. internal/web refuses to offer
-// Approve for a field it doesn't know, so a new one needs a change there.
-func askPreview(profileID string, a ask) string {
+func askKindOf(row history.BatchApproval) string {
+	var p struct{ Ask struct{ Kind string } }
+	_ = json.Unmarshal([]byte(row.Preview), &p) // a row that can't be read is of no kind
+	return p.Ask.Kind
+}
+
+// askPreview is what the Automation page reads. It refuses to offer Approve for
+// a key it doesn't know, so a new one needs a change in internal/web.
+func askPreview(profileID string, a ask) (string, error) {
 	preview := map[string]any{}
-	for k, v := range a.page {
-		preview[k] = v
-	}
+	maps.Copy(preview, a.page)
 	shown, hidden := a.shown()
 	preview["profile_id"], preview["ask"], preview["hidden"] = profileID, shown, hidden
-	return digestPreview(preview)
+	b, err := json.Marshal(preview)
+	return string(b), err
 }

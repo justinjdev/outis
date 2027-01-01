@@ -7,6 +7,7 @@ package mcpserver
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -60,6 +61,8 @@ type Service struct {
 	newPage       func(browser.BrowserConfig, browser.URLPolicy) (pageSession, error)
 	demo          *demoState
 	client        string
+	askTools      []string                // tools behind registerAsk, for the tests
+	prompts       []time.Time             // when a box or page was last put in front of the person
 	boxes         map[string]openBox      // open questions, by the random state only the client program holds
 	approvalPages map[string]approvalPage // where a stored request was shown, by its ID
 }
@@ -107,18 +110,28 @@ func (s *Service) load() (*config.Config, config.NamedProfile, *broker.BrokerDat
 	return cfg, p, db, err
 }
 
+// digest never gives two values the same result: one that can't be encoded
+// gets a new random one each time, so nothing bound to it ever matches.
 func digest(v any) string {
-	b, _ := json.Marshal(v)
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "unencodable-" + rand.Text()
+	}
 	return fmt.Sprintf("%x", sha256.Sum256(b))
 }
 
-// enums holds the allowed values of the input arguments that are closed sets, by
-// argument name, so clients can validate them. Values may be added, never removed.
+// enums holds the allowed values of the first tools' arguments that are closed
+// sets; inputEnums says which tool has which. Clients validate them. Values may be added, never removed.
 var enums = map[string][]string{
 	"action":        {"fill", "click"},
 	"outcome":       {"progress", "submitted", "needs_user", "unknown"},
 	"profile_field": profileFieldNames(),
 }
+
+var inputEnums = withAreas(map[string]map[string][]string{
+	"browser_action": {"action": enums["action"], "profile_field": enums["profile_field"]},
+	"record_result":  {"outcome": enums["outcome"]},
+}, func(a toolArea) map[string]map[string][]string { return a.inputEnums })
 
 func profileFieldNames() []string {
 	names := slices.Collect(maps.Keys(profileFields(config.Profile{})))
@@ -131,12 +144,7 @@ func inputSchema[I any](tool string) *jsonschema.Schema {
 	if err != nil {
 		panic(fmt.Sprintf("input schema of %s: %v", tool, err))
 	}
-	for name, values := range enums {
-		if prop := sc.Properties[name]; prop != nil && areaInputEnums[tool][name] == nil {
-			addEnum(prop, values)
-		}
-	}
-	for name, values := range areaInputEnums[tool] {
+	for name, values := range inputEnums[tool] {
 		addEnum(sc.Properties[name], values)
 	}
 	switch tool {

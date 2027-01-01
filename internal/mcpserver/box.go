@@ -40,16 +40,28 @@ type change struct {
 	After  string `json:"after"`
 }
 
-// askWords are the two choices per kind. A kind that is not here cannot be asked.
-var askWords = map[string]struct{ yes, no string }{
-	"batch":    {"Allow", "Don't allow"},
-	"retry":    {"Allow", "Don't allow"},
-	"reply":    {"Send", "Don't send"},
-	"letters":  {"Send", "Don't send"},
-	"everyone": {"Send", "Don't send"},
-	"profile":  {"Save", "Don't save"},
-	"settings": {"Save", "Don't save"},
-	"file":     {"File", "Don't file"},
+// facts is what the person gets to read, for the rules both places share.
+func (a ask) facts() history.AskFacts {
+	f := history.AskFacts{"title": {a.Title}, "to": {a.To}, "from": {a.From}, "text": {a.Text}, "companies": a.Companies, "details": a.Details, "notes": a.Notes}
+	if a.Count > 0 {
+		f["count"] = []string{fmt.Sprint(a.Count)}
+	}
+	for _, c := range a.Changes {
+		f["changes"] = append(f["changes"], c.Name)
+	}
+	return f
+}
+
+// check refuses a question the person could not judge.
+func (a ask) check() error {
+	shown, _ := a.shown()
+	if !shown.facts().Explains(a.Kind) || a.State == "" {
+		return fmt.Errorf("outis cannot explain this request in full, so it cannot ask for approval")
+	}
+	if a.hidesText() {
+		return fmt.Errorf("the text holds characters that can't be seen, so the user could not check it; nothing was done. Write it again in plain text")
+	}
+	return nil
 }
 
 const (
@@ -63,11 +75,11 @@ func canShowBox(c *mcp.ClientCapabilities) bool {
 }
 
 func boxQuestion(message, kind string) *mcp.ElicitParams {
-	w := askWords[kind]
+	w := history.AskKinds[kind]
 	return &mcp.ElicitParams{Message: message, RequestedSchema: map[string]any{
 		"type": "object",
 		"properties": map[string]any{
-			boxField: map[string]any{"type": "string", "title": "Your answer", "enum": []string{w.yes, w.no}},
+			boxField: map[string]any{"type": "string", "title": "Your answer", "enum": []string{w.Yes, w.No}},
 		},
 		"required": []string{boxField},
 	}}
@@ -88,30 +100,40 @@ func readAnswer(kind string, r mcp.InputResponse) boxAnswer {
 	if !ok || res == nil || res.Action == "cancel" {
 		return boxClosed
 	}
-	if v, ok := res.Content[boxField].(string); ok && res.Action == "accept" && v == askWords[kind].yes {
+	if v, ok := res.Content[boxField].(string); ok && res.Action == "accept" && v == history.AskKinds[kind].Yes {
 		return boxYes
 	}
 	return boxNo
 }
 
 // boxMessage is the whole text of the box: one paragraph, warnings before
-// lesser facts. A line break in the text stays one, so fitsBox refuses it.
-func boxMessage(profileID string, a ask) string {
+// lesser facts. exact is false when a value can't be shown as it is between
+// quotes, which is then for the page. A line break stays one, so fitsBox
+// refuses it.
+func boxMessage(profileID string, a ask) (message string, exact bool) {
 	a, hidden := a.shown()
+	exact = true
+	quote := func(v string) string {
+		exact = exact && !strings.Contains(v, `"`)
+		return `"` + v + `"`
+	}
 	parts := []string{a.Title}
 	add := func(format string, v ...any) { parts = append(parts, fmt.Sprintf(format, v...)) }
 	if a.To != "" {
-		add("To: %s.", quoted(a.To))
+		add("To: %s.", quote(a.To))
 	}
 	if a.From != "" {
-		add("From: %s.", quoted(a.From))
+		add("From: %s.", quote(a.From))
 	}
 	parts = append(parts, a.Notes...)
 	if hidden > 0 {
 		add("%d hidden characters are left out here but are still in the original.", hidden)
 	}
 	for _, c := range a.Changes {
-		add("%s: from %s to %s.", c.Name, inQuotes(c.Before), inQuotes(c.After))
+		add("%s: from %s to %s.", c.Name, quote(c.Before), quote(c.After))
+	}
+	if len(a.Details) > 0 {
+		add("Your details shared: %s.", strings.Join(a.Details, ", "))
 	}
 	if a.Count > 0 {
 		add("How many: %d.", a.Count)
@@ -123,22 +145,19 @@ func boxMessage(profileID string, a ask) string {
 	default:
 		names := make([]string, len(a.Companies))
 		for i, c := range a.Companies {
-			names[i] = quoted(c)
+			names[i] = quote(c)
 		}
 		add("Companies: %s.", strings.Join(names, ", "))
 	}
-	if len(a.Details) > 0 {
-		add("Your details shared: %s.", strings.Join(a.Details, ", "))
-	}
-	add("Profile: %s.", quoted(profileID))
+	add("Profile: %s.", quote(profileID))
 	if a.Text != "" {
 		label := "Text"
 		if a.Kind == "retry" {
 			label = "The assistant's reason"
 		}
-		add("%s: %s", label, inQuotes(a.Text))
+		add("%s: %s", label, quote(a.Text))
 	}
-	return strings.Join(parts, " ")
+	return strings.Join(parts, " "), exact
 }
 
 // boxLimits is how much of a message an app shows at once. A person can't
@@ -184,14 +203,12 @@ func wrappedLines(message string, columns int) int {
 	return lines
 }
 
-// quoted marks where a value from outside starts and ends.
+// quoted is for a value from outside inside a Note: it marks where the value
+// starts and ends.
 func quoted(v string) string {
 	v, _ = oneLine(v)
-	return inQuotes(v)
+	return `"` + strings.ReplaceAll(v, `"`, "'") + `"`
 }
-
-// inQuotes keeps line breaks: a box can't show those, so fitsBox refuses them.
-func inQuotes(v string) string { return `"` + strings.ReplaceAll(v, `"`, "'") + `"` }
 
 // hidesText reports whether the words the person is asked to approve hold
 // anything they can't see. Those are refused, never cleaned up: what is shown
