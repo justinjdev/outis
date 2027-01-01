@@ -112,7 +112,7 @@ func confirmItem(r history.BrokerResponse) actionItem {
 		},
 		Actions: []itemAction{
 			{Label: "Open", Class: btnSmall + " btn-secondary", Icon: "external-link", Href: r.ConfirmURL, External: true},
-			{Label: "Done", Class: btnSmall + " btn-primary", Icon: "check", Post: "/forms/" + r.BrokerID + "/complete", Confirm: "Mark this task as complete?"},
+			{Label: "Done", Class: btnSmall + " btn-primary", Icon: "check", Post: "/forms/" + r.BrokerID + "/link-opened", Confirm: "Mark this task as complete?"},
 			{Aria: "Skip", Class: "btn btn-ghost text-xs px-2 py-1.5", Icon: "chevron-double-right", Post: "/forms/" + r.BrokerID + "/skip", Confirm: "Skip this item?"},
 		},
 	}

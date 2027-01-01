@@ -46,7 +46,7 @@ The risks in full are in [docs/ai-assistants.md](docs/ai-assistants.md#risks).
 ## Conventions
 
 - **Commits**: Conventional Commits with a scope: `feat(brokers):`, `fix(web):`, `fix(audit):`, `chore(ci):`, `docs:`. No `Co-Authored-By` / attribution trailers.
-- **Branches & PRs**: `outis` is the main branch and stays releasable. Work on a branch; every commit must be a Conventional Commit (the `commit-lint` job checks them). `main` is the Delistd code the fork started from: leave it alone.
+- **Branches & PRs**: `main` stays releasable and takes changes only by pull request, once `Required checks passed` is green; they are squashed, so the title must be a Conventional Commit, and so must every commit (the `commit-lint` job checks them). `outis` is where `main` was until 2027-01-01, frozen because Outis 0.4.0 reads the company list there. `delistd` is the code the fork started from. Leave both alone.
 - **Go code**: conventions and the gotchas per area (sending, the reply classifier, the history store and profile scoping, the web server, browser automation) are in [docs/code-patterns.md](docs/code-patterns.md); read the matching section before touching one. The web UI's CSS rules (no inline styles, no toolchain, class tests) are in [docs/architecture.md](docs/architecture.md#web-ui-static-assets).
 
 ## Translations
@@ -59,5 +59,5 @@ The web UI ([architecture.md](docs/architecture.md#web-ui-languages)) and the GD
 
 - **Acting on broker email replies** (the frequent one): classify the reply, make the matching `data/brokers.yaml` edit. [docs/broker-replies.md](docs/broker-replies.md).
 - **Keeping `data/brokers.yaml` honest**: liveness audit, dedup, growing the list from registries, and keeping the public "1,600+" broker claim (README, setup page) true to the real count: [docs/auditing.md](docs/auditing.md). Single-country bureaus and registries must carry `countries: [XX]` when added, or every profile mails them and they complain.
-- **Re-sending**: brokers re-list you continuously, so automatic cycles write again once a wait is over: 31 days without a reply, 180 days once confirmed or no data held (`options.resend_after_days`), within the daily limit ([docs/commands.md](docs/commands.md#how-it-behaves)).
+- **Re-sending**: brokers re-list you continuously, so automatic cycles write again once a wait is over: 31 days without a reply, 180 days once confirmed, no data held, its form filled in or its link opened (`options.resend_after_days`), within the daily limit ([docs/commands.md](docs/commands.md#how-it-behaves)).
 - **Releases**: pushing a tag `outis-vVERSION` publishes that version to everyone, with no step in between. Ask before pushing one. Follow [docs/outis-release.md](docs/outis-release.md).

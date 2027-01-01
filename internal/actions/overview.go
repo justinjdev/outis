@@ -35,9 +35,11 @@ const (
 )
 
 const (
-	NoteDay  = "January 2" // how a note names a day
-	NoteForm = "Sent you to a web form"
-	noteRead = "Sent a reply for you to read"
+	NoteDay        = "January 2" // how a note names a day
+	NoteForm       = "Sent you to a web form"
+	noteRead       = "Sent a reply for you to read"
+	noteFormSent   = "You sent its form"
+	noteLinkOpened = "You confirmed your request, now it has to answer"
 
 	noteConfirm = "Wants you to confirm by email"
 
@@ -236,6 +238,10 @@ func (e *Env) Ledger(profileID string) ([]Group, error) {
 		switch r.PipelineStatus {
 		case history.PipelineAwaitingResponse:
 			add(LedgerWaiting, r.BrokerID, r.BrokerName, "Asked "+r.SentAt.Format(NoteDay), href)
+		case history.PipelineFormFilled:
+			add(LedgerWaiting, r.BrokerID, r.BrokerName, noteFormSent, href)
+		case history.PipelineLinkOpened:
+			add(LedgerWaiting, r.BrokerID, r.BrokerName, noteLinkOpened, href)
 		case history.PipelineConfirmed:
 			add(LedgerGone, r.BrokerID, r.BrokerName, "Confirmed", href)
 		case history.PipelineRejected:
@@ -418,6 +424,12 @@ func Standing(b BrokerWithStatus, req *history.Record, action string, confirmed,
 		return GroupNew, "The last letter did not arrive", again
 	case req.Status == history.StatusUnconfirmed:
 		return GroupYou, "The letter may not have gone out. Check your Sent mail", "/history"
+	}
+	if stage == history.PipelineLinkOpened {
+		return GroupWaiting, noteLinkOpened, ""
+	}
+	if stage == history.PipelineFormFilled && req.Template != history.MethodForm {
+		return GroupWaiting, noteFormSent, "" // SentAt is the day of the letter, not of the form
 	}
 	if req.Template == history.MethodForm {
 		return GroupWaiting, "You sent its form " + req.SentAt.Format(NoteDay), ""

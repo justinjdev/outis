@@ -299,8 +299,8 @@ The tool list is checked by a golden test (`internal/mcpserver/testdata/surface.
 
 Submitting completes the task. It does not remove any data. An email send means
 SMTP accepted a message. A form receipt means the request was accepted. Existing
-pipeline records move to **Awaiting response** after form acceptance, never automatically to
-**Confirmed** from a form click. The existing reply classifier still handles
+pipeline records move to **Awaiting response** after form acceptance and to **Link opened**
+after a confirmation link, never automatically to **Confirmed** from a click. The existing reply classifier still handles
 brokers' later confirmation emails. Form-only work is visible in Tasks even
 when there is no previous email record in Pipeline.
 

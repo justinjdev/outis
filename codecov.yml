@@ -1,8 +1,0 @@
-# Paths the coverage gate (scripts/covgate, run by ci.yml) leaves out: scripts/ is
-# maintainer tooling, data/ is embedded YAML, *test/ are test-only helpers.
-ignore:
-  - "scripts/**"
-  - "data/**"
-  - "internal/imaptest/**"
-  - "internal/smtptest/**"
-  - "internal/testenv/**"

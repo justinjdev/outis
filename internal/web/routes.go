@@ -135,6 +135,7 @@ func (s *Server) pageRoutes() []route {
 		{mPost, "/forms/{brokerID}/return", s.handleFormReturn},
 		{mPost, "/forms/{brokerID}/complete", s.handleFormComplete},
 		{mPost, "/forms/{brokerID}/skip", s.handleFormSkip},
+		{mPost, "/forms/{brokerID}/link-opened", s.handleLinkOpened},
 	}
 }
 

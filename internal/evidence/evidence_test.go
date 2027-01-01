@@ -11,6 +11,7 @@ import (
 
 	"github.com/justinjdev/outis/internal/broker"
 	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/dpa"
 	"github.com/justinjdev/outis/internal/history"
 	emailtmpl "github.com/justinjdev/outis/internal/template"
 )
@@ -392,6 +393,65 @@ func TestBuildResolvesColoradoAuthorityForCPA(t *testing.T) {
 	acme := findBroker(t, rep, "acme")
 	if !acme.PastDeadline {
 		t.Error("expected broker to be past 45-day CPA deadline")
+	}
+}
+
+func TestBuildNamesTheStatesOwnAuthority(t *testing.T) {
+	now := time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC)
+	sent := func(template string, daysAgo int) history.Record {
+		return history.Record{BrokerID: "acme", Template: template, Status: history.StatusSent, SentAt: now.AddDate(0, 0, -daysAgo)}
+	}
+	for name, c := range map[string]struct {
+		country, state string
+		requests       []history.Record
+		want           string
+	}{
+		"Texas":                             {"US", "TX", nil, "US-TX"},
+		"Texas, written out":                {"United States", "texas", nil, "US-TX"},
+		"no country given":                  {"", "TX", nil, "US-TX"},
+		"California":                        {"US", "CA", nil, "US-CA"},
+		"own state beats the letter":        {"US", "TX", []history.Record{sent("cpa", 1)}, "US-TX"},
+		"no state, so the letter's":         {"US", "", []history.Record{sent("tdpsa", 1)}, "US-TX"},
+		"the latest letter's":               {"US", "", []history.Record{sent("tdpsa", 1), sent("cpa", 9)}, "US-TX"},
+		"a state without a law":             {"US", "FL", []history.Record{sent("generic", 1)}, "US"},
+		"a law that has not started":        {"US", "AL", nil, "US"},
+		"another country has no state laws": {"DE", "TX", nil, "DE"},
+	} {
+		rep := Build(config.Profile{FirstName: "A", Country: c.country, State: c.state}, c.requests, nil, testBrokerDB(), testEngine(t), time.Time{}, now)
+		if rep.Authority == nil || rep.Authority.Code != c.want {
+			t.Errorf("%s: %+v, want %s", name, rep.Authority, c.want)
+		}
+	}
+	if rep := Build(config.Profile{FirstName: "A"}, nil, nil, testBrokerDB(), testEngine(t), time.Time{}, now); rep.Authority != nil {
+		t.Errorf("nothing known: %+v", rep.Authority)
+	}
+}
+
+func TestReportTellsATexanWhereToComplain(t *testing.T) {
+	now := time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC)
+	rep := Build(config.Profile{FirstName: "A", State: "TX", Country: "US"},
+		[]history.Record{{BrokerID: "acme", Template: "tdpsa", Status: history.StatusSent, SentAt: now.AddDate(0, 0, -50)}},
+		nil, testBrokerDB(), testEngine(t), time.Time{}, now)
+	out, err := RenderHTML(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"<strong>Texas Attorney General</strong>", "Texas Data Privacy and Security Act", "https://www.texasattorneygeneral.gov/", "appeal to the company first"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("the report lacks %q", want)
+		}
+	}
+	if strings.Contains(string(out), "Federal Trade Commission") {
+		t.Error("the report names the FTC")
+	}
+}
+
+// Every state law Outis cites leads to whoever enforces it.
+func TestEveryStateLawHasAnAuthority(t *testing.T) {
+	for _, l := range config.StateLaws {
+		if a := dpa.ForCountry("US-" + l.Code); a == nil || !strings.Contains(a.Country, l.State) || a.Law == "" || !strings.HasPrefix(a.Website, "https://") {
+			t.Errorf("%s: %+v", l.State, a)
+		}
 	}
 }
 

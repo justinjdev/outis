@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push: # without commit-lint, macOS and Windows; release.yml wants this to pass
-    branches: [outis]
+    branches: [main]
     paths-ignore: ["docs/releases/**"] # release.yml then takes the run before it
 
 # No paths-ignore for pull requests: a filtered-out run never reports required-checks-passed,
@@ -50,7 +50,7 @@ jobs:
           [ -n "$files" ] || files=".github/workflows/ci.yml"
           hit() { grep -qE "$1" <<<"$files" && echo true || echo false; }
           {
-            echo "code=$(hit '^(cmd|internal|data|scripts)/|^(go\.mod|go\.sum|codecov\.yml|mise\.toml|\.github/workflows/ci\.yml)$')"
+            echo "code=$(hit '^(cmd|internal|data|scripts)/|^(go\.mod|go\.sum|\.github/workflows/ci\.yml)$')"
             echo "platform=$(hit '^(cmd|internal)/|^(go\.mod|go\.sum|\.github/workflows/ci\.yml)$')"
             echo "workflows=$(hit '^\.github/workflows/')"
           } | tee -a "$GITHUB_OUTPUT"
@@ -119,7 +119,7 @@ jobs:
 
       - run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
 
-  # Enforces the project floor and patch coverage; codecov.yml lists what is left out.
+  # Enforces the project floor and patch coverage; scripts/covgate lists what is left out.
   coverage:
     name: Coverage
     needs: changes

@@ -4,8 +4,6 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -87,19 +85,5 @@ func TestCheck(t *testing.T) {
 	}
 	if pct(0, 0) != 100 {
 		t.Fatal("an empty patch is fully covered")
-	}
-}
-
-func TestIgnoreFromCodecov(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "codecov.yml")
-	if err := os.WriteFile(path, []byte("ignore:\n  - \"scripts/**\"\n  - \"internal/imaptest/**\"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	got, err := ignoreFromCodecov(path)
-	if err != nil || !reflect.DeepEqual(got, []string{"scripts/", "internal/imaptest/"}) {
-		t.Fatalf("ignore = %v, %v", got, err)
-	}
-	if _, err := ignoreFromCodecov(filepath.Join(t.TempDir(), "missing.yml")); err == nil {
-		t.Fatal("missing file accepted")
 	}
 }

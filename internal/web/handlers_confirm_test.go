@@ -69,7 +69,7 @@ func TestConfirmPending(t *testing.T) {
 	}
 	rec = do(t, s, http.MethodPost, "/api/confirm-pending", false)
 	body := rec.Body.String()
-	if !strings.Contains(body, "0 of 1 confirmation links confirmed") || !strings.Contains(body, "not a known broker domain") {
+	if !strings.Contains(body, "0 of 1 confirmation links worked") || !strings.Contains(body, "not a known broker domain") {
 		t.Errorf("one foreign link: %s", body)
 	}
 	if st, _ := s.historyStore.GetBrokerStatus("default", "spokeo"); st.TotalSent != 1 {

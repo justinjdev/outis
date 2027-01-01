@@ -1,6 +1,6 @@
 ---
 name: outis-add-broker
-description: Add a data broker to Outis's list or correct its contact details, with the right canonical form, country scope and guide-page handling. Use when the user wants a broker added, its email or opt-out URL fixed, or a form-only entry created.
+description: Add a data broker to Outis's list or correct its contact details, with the right canonical form and country scope. Use when the user wants a broker added, its email or opt-out URL fixed, or a form-only entry created.
 ---
 
 # Add or fix a broker

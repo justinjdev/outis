@@ -46,6 +46,48 @@ func inGroup(t *testing.T, page, id string) string {
 	return m
 }
 
+// Filling in a company's form is not its answer, so "Done" must not say that it
+// deleted anything. Neither is opening its confirmation link.
+func TestDoneIsNotAConfirmation(t *testing.T) {
+	s := lettersServer(t, smtptest.Start(t))
+	recent := time.Now().AddDate(0, 0, -5)
+	asked(t, s, "truth-now", recent, history.PipelineFormRequired)
+	asked(t, s, "infopay", recent, history.PipelineAwaitingConfirmation)
+	for _, r := range []history.BrokerResponse{
+		{BrokerID: "truth-now", ResponseType: "form_required", FormURL: "https://truth-now.example/optout"},
+		{BrokerID: "infopay", ResponseType: "confirmation_required", ConfirmURL: "https://infopay.example/c?t=1"},
+	} {
+		r.ProfileID, r.BrokerName, r.ReceivedAt = "default", r.BrokerID, time.Now()
+		if err := s.historyStore.AddBrokerResponse(&r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if a, err := s.historyStore.GetActionItems("default"); err != nil || len(a.Forms) != 1 || len(a.Confirms) != 1 {
+		t.Fatalf("before: %+v %v", a, err)
+	}
+	post(t, s, "/forms/truth-now/complete", nil)
+	post(t, s, "/forms/infopay/link-opened", nil)
+
+	requests, err := s.latestRequests("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]history.PipelineStatus{"truth-now": history.PipelineFormFilled, "infopay": history.PipelineLinkOpened} {
+		if got := requests[id]; got.PipelineStatus != want || got.PipelineActor != "human" {
+			t.Errorf("%s: %s by %q, want %s", id, got.PipelineStatus, got.PipelineActor, want)
+		}
+	}
+	if a, err := s.historyStore.GetActionItems("default"); err != nil || a.Total() != 0 {
+		t.Errorf("still to do: %+v %v", a, err)
+	}
+	page := homePage(t, s)
+	for _, want := range []string{"You sent its form", "You confirmed your request, now it has to answer"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("Home doesn't say %q", want)
+		}
+	}
+}
+
 func TestHomeSortsCompaniesByWhereTheyStand(t *testing.T) {
 	s := lettersServer(t, smtptest.Start(t))
 	now := time.Now()

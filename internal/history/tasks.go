@@ -176,7 +176,7 @@ func formStatus(stage PipelineStatus, taskStatus string, taskID int64) string {
 		return "skipped"
 	case taskStatus == "pending" && taskID > 0:
 		return "captcha"
-	case stage == PipelineFormFilled || stage == PipelineConfirmed:
+	case stage == PipelineFormFilled || stage == PipelineLinkOpened || stage == PipelineConfirmed:
 		return "filled"
 	case stage == PipelineFailed:
 		return "failed"

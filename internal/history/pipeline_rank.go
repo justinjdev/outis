@@ -15,6 +15,7 @@ var pipelineRank = map[PipelineStatus]int{
 	PipelineCaptchaSolved:        5,
 	PipelineFormFilled:           6,
 	PipelineAwaitingConfirmation: 7,
+	PipelineLinkOpened:           7, // the same, so that another link counts again
 	PipelineRejected:             8,
 	PipelineNoData:               8,
 	PipelineFailed:               8,
@@ -42,6 +43,16 @@ func (s *Store) UpdatePipelineStatus(profileID, brokerID string, status Pipeline
 // export can say who did it.
 func (s *Store) UpdatePipelineStatusBy(profileID, brokerID string, status PipelineStatus, actor string) error {
 	return s.setPipelineStatus(profileID, brokerID, status, true, actor)
+}
+
+// MarkLinkOpened records that the company's confirmation link worked. That ends
+// an earlier failure or refusal, but not an answer.
+func (s *Store) MarkLinkOpened(profileID, brokerID string) error {
+	bs, err := s.GetBrokerStatus(profileID, brokerID)
+	if err != nil || bs.Pipeline == PipelineConfirmed || bs.Pipeline == PipelineNoData {
+		return err
+	}
+	return s.OverridePipelineStatus(profileID, brokerID, PipelineLinkOpened)
 }
 
 // OverridePipelineStatus is for a person's explicit decision in the UI.

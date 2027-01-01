@@ -61,10 +61,16 @@ func (e *Env) formRows(p config.NamedProfile, q BrokerQuery, takes func(broker.B
 	return rows, left, err
 }
 
+// didItsPart reports that the person did what the company asked for, its form or
+// its link, and now it has to answer.
+func didItsPart(s history.PipelineStatus) bool {
+	return s == history.PipelineFormFilled || s == history.PipelineLinkOpened
+}
+
 // FormSettled reports whether req, a company's latest request, leaves nothing
 // to do at its form: it was sent, or the company has answered already.
 func FormSettled(req *history.Record) bool {
-	return req != nil && (Answered(req) || req.Template == history.MethodForm && req.Status.MayHaveGone())
+	return req != nil && (Answered(req) || didItsPart(req.PipelineStatus) || req.Template == history.MethodForm && req.Status.MayHaveGone())
 }
 
 // Answered reports that the company said it deleted the data or holds none.

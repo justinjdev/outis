@@ -3,7 +3,7 @@ name: Proxmox
 # Runs the Proxmox installer against a real unprivileged Debian container.
 on:
   push:
-    branches: [outis, "proxmox-*"]
+    branches: [main, "proxmox-*"]
     paths:
       - scripts/install.sh
       - scripts/proxmox.sh
@@ -44,4 +44,8 @@ jobs:
           sudo snap install lxd || sudo snap refresh lxd
           sudo lxd init --auto
           sudo iptables -P FORWARD ACCEPT
+      - name: Look up .local names
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y avahi-daemon avahi-utils
       - run: sudo env "PATH=$PATH" PVE_VERSION=${{ matrix.proxmox }} ./scripts/proxmox-check/check.sh

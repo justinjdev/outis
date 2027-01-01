@@ -82,7 +82,7 @@ func TestFormCompleteAndSkip(t *testing.T) {
 	for _, c := range []struct {
 		action string
 		want   history.PipelineStatus
-	}{{"complete", history.PipelineConfirmed}, {"skip", history.PipelineRejected}} {
+	}{{"complete", history.PipelineFormFilled}, {"link-opened", history.PipelineLinkOpened}, {"skip", history.PipelineRejected}} {
 		for _, hx := range []bool{false, true} {
 			s := smokeServer(t)
 			if err := s.historyStore.Add(&history.Record{ProfileID: "default", BrokerID: "spokeo", BrokerName: "Spokeo", Email: "e", Template: "gdpr", Status: history.StatusSent, SentAt: time.Now()}); err != nil {

@@ -45,7 +45,7 @@ func TestSenderUnconfirmed(t *testing.T) {
 func TestRestsUntil(t *testing.T) {
 	sent := time.Date(2026, time.March, 2, 12, 0, 0, 0, time.UTC)
 	st, recheck := BrokerStatus{LastSent: sent}, 100*24*time.Hour
-	for stage, wait := range map[PipelineStatus]time.Duration{PipelineAwaitingResponse: AwaitingWait, PipelineFailed: ResendCooldown, PipelineConfirmed: recheck, PipelineNoData: recheck} {
+	for stage, wait := range map[PipelineStatus]time.Duration{PipelineAwaitingResponse: AwaitingWait, PipelineFailed: ResendCooldown, PipelineConfirmed: recheck, PipelineNoData: recheck, PipelineFormFilled: recheck, PipelineLinkOpened: recheck} {
 		if got := st.RestsUntil(stage, recheck); !got.Equal(sent.Add(wait)) {
 			t.Errorf("%s: %v", stage, got)
 		}

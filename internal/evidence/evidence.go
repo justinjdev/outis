@@ -186,17 +186,9 @@ func Build(
 	since time.Time,
 	now time.Time,
 ) EvidenceReport {
-	authority := dpa.ForCountry(profile.Country)
-	if authority == nil || authority.Code == "US" {
-		if isColoradoProfile(profile) || hasTemplate(requests, "cpa") {
-			if co := dpa.ForCountry("US-CO"); co != nil {
-				authority = co
-			}
-		}
-	}
 	report := EvidenceReport{
 		GeneratedAt:   now,
-		Authority:     authority,
+		Authority:     authorityFor(profile, requests, now),
 		ListingChecks: []history.ListingCheck{},
 		Subject: DataSubject{
 			FullName:          profile.FullName(),
@@ -374,18 +366,28 @@ func Build(
 	return report
 }
 
-func isColoradoProfile(p config.Profile) bool {
-	state := strings.TrimSpace(p.State)
-	return strings.EqualFold(state, "CO") || strings.EqualFold(state, "Colorado")
-}
-
-func hasTemplate(requests []history.Record, name string) bool {
-	for _, r := range requests {
-		if r.Template == name {
-			return true
+// authorityFor is where the person can complain. In the United States that is
+// whoever enforces their state's privacy law, else the law their latest letter
+// cited; the FTC where neither is known.
+func authorityFor(p config.Profile, requests []history.Record, now time.Time) *dpa.Authority {
+	authority := dpa.ForCountry(p.Country)
+	if authority != nil && authority.Code != "US" {
+		return authority
+	}
+	law, ok := p.StateLaw()
+	if !ok || !law.InForce(now) {
+		law = config.StateLaw{}
+		var latest time.Time
+		for _, r := range requests {
+			if l, ok := config.LookupStateLaw(baseTemplate(r.Template)); ok && !r.SentAt.Before(latest) {
+				law, latest = l, r.SentAt
+			}
 		}
 	}
-	return false
+	if state := dpa.ForCountry("US-" + law.Code); state != nil {
+		return state
+	}
+	return authority
 }
 
 func joinAddress(p config.Profile) string {
@@ -467,7 +469,7 @@ const evidenceHTMLTemplate = `<!DOCTYPE html>
   <tr><td>Brokers that replied</td><td><strong>{{.Summary.BrokersResponded}}</strong></td></tr>
   <tr><td>Past deadline, no substantive reply</td><td><strong>{{len .Summary.PastDeadline}}</strong></td></tr>
 </table>
-<p class="disclaimer">The response deadline runs from the first send to each broker after its last substantive reply (a later automatic resend does not restart it): one month for GDPR requests (Article 12(3)), 45 days for CCPA and Colorado requests, 30 days for the rest. A broker is past its deadline when no substantive reply arrived by then. A substantive reply is an answer, a refusal, a request for a form or confirmation, or a clear "no data held"; bounces and unclassified mail do not count. This is not legal advice.</p>
+<p class="disclaimer">The response deadline runs from the first send to each broker after its last substantive reply (a later automatic resend does not restart it): one month for GDPR requests (Article 12(3)), 45 days for requests under most US state laws, 30 days for most others. A broker is past its deadline when no substantive reply arrived by then. A substantive reply is an answer, a refusal, a request for a form or confirmation, or a clear "no data held"; bounces and unclassified mail do not count. This is not legal advice.</p>
 {{if .Summary.PastDeadline}}
 <p>The following controllers have not substantively responded within the statutory
 period and are candidates for a complaint to a supervisory authority

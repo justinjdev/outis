@@ -9,7 +9,7 @@ Rules for every recipe, and for an assistant doing them:
 - Commit messages are Conventional Commits with a scope (`fix(brokers):`, `feat(template):`, `docs:`), with no `Co-Authored-By` or other attribution trailer.
 - Update the tests and the docs in the same change.
 
-Toolchain: Go 1.26 and golangci-lint 2.x, pinned in `mise.toml` and CI.
+Toolchain: the Go version in `go.mod` and golangci-lint 2.x, which CI uses too.
 
 ## Add or fix a broker
 
@@ -94,7 +94,7 @@ go build ./...
 go vet ./...
 go test -race ./...
 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest run --max-issues-per-linter=0 --max-same-issues=0 ./...
-go test -coverprofile=coverage.out ./... && go run ./scripts/covgate -profile coverage.out -base origin/outis
+go test -coverprofile=coverage.out ./... && go run ./scripts/covgate -profile coverage.out -base origin/main
 go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 ```
 

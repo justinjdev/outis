@@ -15,14 +15,12 @@ config.yaml
 *.local.yaml
 *.db
 pending_job.json
-manual_review_*.xlsx
 screenshots/
 browser-data/
 delistd-evidence-*.html
 outis-evidence-*.html
 delistd-evidence-*.json
 outis-evidence-*.json
-_to_delete/
 
 # Editors and OS
 .idea/
