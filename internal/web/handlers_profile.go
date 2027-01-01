@@ -4,15 +4,14 @@
 package web
 
 import (
-	"fmt"
+	"errors"
 	"net/http"
+	"slices"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/config"
-	"github.com/justinjdev/outis/internal/country"
-	"github.com/justinjdev/outis/internal/email"
 )
 
 // handleAPISwitchProfile sets the active-profile cookie (after validating
@@ -54,63 +53,35 @@ func (s *Server) handleAPISwitchProfile(w http.ResponseWriter, r *http.Request) 
 // setup wizard and the "add profile" form. Returns field -> error.
 func buildProfileFromForm(r *http.Request) (config.Profile, map[string]string) {
 	profile := config.Profile{
-		FirstName:  strings.TrimSpace(r.FormValue("first_name")),
-		MiddleName: strings.TrimSpace(r.FormValue("middle_name")),
-		LastName:   strings.TrimSpace(r.FormValue("last_name")),
-		Email:      strings.TrimSpace(r.FormValue("email")),
-		Address:    strings.TrimSpace(r.FormValue("address")),
-		City:       strings.TrimSpace(r.FormValue("city")),
-		State:      strings.TrimSpace(r.FormValue("state")),
-		ZipCode:    strings.TrimSpace(r.FormValue("zip_code")),
-		Country:    strings.TrimSpace(r.FormValue("country")),
-		Phone:      strings.TrimSpace(r.FormValue("phone")),
+		FirstName:  r.FormValue("first_name"),
+		MiddleName: r.FormValue("middle_name"),
+		LastName:   r.FormValue("last_name"),
+		Email:      r.FormValue("email"),
+		Address:    r.FormValue("address"),
+		City:       r.FormValue("city"),
+		State:      r.FormValue("state"),
+		ZipCode:    r.FormValue("zip_code"),
+		Country:    r.FormValue("country"),
+		Phone:      r.FormValue("phone"),
 
-		DateOfBirth:       strings.TrimSpace(r.FormValue("date_of_birth")),
-		NationalID:        strings.TrimSpace(r.FormValue("national_id")),
-		Nationality:       strings.TrimSpace(r.FormValue("nationality")),
+		DateOfBirth:       r.FormValue("date_of_birth"),
+		NationalID:        r.FormValue("national_id"),
+		Nationality:       r.FormValue("nationality"),
 		NameVariants:      formLines(r, "name_variants"),
 		AdditionalEmails:  formLines(r, "additional_emails"),
 		AdditionalPhones:  formLines(r, "additional_phones"),
 		PreviousAddresses: formLines(r, "previous_addresses"),
 	}
-
-	errors := make(map[string]string)
+	var idsErr error
 	// only the edit form has this field; a form without it must not erase the IDs
 	if _, ok := r.Form["advertising_ids"]; ok {
-		ids, err := config.ParseAdvertisingIDs(r.FormValue("advertising_ids"), "\n")
-		if err != nil {
-			errors["advertising_ids"] = err.Error()
-		}
+		var ids []config.AdvertisingID
+		ids, idsErr = config.ParseAdvertisingIDs(r.FormValue("advertising_ids"), "\n")
 		profile.AdvertisingIDs = append([]config.AdvertisingID{}, ids...)
 	}
-	if profile.FirstName == "" {
-		errors["first_name"] = "First name is required"
-	}
-	if profile.LastName == "" {
-		errors["last_name"] = "Last name is required"
-	}
-	if profile.Email == "" {
-		errors["email"] = "Email is required"
-	} else if err := email.ValidateEmail(profile.Email); err != nil {
-		errors["email"] = "Please enter a valid email address"
-	}
-	if profile.Country != "" {
-		if code, ok := country.Code(profile.Country); ok {
-			profile.Country = code
-		} else {
-			errors["country"] = "Choose a country from the list"
-		}
-	}
-	for field, msg := range config.ValidateProfileFields(profile, time.Now()) {
-		if _, taken := errors[field]; !taken {
-			errors[field] = msg
-		}
-	}
-	for _, e := range profile.AdditionalEmails {
-		if email.ValidateEmail(e) != nil {
-			errors["additional_emails"] = fmt.Sprintf("%q isn't a valid email address", e)
-			break
-		}
+	profile, errors := (&actions.Env{}).CheckProfile(profile)
+	if idsErr != nil {
+		errors["advertising_ids"] = idsErr.Error()
 	}
 	return profile, errors
 }
@@ -209,20 +180,16 @@ func (s *Server) handleSettingsProfileNew(w http.ResponseWriter, r *http.Request
 			return
 		}
 
-		defer s.lockConfig()()
-		cfg := s.getConfig()
-		if cfg == nil {
-			cfg = &config.Config{}
-		}
-		newCfg := *cfg
-		existing := cfg.GetProfiles()
-		newCfg.Profiles = append(append([]config.NamedProfile{}, existing...), config.NamedProfile{
-			ID:      config.SlugifyProfileID(profile.FirstName, profile.LastName, existing),
-			Profile: profile,
-			Mail:    mail,
+		err := s.act().Update(func(c *config.Config) error {
+			existing := c.GetProfiles()
+			c.Profiles = append(append([]config.NamedProfile{}, existing...), config.NamedProfile{
+				ID:      config.SlugifyProfileID(profile.FirstName, profile.LastName, existing),
+				Profile: profile,
+				Mail:    mail,
+			})
+			return nil
 		})
-
-		if err := s.saveConfig(&newCfg); err != nil {
+		if err != nil {
 			s.renderWithCSRF(w, r, "settings/profile-new.html", map[string]interface{}{
 				"Title":   "Add Profile",
 				"Profile": profile,
@@ -231,7 +198,6 @@ func (s *Server) handleSettingsProfileNew(w http.ResponseWriter, r *http.Request
 			})
 			return
 		}
-		s.config.Store(&newCfg)
 
 		http.Redirect(w, r, "/settings", http.StatusSeeOther)
 		return
@@ -250,7 +216,6 @@ func (s *Server) handleSettingsProfileNew(w http.ResponseWriter, r *http.Request
 func (s *Server) handleSettingsProfileEdit(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "profileID")
 
-	defer s.lockConfig()()
 	cfg := s.getConfig()
 	if cfg == nil {
 		http.Redirect(w, r, "/settings", http.StatusSeeOther)
@@ -265,7 +230,7 @@ func (s *Server) handleSettingsProfileEdit(w http.ResponseWriter, r *http.Reques
 	if r.Method == "POST" {
 		limitFormBody(w, r)
 		profile, errors := buildProfileFromForm(r)
-		mail, mailView, mailErrors := buildMailOverrideFromForm(r, existing.Mail)
+		_, mailView, mailErrors := buildMailOverrideFromForm(r, existing.Mail)
 		if existing.Mail != nil {
 			mailView.PasswordPlaceholder = "Leave blank to keep current"
 		}
@@ -284,17 +249,26 @@ func (s *Server) handleSettingsProfileEdit(w http.ResponseWriter, r *http.Reques
 			return
 		}
 
-		newCfg := *cfg
-		updated := append([]config.NamedProfile(nil), cfg.GetProfiles()...)
-		for i, p := range updated {
-			if strings.EqualFold(p.ID, existing.ID) {
-				updated[i].Profile = applyProfileForm(p.Profile, profile)
-				updated[i].Mail = mail
+		err := s.act().Update(func(c *config.Config) error {
+			stored, err := c.GetProfile(existing.ID)
+			if err != nil {
+				return err
 			}
-		}
-		newCfg.Profiles = updated
-
-		if err := s.saveConfig(&newCfg); err != nil {
+			// a blank password keeps the one that is stored now
+			mail, _, mailErrors := buildMailOverrideFromForm(r, stored.Mail)
+			if len(mailErrors) > 0 {
+				return actions.Refusal{Kind: actions.Changed, Text: "the mail account was changed in the meantime"}
+			}
+			c.Profiles = slices.Clone(c.GetProfiles())
+			for i, p := range c.Profiles {
+				if strings.EqualFold(p.ID, existing.ID) {
+					c.Profiles[i].Profile = applyProfileForm(p.Profile, profile)
+					c.Profiles[i].Mail = mail
+				}
+			}
+			return nil
+		})
+		if err != nil {
 			s.renderWithCSRF(w, r, "settings/profile-edit.html", map[string]interface{}{
 				"Title":     "Edit Profile",
 				"ProfileID": id,
@@ -304,7 +278,6 @@ func (s *Server) handleSettingsProfileEdit(w http.ResponseWriter, r *http.Reques
 			})
 			return
 		}
-		s.config.Store(&newCfg)
 
 		http.Redirect(w, r, "/settings", http.StatusSeeOther)
 		return
@@ -324,42 +297,36 @@ func (s *Server) handleSettingsProfileEdit(w http.ResponseWriter, r *http.Reques
 func (s *Server) handleSettingsProfileDelete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "profileID")
 
-	defer s.lockConfig()()
 	cfg := s.getConfig()
 	if cfg == nil {
 		http.Redirect(w, r, "/settings", http.StatusSeeOther)
 		return
 	}
 
-	profiles := cfg.GetProfiles()
-	if len(profiles) <= 1 {
-		http.Error(w, "Can't delete the only configured profile", http.StatusBadRequest)
-		return
-	}
-
-	remaining := make([]config.NamedProfile, 0, len(profiles)-1)
-	found := false
-	for _, p := range profiles {
-		if strings.EqualFold(p.ID, id) {
-			found = true
-			continue
+	refused := 0
+	err := s.act().Update(func(c *config.Config) error {
+		profiles := c.GetProfiles()
+		if len(profiles) <= 1 {
+			refused = http.StatusBadRequest
+			return errors.New("Can't delete the only configured profile") //nolint:staticcheck // shown as it is
 		}
-		remaining = append(remaining, p)
-	}
-	if !found {
-		http.Error(w, "Profile not found", http.StatusNotFound)
+		remaining := slices.DeleteFunc(slices.Clone(profiles), func(p config.NamedProfile) bool { return strings.EqualFold(p.ID, id) })
+		if len(remaining) == len(profiles) {
+			refused = http.StatusNotFound
+			return errors.New("Profile not found") //nolint:staticcheck // shown as it is
+		}
+		c.Profiles = remaining
+		c.Schedule.Forget(id)
+		return nil
+	})
+	if refused != 0 {
+		http.Error(w, err.Error(), refused)
 		return
 	}
-
-	newCfg := *cfg
-	newCfg.Profiles = remaining
-	newCfg.Schedule.Forget(id)
-
-	if err := s.saveConfig(&newCfg); err != nil {
+	if err != nil {
 		http.Error(w, "Failed to save configuration: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	s.config.Store(&newCfg)
 
 	// If the deleted profile was the active one, clear the cookie instead
 	// of leaving it pointing at an ID that no longer resolves - activeProfile

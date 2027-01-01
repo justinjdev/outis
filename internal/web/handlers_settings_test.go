@@ -184,7 +184,7 @@ func TestHandleSettingsOptionsManualSend(t *testing.T) {
 	}
 
 	// With an account it switches back to SMTP.
-	cfg.Email.SMTP.Host = "smtp.example.org"
+	cfg.Email = config.EmailConfig{From: "test@example.org", SMTP: config.SMTPConfig{Host: "smtp.example.org", Port: 587}}
 	s.config.Store(&cfg)
 	postOptions(t, s, validOptions())
 	if s.getConfig().IsManualSend() {
@@ -285,10 +285,15 @@ func TestHandleSettingsOptionsBadFormAndBrokerReloadFailure(t *testing.T) {
 		t.Error("bad form not reported")
 	}
 
-	s.BrokerOverride = filepath.Join(t.TempDir(), "missing.yaml")
-	w = postOptions(t, s, validOptions()) // switches to the verified list
-	if !strings.Contains(w.Body.String(), "reloading the broker list failed") {
-		t.Error("reload failure not reported")
+	list := filepath.Join(t.TempDir(), "brokers.yaml")
+	if err := os.WriteFile(list, []byte("brokers: ["), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	form := validOptions()
+	form.Set("broker_file", list)
+	before := s.getConfig()
+	if w = postOptions(t, s, form); !strings.Contains(w.Body.String(), "read the broker list") || s.getConfig() != before {
+		t.Error("a list that can't be read was saved")
 	}
 }
 

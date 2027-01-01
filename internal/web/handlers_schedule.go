@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/schedule"
 )
@@ -94,51 +95,24 @@ func (s *Server) handleSettingsAutomation(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	switch r.FormValue("action") {
-	case "enable", "install", "run":
-		if msg := gateRefusal(sendGateScheduleBlock, s.gateFor(s.getConfig()).CycleGated); msg != "" {
-			s.renderAutomationMessage(w, r, msg, false)
-			return
-		}
-	}
-
-	switch r.FormValue("action") {
-	case "enable", "disable":
-		defer s.lockConfig()()
-		cfg := s.getConfig()
-		if cfg == nil {
-			s.renderAutomationMessage(w, r, "Finish setup before turning on automation.", false)
-			return
-		}
-		newCfg := *cfg
-		newCfg.Schedule.Enabled = r.FormValue("action") == "enable"
-		if err := s.saveConfig(&newCfg); err != nil {
-			s.renderAutomationMessage(w, r, "Failed to save configuration: "+err.Error(), false)
-			return
-		}
-		s.config.Store(&newCfg)
-		if newCfg.Schedule.Enabled {
-			s.renderAutomationMessage(w, r, "Automation is on. Outis runs "+schedule.EveryFor(newCfg.Schedule.IntervalHours)+" while this web app is open.", true)
-		} else {
-			s.renderAutomationMessage(w, r, "In-app automation is off.", true)
-		}
-
+	act := s.act()
+	p, action := s.activeProfile(r), r.FormValue("action")
+	hours, done := 0, ""
+	var err error
+	switch action {
 	case "interval":
-		defer s.lockConfig()()
-		cfg := s.getConfig()
-		if cfg == nil {
+		if act.Cfg == nil {
 			s.renderAutomationMessage(w, r, "Finish setup before changing the interval.", false)
 			return
 		}
-		hours, err := strconv.Atoi(r.FormValue("interval_hours"))
+		hours, err = strconv.Atoi(r.FormValue("interval_hours"))
 		if err != nil || !slices.Contains(config.IntervalChoices, hours) {
 			s.renderAutomationMessage(w, r, "Pick one of the listed intervals.", false)
 			return
 		}
-		newCfg := *cfg
-		newCfg.Schedule.IntervalHours = hours
+		change := []actions.Setting{{Name: "schedule.interval_hours", Value: strconv.Itoa(hours)}}
 		if task := r.FormValue("automation_task"); task != "" {
-			newCfg.Schedule.SendRequests = task == "send"
+			change = append(change, actions.Setting{Name: "schedule.send_requests", Value: strconv.FormatBool(task == "send")})
 		}
 		if r.Form.Has("daily_limit") {
 			limit, err := strconv.Atoi(strings.TrimSpace(r.FormValue("daily_limit")))
@@ -146,66 +120,35 @@ func (s *Server) handleSettingsAutomation(w http.ResponseWriter, r *http.Request
 				s.renderAutomationMessage(w, r, "Most emails a day must be a positive number.", false)
 				return
 			}
-			newCfg.Schedule.DailyLimit = limit
-		}
-		if newCfg.Schedule.SendRequests && !cfg.Schedule.SendRequests {
-			if msg := gateRefusal(sendGateScheduleBlock, s.gateFor(cfg).AnySendGated); msg != "" {
-				s.renderAutomationMessage(w, r, msg, false)
+			if err := actions.CheckSetting("schedule.daily_limit", strconv.Itoa(limit)); err != nil {
+				s.renderAutomationMessage(w, r, "Most emails a day: "+err.Error(), false)
 				return
 			}
+			change = append(change, actions.Setting{Name: "schedule.daily_limit", Value: strconv.Itoa(limit)})
 		}
-		if err := s.saveConfig(&newCfg); err != nil {
-			s.renderAutomationMessage(w, r, "Failed to save configuration: "+err.Error(), false)
-			return
-		}
-		s.config.Store(&newCfg)
-		msg := "Outis now runs " + schedule.EveryFor(hours) + "."
+		err = act.ChangeSettings(change)
+		done = "Outis now runs " + schedule.EveryFor(hours) + "."
 		if s.osInstalled() {
-			msg += " The scheduled job keeps its old times until you remove it and schedule it again."
+			done += " The scheduled job keeps its old times until you remove it and schedule it again."
 		}
-		s.renderAutomationMessage(w, r, msg, true)
-
-	case "install":
-		cfg := s.getConfig()
-		if cfg == nil {
-			s.renderAutomationMessage(w, r, "Finish setup before scheduling.", false)
-			return
-		}
-		if !schedule.Supported() {
-			s.renderAutomationMessage(w, r, "Your OS has no supported scheduler. Use the in-app option instead.", false)
-			return
-		}
-		job, err := schedule.NewJob(cfg, s.configPath)
-		if err == nil {
-			err = s.installOS(job)
-		}
-		if err != nil {
-			s.renderAutomationMessage(w, r, "Couldn't install the scheduled job: "+err.Error(), false)
-			return
-		}
-		s.renderAutomationMessage(w, r, "Scheduled. Your OS now runs Outis "+schedule.EveryFor(cfg.Schedule.IntervalHours)+", even when this web app is closed.", true)
-
-	case "remove":
-		if err := s.removeOS(); err != nil {
-			s.renderAutomationMessage(w, r, "Couldn't remove the scheduled job: "+err.Error(), false)
-			return
-		}
-		s.renderAutomationMessage(w, r, "Removed the scheduled job.", true)
-
-	case "run":
-		if s.getConfig() == nil {
-			s.renderAutomationMessage(w, r, "Finish setup first.", false)
-			return
-		}
-		if s.jobManager.AnyActive() || s.cycleInProgress() || !s.startCycle() {
-			s.renderAutomationMessage(w, r, "Something is already sending. Try again once it finishes.", false)
-			return
-		}
-		s.renderAutomationMessage(w, r, "Started a run. Refresh in a minute to see the result.", true)
-
 	default:
-		s.renderAutomationMessage(w, r, "Unknown action", false)
+		err = act.Automation(p, action, 0)
+		if err == nil && act.Cfg != nil {
+			hours = act.Cfg.Schedule.IntervalHours
+		}
+		done = map[string]string{
+			"enable":  "Automation is on. Outis runs " + schedule.EveryFor(hours) + " while this web app is open.",
+			"disable": "In-app automation is off.",
+			"install": "Scheduled. Your OS now runs Outis " + schedule.EveryFor(hours) + ", even when this web app is closed.",
+			"remove":  "Removed the scheduled job.",
+			"run":     "Started a run. Refresh in a minute to see the result.",
+		}[action]
 	}
+	if err != nil {
+		s.renderAutomationMessage(w, r, saveProblem(err), false)
+		return
+	}
+	s.renderAutomationMessage(w, r, done, true)
 }
 
 func (s *Server) renderAutomationMessage(w http.ResponseWriter, r *http.Request, message string, success bool) {
