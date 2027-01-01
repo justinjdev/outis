@@ -109,6 +109,18 @@ func (s *Store) queryBrokerResponses(query string, args ...any) ([]BrokerRespons
 	return out, rows.Err()
 }
 
+// RepliesByMessageID groups the stored replies of every profile, without
+// bodies, by their Message-ID (see NormalizeMessageID).
+func (s *Store) RepliesByMessageID() (map[string][]BrokerResponse, error) {
+	all, err := s.queryBrokerResponses(`SELECT ` + brokerResponseColsNoBody + ` FROM broker_responses WHERE message_id <> ''`)
+	out := map[string][]BrokerResponse{}
+	for _, r := range all {
+		id := NormalizeMessageID(r.MessageID)
+		out[id] = append(out[id], r)
+	}
+	return out, err
+}
+
 // oneBrokerResponse runs a query for a single reply: nil, nil when there is none.
 func (s *Store) oneBrokerResponse(what, query string, args ...any) (*BrokerResponse, error) {
 	r, err := scanBrokerResponse(s.queryRow(query, args...))
@@ -289,64 +301,28 @@ func (s *Store) answersLatest(r *BrokerResponse) (bool, error) {
 }
 
 // StageAfter is where the company's latest request stands, and where it would
-// stand once a person sorted r as kind or, for a reply not stored yet, filed
-// it. Both are "" without a request. It changes nothing.
-func (s *Store) StageAfter(r BrokerResponse, kind string) (now, after PipelineStatus, err error) {
-	r.ProfileID = normalizeProfileID(r.ProfileID)
-	latest, err := s.LatestRequests(r.ProfileID)
-	if err != nil {
-		return "", "", err
-	}
-	i := slices.IndexFunc(latest, func(q Record) bool { return q.BrokerID == r.BrokerID })
-	if i < 0 {
-		return "", "", nil
-	}
-	now = latest[i].PipelineStatus
-	to, known := manualReplyStatus[kind]
-	if !known {
-		to = PipelineAwaitingResponse
-	}
-	moves := false
-	switch {
-	case kind == "no_data_held":
-		after, err = s.stageAfterNoData(r, latest[i].ID)
-		if after == "" || after == PipelineEmailSent {
-			after = now
+// stand once act has run. Both are "" without a request. act gets a store of
+// its own, and nothing it does there stays.
+func (s *Store) StageAfter(profileID, brokerID string, act func(*Store) error) (now, after PipelineStatus, err error) {
+	err = s.foretell(func(t *Store) error {
+		stage := func() (PipelineStatus, error) {
+			latest, err := t.LatestRequests(profileID)
+			if i := slices.IndexFunc(latest, func(q Record) bool { return q.BrokerID == brokerID }); i >= 0 {
+				return latest[i].PipelineStatus, err
+			}
+			return "", err
 		}
-		return now, after, err
-	case r.ID != 0 || kind == "success":
-		moves, err = s.answersLatest(&r)
-	default: // a filed reply only moves the request forward
-		moves = !r.ReceivedAt.Before(latest[i].SentAt.Truncate(time.Second)) && PipelineRank(to) >= PipelineRank(now)
-	}
-	if err != nil || !moves {
-		return now, now, err
-	}
-	return now, to, nil
-}
-
-// stageAfterNoData asks resolveFinalReply itself and takes everything back.
-func (s *Store) stageAfterNoData(r BrokerResponse, requestID int64) (PipelineStatus, error) {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if r.ID == 0 {
-		_, err = tx.Exec(`INSERT INTO broker_responses (profile_id, broker_id, broker_name, response_type, email_from, email_subject, confidence, needs_review, reviewed, received_at, processed_at, created_at)
-			VALUES (?, ?, '', 'no_data_held', '', '', 1, 0, 1, ?, ?, ?)`, r.ProfileID, r.BrokerID, r.ReceivedAt, r.ReceivedAt, r.ReceivedAt)
-	} else {
-		_, err = tx.Exec(`UPDATE broker_responses SET response_type = 'no_data_held', confidence = 1.0, needs_review = 0, reviewed = 1 WHERE id = ? AND profile_id = ?`, r.ID, r.ProfileID)
-	}
-	if err != nil {
-		return "", err
-	}
-	if err := resolveFinalReply(tx, r.ProfileID, r.BrokerID, false); err != nil {
-		return "", err
-	}
-	var after sql.NullString
-	err = tx.QueryRow(`SELECT pipeline_status FROM removal_requests WHERE id = ?`, requestID).Scan(&after)
-	return PipelineStatus(after.String), err
+		var err error
+		if now, err = stage(); err != nil {
+			return err
+		}
+		if err = act(t); err != nil {
+			return err
+		}
+		after, err = stage()
+		return err
+	})
+	return now, after, err
 }
 
 // GetAllBrokerResponses returns every reply of every profile, for

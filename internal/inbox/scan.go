@@ -145,7 +145,7 @@ func RecordReply(store *history.Store, e *Email, reclassify bool) (ClassifiedRes
 // after a concurrent send by another profile.
 func RecordReplyForProfile(store *history.Store, e *Email, profileID string, reclassify bool) (ClassifiedResponse, ReplyOutcome, error) {
 	classified := ClassifyResponse(e)
-	sender := checkSender(store, profileID, e)
+	sender := CheckSender(store, profileID, e)
 	unverified := markUnverified(sender, e, &classified)
 	body := e.Body
 	if body == "" {

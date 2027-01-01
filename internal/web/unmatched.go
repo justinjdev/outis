@@ -64,12 +64,12 @@ func (s *Server) handleAPIUnmatched(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(&b, `<li class="text-sm"><div><span class="font-semibold">%s</span> - %s, %s</div>
 			<div class="text-muted text-xs">%s</div>
 			<form class="row-tight mt-1" hx-post="/api/inbox/unmatched/attach" hx-target="closest li" hx-swap="innerHTML">
-				<input type="hidden" name="message_id" value="%s"><input type="hidden" name="days" value="%d">
+				<input type="hidden" name="message_id" value="%s"><input type="hidden" name="pick" value="%s"><input type="hidden" name="days" value="%d">
 				<input class="input w-64" name="broker" list="unmatched-brokers" placeholder="Broker" required>
 				<button class="btn btn-secondary" type="submit">File under this broker</button>
 			</form></li>`,
 			template.HTMLEscapeString(e.Subject), template.HTMLEscapeString(e.From), e.ReceivedAt.Format("2006-01-02"),
-			template.HTMLEscapeString(inbox.Snippet(e, 200)), id, days)
+			template.HTMLEscapeString(inbox.Snippet(e, 200)), id, e.Pick(), days)
 	}
 	b.WriteString(`</ul></div>`)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -90,7 +90,7 @@ func (s *Server) handleAPIUnmatchedAttach(w http.ResponseWriter, r *http.Request
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	kind, err := s.act().FileReply(ctx, s.activeProfile(r), days, msgID, brokerID)
+	kind, err := s.act().FileReply(ctx, s.activeProfile(r), days, msgID, r.FormValue("pick"), brokerID)
 	switch {
 	case errors.Is(err, inbox.ErrNoSuchReply):
 		writeScanAlert(w, "warning", "That reply is no longer in the unmatched list.", "It may already be filed. Run the list again.")

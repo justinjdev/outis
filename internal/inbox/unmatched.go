@@ -5,10 +5,13 @@ package inbox
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/justinjdev/outis/internal/history"
@@ -40,9 +43,24 @@ func (m *Monitor) unmatchedKeep(store *history.Store, days int) (func(Email) boo
 	if err != nil {
 		return nil, err
 	}
+	stored, err := store.RepliesByMessageID()
+	if err != nil {
+		return nil, err
+	}
+	known := func(e Email) bool { // one of our own letters, or filed before and left in INBOX
+		id := history.NormalizeMessageID(e.MessageID)
+		same, ok := stored[id]
+		if !ok {
+			_, ok = m.threads[id]
+			return ok
+		}
+		// its sender picked that ID, so another email can have it too
+		return slices.ContainsFunc(same, func(r history.BrokerResponse) bool {
+			return r.EmailFrom == e.From && r.EmailSubject == e.Subject && (r.ReceivedAt.IsZero() || r.ReceivedAt.Equal(e.ReceivedAt))
+		})
+	}
 	return func(e Email) bool {
-		_, filed := m.threads[history.NormalizeMessageID(e.MessageID)] // attached before and left in INBOX
-		return !fromBroker(e) && e.MessageID != "" && !filed && looksLikeReply(e) && (matcher == nil || !matcher.matches(e))
+		return !fromBroker(e) && e.MessageID != "" && !known(e) && looksLikeReply(e) && (matcher == nil || !matcher.matches(e))
 	}, nil
 }
 
@@ -58,34 +76,66 @@ func (m *Monitor) Unmatched(ctx context.Context, store *history.Store, days int)
 	return m.fetchMatching(ctx, m.config.Folder, days, keep)
 }
 
-// UnmatchedByID returns the first message of Unmatched with this Message-ID.
-// Only its body is downloaded. The sender picks the Message-ID, so others can
-// have the same one: they come back without a body.
-func (m *Monitor) UnmatchedByID(ctx context.Context, store *history.Store, days int, messageID string) (found Email, others []Email, err error) {
+// UnmatchedByID returns one message of Unmatched. The sender picks the
+// Message-ID, so several can have the same one: pick, the Pick of the message
+// meant, tells them apart. Without it the first is returned, and ambiguous is
+// true when another one differs. Only messages with the same header as the one
+// returned are downloaded.
+func (m *Monitor) UnmatchedByID(ctx context.Context, store *history.Store, days int, messageID, pick string) (found Email, ambiguous bool, err error) {
 	m.LoadThreads(store)
 	keep, err := m.unmatchedKeep(store, days)
 	if err != nil {
-		return Email{}, nil, err
+		return Email{}, false, err
 	}
 	want := history.NormalizeMessageID(messageID)
-	var same []Email
+	header, _, _ := strings.Cut(pick, ".")
+	wanted := 0
 	emails, err := m.fetchMatching(ctx, m.config.Folder, days, func(e Email) bool {
 		if history.NormalizeMessageID(e.MessageID) != want || !keep(e) {
 			return false
 		}
-		same = append(same, e)
-		return len(same) == 1
+		if header == "" {
+			header = e.headerDigest()
+		}
+		if e.headerDigest() != header {
+			ambiguous = true
+			return false
+		}
+		wanted++
+		return true
 	})
 	switch {
 	case err != nil:
-		return Email{}, nil, err
-	case len(same) == 0:
-		return Email{}, nil, ErrNoSuchReply
-	case len(emails) == 0:
-		return Email{}, nil, errors.New("could not download the message")
+		return Email{}, false, err
+	case wanted == 0:
+		return Email{}, false, ErrNoSuchReply
+	case len(emails) != wanted:
+		return Email{}, false, errors.New("could not download the message")
 	}
-	return emails[0], same[1:], nil
+	at := 0
+	if pick != "" {
+		if at = slices.IndexFunc(emails, func(e Email) bool { return e.Pick() == pick }); at < 0 {
+			return Email{}, false, ErrNoSuchReply
+		}
+	}
+	found = emails[at]
+	return found, ambiguous || slices.ContainsFunc(emails, func(e Email) bool { return e.Digest() != found.Digest() }), nil
 }
+
+// Digest identifies the whole email. It is taken over the bytes: encoded as
+// text, two addresses with broken characters would look alike.
+func (e Email) Digest() string {
+	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%q", append([]string{e.MessageID, e.From, e.FromName, e.Subject, e.Body, e.HTMLBody, e.InReplyTo,
+		strconv.FormatInt(e.ReceivedAt.UnixNano(), 10)}, e.References...))))
+}
+
+func (e Email) headerDigest() string {
+	e.Body, e.HTMLBody = "", ""
+	return e.Digest()
+}
+
+// Pick names one listed email for UnmatchedByID.
+func (e Email) Pick() string { return e.headerDigest() + "." + e.Digest() }
 
 // ErrNoSuchReply is AttachReply finding no unmatched message with that id.
 var ErrNoSuchReply = errors.New("no unmatched message with that Message-ID")

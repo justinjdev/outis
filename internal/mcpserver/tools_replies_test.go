@@ -596,7 +596,7 @@ func TestFileReplyAsksFirst(t *testing.T) {
 		t.Fatalf("%v %s", out, failed)
 	}
 	a, _, err := s.planFileReply(context.Background(), in)
-	if err != nil || a.From != "noreply@onetrust.com" || !slices.Equal(a.Companies, []string{"One (one)"}) || !strings.Contains(a.Notes[0], `"Your 'request'"`) || !strings.Contains(a.Notes[1], "deleted your data") {
+	if err != nil || a.From != "noreply@onetrust.com" || !slices.Equal(a.Companies, []string{"One (one)"}) || !strings.Contains(a.Notes[1], `"Your 'request'"`) || !strings.Contains(a.Notes[2], "deleted your data") {
 		t.Errorf("ask %+v, %v", a, err)
 	}
 	approveAllPending(t, s)
@@ -710,5 +710,23 @@ func TestSendReplyTakesNoAddress(t *testing.T) {
 	}
 	if r.Validate(m{"reply_id": 1, "text": "Hello", "to": "someone@else.example"}) == nil {
 		t.Error("an address was accepted")
+	}
+}
+
+func TestFileReplyNamesAnUnconfirmedSender(t *testing.T) {
+	s, srv := filingService(t)
+	deliverID(t, srv, "a@onetrust.com", "noreply@onetrust.com", "Your request", "We have deleted your personal data from our systems.")
+	in := fileReplyInput{"a@onetrust.com", "one"}
+	a, _, err := s.planFileReply(context.Background(), in)
+	if err != nil || !strings.Contains(a.Notes[0], "couldn't confirm who really sent") {
+		t.Fatalf("%q, %v", a.Notes, err)
+	}
+	cs := noBoxes(t, s)
+	tool(t, cs, "file_reply", in)
+	approveAllPending(t, s)
+	out, failed := tool(t, cs, "file_reply", in)
+	got, _ := s.store.GetBrokerResponses("alice", "", false, -1)
+	if note, _ := out["note"].(string); out["filed"] != true || !strings.Contains(note, "couldn't confirm") || len(got) != 1 || got[0].Sender != history.SenderUnconfirmed || got[0].Unverified || got[0].NeedsReview {
+		t.Errorf("%v %s, stored %+v", out, failed, got)
 	}
 }

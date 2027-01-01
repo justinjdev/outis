@@ -76,7 +76,7 @@ func TestStageAfterForetellsSorting(t *testing.T) {
 					}
 					return l[0].PipelineStatus
 				}
-				now, after, err := s.StageAfter(*r, kind)
+				now, after, err := s.StageAfter("p", "acme", func(t *Store) error { return t.SetBrokerResponseType(r.ID, "p", kind) })
 				if err != nil || now != from || stage() != from || findBrokerResponseByID(t, s, r.ID).ResponseType != "unknown" {
 					t.Fatalf("%s to %s, %s: now %s, %v, or it changed something", from, kind, when, now, err)
 				}

@@ -388,11 +388,14 @@ func (e *Env) PlanSort(p config.NamedProfile, responseID int64, kind string) (So
 	}
 	s.Before, s.After = s.request.PipelineStatus, s.request.PipelineStatus
 	if kind != Leave {
-		if s.Before, s.After, err = e.Store.StageAfter(r.BrokerResponse, kind); err != nil {
+		sort := func(t *history.Store) error { return t.SetBrokerResponseType(responseID, p.ID, kind) }
+		if s.Before, s.After, err = e.Store.StageAfter(p.ID, r.BrokerID, sort); err != nil {
 			return Sorting{}, err
 		}
 	}
-	s.Follows, err = e.follows(p, s.request, meaning, s.After, openReview(r.Review))
+	// AI replies read an email nobody decided about before they send a letter
+	released := openReview(r.Review) || r.Review == nil && !r.Reviewed
+	s.Follows, err = e.follows(p, s.request, meaning, s.After, released)
 	if r.Review != nil && r.Review.State == history.AIQueued {
 		s.Follows = append(s.Follows, "The letter Outis was about to send to this company is dropped.")
 	}
@@ -435,7 +438,7 @@ func (e *Env) follows(p config.NamedProfile, req history.Record, meaning string,
 	var out []string
 	switch {
 	case after == before && !finished(before) && (meaning == "success" || meaning == "no_data_held"):
-		out = append(out, "Your request stays open, because something newer happened after this email.")
+		out = append(out, "Your request stays open, because something else about it is newer or further along than this email.")
 	case after == before:
 		out = append(out, "Your request to this company stays as it is.")
 	case finished(after) && past:
@@ -518,23 +521,17 @@ type Filing struct {
 	ProfileID string // whose reply it is: who wrote to the company
 	Wrote     bool   // false when nobody did, and ProfileID is only where such mail goes
 	Type      inbox.ResponseType
+	Sender    history.SenderCheck
 	Follows   []string // what Outis does differently from then on
 
-	stored    bool // the company has a reply that counts as the same
-	ambiguous bool // another email has the same Message-ID
-}
-
-// Digest identifies the whole email. It is taken over the bytes: encoded as
-// text, two addresses with broken characters would look alike.
-func (f Filing) Digest() string { return emailDigest(f.Email) }
-
-func emailDigest(m inbox.Email) string {
-	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%q", append([]string{m.MessageID, m.From, m.FromName, m.Subject, m.Body, m.HTMLBody, m.InReplyTo,
-		strconv.FormatInt(m.ReceivedAt.UnixNano(), 10)}, m.References...))))
+	stored *history.BrokerResponse // the company's reply that counts as the same
 }
 
 // errStored says what to do, because the email stays in the unmatched list.
-var errStored = Refusal{Blocked, "This company already has a reply with the same subject and time, so there is nothing to file. Move this email out of your inbox to take it off the list."}
+var (
+	errStored   = Refusal{Blocked, "This company already has a reply with the same subject and time, so this email was not filed. Move it out of your inbox to take it off the list."}
+	errArchived = Refusal{Blocked, "This company already has this reply, so it was not filed again. The email was moved to your archive folder."}
+)
 
 // PlanFiling finds an unmatched email by its Message-ID for someone who can't
 // see it in the list and pick it there, so it must be the only one with that
@@ -545,31 +542,29 @@ func (e *Env) PlanFiling(ctx context.Context, p config.NamedProfile, days int, m
 		return Filing{}, err
 	}
 	defer func() { _ = m.Disconnect() }()
-	f, err := e.planFiling(ctx, m, p, days, messageID, brokerID)
-	switch {
-	case err != nil:
+	f, err := e.planFiling(ctx, m, p, days, messageID, "", brokerID)
+	if err == nil && f.stored != nil {
+		err = errStored
+	}
+	if err != nil {
 		return Filing{}, err
-	case f.ambiguous:
-		return Filing{}, Refusal{Blocked, "Different emails carry this same Message-ID, so Outis can't tell which one is meant. The user can file the right one in Outis."}
-	case f.stored:
-		return Filing{}, errStored
 	}
 	return f, nil
 }
 
-func (e *Env) planFiling(ctx context.Context, m *inbox.Monitor, p config.NamedProfile, days int, messageID, brokerID string) (Filing, error) {
+func (e *Env) planFiling(ctx context.Context, m *inbox.Monitor, p config.NamedProfile, days int, messageID, pick, brokerID string) (Filing, error) {
 	b := e.Brokers.FindByID(brokerID)
 	if b == nil {
 		return Filing{}, Refusal{Invalid, fmt.Sprintf("unknown broker %q", brokerID)}
 	}
-	found, others, err := m.UnmatchedByID(ctx, e.Store, days, messageID)
-	if err != nil {
+	found, ambiguous, err := m.UnmatchedByID(ctx, e.Store, days, messageID, pick)
+	switch {
+	case err != nil:
 		return Filing{}, err
+	case pick == "" && ambiguous:
+		return Filing{}, Refusal{Blocked, "Different emails carry this same Message-ID, so Outis can't tell which one is meant. The user can list the unmatched replies in Outis and file the right one there."}
 	}
 	f := Filing{Email: found, Broker: *b}
-	header := found
-	header.Body, header.HTMLBody = "", ""
-	f.ambiguous = slices.ContainsFunc(others, func(m inbox.Email) bool { return emailDigest(m) != emailDigest(header) })
 	f.Email.BrokerID, f.Email.BrokerName, f.Email.ManualMatch = b.ID, b.Name, true
 	if f.ProfileID, err = e.Store.ResolveProfileForReply(b.ID, append([]string{f.Email.InReplyTo}, f.Email.References...)); err != nil {
 		return Filing{}, err
@@ -583,23 +578,26 @@ func (e *Env) planFiling(ctx context.Context, m *inbox.Monitor, p config.NamedPr
 		return Filing{}, err
 	}
 	f.Wrote = req.ID != 0
-	same, err := e.filed(f)
-	if err != nil {
-		return Filing{}, err
-	}
-	f.stored = same != nil
 	f.Type = inbox.ClassifyResponse(&f.Email).Type
-	_, after, err := e.Store.StageAfter(history.BrokerResponse{ProfileID: f.ProfileID, BrokerID: b.ID, ReceivedAt: f.Email.ReceivedAt}, string(f.Type))
-	if err != nil {
-		return Filing{}, err
+	f.Sender = inbox.CheckSender(e.Store, f.ProfileID, &f.Email)
+	if f.stored, err = filed(e.Store, f); err != nil || f.stored != nil {
+		return f, err
 	}
-	f.Follows, err = e.follows(owner, req, string(f.Type), after, false)
+	f.Follows, err = e.filingFollows(owner, req, f)
 	return f, err
 }
 
+func (e *Env) filingFollows(owner config.NamedProfile, req history.Record, f Filing) ([]string, error) {
+	_, after, err := e.Store.StageAfter(f.ProfileID, f.Broker.ID, func(t *history.Store) error { return file(t, f) })
+	if err != nil {
+		return nil, err
+	}
+	return e.follows(owner, req, string(f.Type), after, false)
+}
+
 // filed is the stored reply that counts as the same as f's email.
-func (e *Env) filed(f Filing) (*history.BrokerResponse, error) {
-	r, err := e.Store.FindBrokerResponseBySubject(f.ProfileID, f.Broker.ID, f.Email.Subject, f.Email.ReceivedAt)
+func filed(store *history.Store, f Filing) (*history.BrokerResponse, error) {
+	r, err := store.FindBrokerResponseBySubject(f.ProfileID, f.Broker.ID, f.Email.Subject, f.Email.ReceivedAt)
 	if r != nil && !r.ReceivedAt.Equal(f.Email.ReceivedAt) {
 		return nil, err // an old row without a time
 	}
@@ -607,42 +605,51 @@ func (e *Env) filed(f Filing) (*history.BrokerResponse, error) {
 }
 
 // File stores the email f was planned with as the company's reply. A person
-// chose the company, so the sender counts as vouched for.
+// chose the company, so what it says counts. Whether the sender was confirmed
+// stays on record.
 func (e *Env) File(f Filing) error {
-	return e.signed(f.ProfileID, f.Broker.ID, func() error {
-		_, outcome, err := inbox.RecordReplyForProfile(e.Store, &f.Email, f.ProfileID, false)
-		if err != nil {
-			return err
-		}
-		if outcome != inbox.ReplyNew {
-			return Refusal{Changed, "This company got a reply with the same subject and time meanwhile, so this one was not filed."}
-		}
-		if f.Type != inbox.ResponseSuccess && f.Type != inbox.ResponseNoData {
-			return nil
-		}
-		// a later reclassify can't know that a person vouched for it
-		r, err := e.filed(f)
-		if err != nil || r == nil {
-			return err
-		}
-		return e.Store.MarkBrokerResponseReviewed(r.ID, f.ProfileID)
-	})
+	return e.signed(f.ProfileID, f.Broker.ID, func() error { return file(e.Store, f) })
+}
+
+func file(store *history.Store, f Filing) error {
+	_, outcome, err := inbox.RecordReplyForProfile(store, &f.Email, f.ProfileID, false)
+	if err != nil {
+		return err
+	}
+	if outcome != inbox.ReplyNew {
+		return Refusal{Changed, "This company got a reply with the same subject and time meanwhile, so this one was not filed."}
+	}
+	if f.Type != inbox.ResponseSuccess && f.Type != inbox.ResponseNoData {
+		return nil
+	}
+	// a later reclassify can't know that a person vouched for it
+	r, err := filed(store, f)
+	if err != nil || r == nil {
+		return err
+	}
+	return store.MarkBrokerResponseReviewed(r.ID, f.ProfileID)
 }
 
 // FileReply files an unmatched email under a company at once, and archives it
 // if the settings say so. It is for a person who has the email in front of
-// them and picked it; anyone else shows them PlanFiling's first.
-func (e *Env) FileReply(ctx context.Context, p config.NamedProfile, days int, messageID, brokerID string) (inbox.ResponseType, error) {
+// them and picked it, which pick names (see inbox.Email.Pick); anyone else
+// shows them PlanFiling's first.
+func (e *Env) FileReply(ctx context.Context, p config.NamedProfile, days int, messageID, pick, brokerID string) (inbox.ResponseType, error) {
 	m, err := e.openInbox(ctx, p)
 	if err != nil {
 		return "", err
 	}
 	defer func() { _ = m.Disconnect() }()
-	f, err := e.planFiling(ctx, m, p, days, messageID, brokerID)
+	f, err := e.planFiling(ctx, m, p, days, messageID, pick, brokerID)
 	if err != nil {
 		return "", err
 	}
-	if !f.stored {
+	if r := f.stored; r != nil {
+		// another email with the same subject and time stays where it is
+		if r.EmailFrom != f.Email.From || r.MessageID != "" && history.NormalizeMessageID(r.MessageID) != history.NormalizeMessageID(f.Email.MessageID) {
+			return "", errStored
+		}
+	} else {
 		if err := e.File(f); err != nil {
 			return "", err
 		}
@@ -658,7 +665,10 @@ func (e *Env) FileReply(ctx context.Context, p config.NamedProfile, days int, me
 		}
 		archived = err == nil
 	}
-	if f.stored && !archived {
+	switch {
+	case f.stored != nil && archived:
+		return "", errArchived
+	case f.stored != nil:
 		return "", errStored
 	}
 	return f.Type, nil

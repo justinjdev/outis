@@ -467,16 +467,23 @@ func (s *Service) planFileReply(ctx context.Context, in fileReplyInput) (ask, fu
 	if strings.TrimSpace(body) == "" {
 		body = inbox.PlainText(f.Email.HTMLBody)
 	}
-	a := ask{Kind: "file", Title: "Outis: file this email as the company's reply?", From: f.Email.From, Companies: []string{company + " (" + f.Broker.ID + ")"}, State: f.Digest() + " " + string(f.Type), Notes: []string{
+	a := ask{Kind: "file", Title: "Outis: file this email as the company's reply?", From: f.Email.From, Companies: []string{company + " (" + f.Broker.ID + ")"}, State: f.Email.Digest() + " " + string(f.Type), Notes: []string{
 		"Its subject: " + excerpt(f.Email.Subject, maxReplyLine),
 		"It will count as: " + kindWord(string(f.Type)) + ".",
 		"Received " + stamp(f.Email.ReceivedAt) + ". It starts: " + excerpt(inbox.Snippet(inbox.Email{Body: body}, maxReplyLine), maxReplyLine+1),
 	}}
+	if f.Sender != history.SenderConfirmed {
+		a.Notes = append([]string{"Outis couldn't confirm who really sent this email."}, a.Notes...)
+	}
 	a.Notes = append(a.Notes, f.Follows...)
 	return a, func(context.Context) (map[string]any, error) {
 		if err := e.File(f); err != nil {
 			return nil, err
 		}
-		return map[string]any{"filed": true, "company": company, "kind": string(f.Type)}, nil
+		out := map[string]any{"filed": true, "company": company, "kind": string(f.Type)}
+		if f.Sender != history.SenderConfirmed {
+			out["note"] = "Outis couldn't confirm who really sent this email. Tell the user, so they can check it."
+		}
+		return out, nil
 	}, nil
 }
