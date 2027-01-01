@@ -609,7 +609,7 @@ func TestFollowsMatchesTheOutcome(t *testing.T) {
 		"form_required": "Please submit your request through our online form: https://acme.example/opt-out", "pending": "We have received your request and will process it within 30 days.",
 	}
 	stages := []history.PipelineStatus{history.PipelineEmailSent, history.PipelineAwaitingResponse, history.PipelineFormRequired, history.PipelineAwaitingCaptcha, history.PipelineCaptchaSolved, history.PipelineFormFilled,
-		history.PipelineAwaitingConfirmation, history.PipelineRejected, history.PipelineNoData, history.PipelineFailed, history.PipelineConfirmed}
+		history.PipelineAwaitingConfirmation, history.PipelineLinkOpened, history.PipelineRejected, history.PipelineNoData, history.PipelineFailed, history.PipelineConfirmed}
 	letter := time.Now().AddDate(0, 0, -5)
 	n := 0
 	for kind, body := range bodies {

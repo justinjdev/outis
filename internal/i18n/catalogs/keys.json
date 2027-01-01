@@ -342,6 +342,7 @@
  "Letters, digits, spaces or hyphens ({} to {} characters)",
  "Light",
  "Light theme",
+ "Link opened",
  "Links for deleting accounts you made yourself (the Accounts tab).",
  "Listed again",
  "Lists mail that looks like a reply to a removal request but could not be matched to a broker, so you can file each one under the right broker by hand.",

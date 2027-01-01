@@ -174,7 +174,7 @@ func resolveFinalReply(tx *sql.Tx, profileID, brokerID string, upgrading bool) e
 	if final.stage != PipelineConfirmed {
 		switch PipelineStatus(status.String) {
 		case "", PipelineEmailSent, PipelineAwaitingResponse, PipelineRejected, PipelineNoData:
-		case PipelineFormRequired, PipelineAwaitingConfirmation, PipelineAwaitingCaptcha:
+		case PipelineFormRequired, PipelineAwaitingConfirmation, PipelineAwaitingCaptcha, PipelineFormFilled, PipelineLinkOpened:
 			if upgrading {
 				return nil
 			}

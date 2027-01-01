@@ -365,7 +365,7 @@ func kindWord(kind string) string { return cmp.Or(kindWords[kind], "unclear") }
 var stageWords = map[history.PipelineStatus]string{
 	history.PipelineUnconfirmed: "may have been sent", history.PipelineEmailSent: "sent", history.PipelineAwaitingResponse: "waiting for the company",
 	history.PipelineFormRequired: "needs a web form", history.PipelineAwaitingCaptcha: "needs a CAPTCHA solved", history.PipelineCaptchaSolved: "form in progress", history.PipelineFormFilled: "form sent",
-	history.PipelineAwaitingConfirmation: "needs a link opened", history.PipelineRejected: "refused", history.PipelineNoData: "finished, no data held", history.PipelineConfirmed: "finished, data deleted", history.PipelineFailed: "failed",
+	history.PipelineAwaitingConfirmation: "needs a link opened", history.PipelineLinkOpened: "link opened, waiting for the company", history.PipelineRejected: "refused", history.PipelineNoData: "finished, no data held", history.PipelineConfirmed: "finished, data deleted", history.PipelineFailed: "failed",
 }
 
 func stageWord(s history.PipelineStatus) string { return cmp.Or(stageWords[s], string(s)) }

@@ -287,7 +287,11 @@ func (s *Service) recordResult(_ context.Context, in resultInput) (map[string]an
 		tp.pendingAction = false
 	}
 	if completed {
-		if err := s.store.UpdatePipelineStatusBy(p.Profile.ID, tp.task.BrokerID, history.PipelineAwaitingResponse, s.actor()); err != nil {
+		stage := history.PipelineAwaitingResponse
+		if tp.task.Kind == "confirmation" {
+			stage = history.PipelineLinkOpened
+		}
+		if err := s.store.UpdatePipelineStatusBy(p.Profile.ID, tp.task.BrokerID, stage, s.actor()); err != nil {
 			return nil, err
 		}
 		tp.browser.Close()

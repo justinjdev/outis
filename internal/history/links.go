@@ -35,7 +35,7 @@ func (s *Store) StoredLinks(profileID, replyType, direct, brokerID string, pendi
 			return nil, err
 		}
 		for _, l := range latest {
-			if PipelineRank(l.PipelineStatus) >= PipelineRank(doneAt) {
+			if l.PipelineStatus == PipelineLinkOpened || l.PipelineStatus == PipelineNoData || PipelineRank(l.PipelineStatus) >= PipelineRank(doneAt) {
 				done[l.BrokerID] = true
 			}
 		}

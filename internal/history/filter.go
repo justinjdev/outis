@@ -49,7 +49,7 @@ func resendWait(st *BrokerStatus, recheck time.Duration) time.Duration {
 		return long()
 	}
 	switch st.Pipeline {
-	case PipelineConfirmed, PipelineNoData, PipelineFormFilled: // it wanted its form, and has it: another letter would only ask for that again
+	case PipelineConfirmed, PipelineNoData, PipelineFormFilled, PipelineLinkOpened: // the last two did what the company asked: another letter would only start that over
 		return long()
 	case PipelineFailed:
 		return ResendCooldown

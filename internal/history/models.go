@@ -47,6 +47,7 @@ const (
 	PipelineAwaitingCaptcha      PipelineStatus = "awaiting_captcha"
 	PipelineCaptchaSolved        PipelineStatus = "captcha_solved"
 	PipelineAwaitingConfirmation PipelineStatus = "awaiting_confirmation"
+	PipelineLinkOpened           PipelineStatus = "link_opened" // its confirmation link worked; the company has yet to answer
 	PipelineConfirmed            PipelineStatus = "confirmed"
 	PipelineNoData               PipelineStatus = "no_data_held"
 	PipelineFailed               PipelineStatus = "failed"

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justinjdev/outis/internal/browser"
 	"github.com/justinjdev/outis/internal/history"
@@ -150,6 +151,23 @@ func TestOpenConfirmationTaskClaimsTheAction(t *testing.T) {
 	}
 	if again, err := s.openTask(ctx, openInput{id, taskID}); err != nil || again["page"] == nil {
 		t.Fatalf("reopening an open task should just observe it: %v %v", again, err)
+	}
+
+	if err := s.store.Add(&history.Record{ProfileID: "alice", BrokerID: "one", Status: history.StatusSent, SentAt: time.Now().Add(-time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.UpdatePipelineStatus("alice", "one", history.PipelineAwaitingConfirmation); err != nil {
+		t.Fatal(err)
+	}
+	page.snap.ID, page.snap.Text, page.snap.Controls = "after", "Your request has been received.", nil
+	if _, err := s.observe(ctx, openInput{id, taskID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.recordResult(ctx, resultInput{id, taskID, "after", "submitted", "Your request has been received."}); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := s.store.GetBrokerStatus("alice", "one"); err != nil || st.Pipeline != history.PipelineLinkOpened {
+		t.Errorf("after the link: %q %v", st.Pipeline, err)
 	}
 }
 

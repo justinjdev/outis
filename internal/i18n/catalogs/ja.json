@@ -303,6 +303,7 @@
  "For sending removal requests as a second identity (e.g. a spouse or family member) from this same install.": "同じインストールから、別の人物(配偶者や家族など)としてデータ削除リクエストを送信するためのものです。",
  "Form Required": "フォームが必要",
  "Form URL": "フォームの URL",
+ "Link opened": "リンクを開封済み",
  "Form filled": "フォーム入力済み",
  "Form required": "フォームが必要",
  "Form screenshot": "フォームのスクリーンショット",

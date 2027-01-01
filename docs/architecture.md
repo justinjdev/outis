@@ -188,7 +188,7 @@ The inbox scan (`internal/inbox/scan.go`) picks out broker mail and calls `Recor
 IMAP timeouts (`internal/inbox/monitor.go`): 30 seconds to dial, TLS and read the greeting, 60 seconds per command, 5 minutes per FETCH batch and 5 minutes per inbox scan (`Watch` lifts the command limit for IDLE). When the context ends the connection is closed.
 
 ### Confirmation links
-Opening one is a plain HTTPS request, not Chrome: `browser.ConfirmationHandler.Confirm` does the check, the click and the verdict for `internal/web/handlers_confirm.go` (one reply's link, or all waiting ones, a second apart). Links come from email, so only `https` pages on the broker's own domains are opened, with at most 10 redirects and a check on every hop.
+Opening one is a plain HTTPS request, not Chrome: `browser.ConfirmationHandler.Confirm` does the check, the click and the verdict for `internal/web/handlers_confirm.go` (one reply's link, or all waiting ones, a second apart). Links come from email, so only `https` pages on the broker's own domains are opened, with at most 10 redirects and a check on every hop. A page that says it worked moves the request to `link_opened`: the company has its confirmation, and its answer is still to come. Only a reply makes a request `confirmed`.
 
 ### Send flow
 1. Load `~/.outis/config.yaml` and resolve the active profile ([multi-profile.md](multi-profile.md)).
@@ -197,4 +197,4 @@ Opening one is a plain HTTPS request, not Chrome: `browser.ConfirmationHandler.C
 4. Cap the list at `options.daily_send_limit` per rolling 24h, counting sends from every profile that shares the SMTP account (`Config.MailboxProfileIDs`).
 5. `email.Batch` renders each email, sends it over SMTP, stores the result in SQLite tagged with the profile, paces the sends, and stops after three authentication failures in a row. Automatic cycles and the web "Send all" job both run on it.
 
-Brokers still inside their resend wait are skipped, per profile. The wait follows the latest request's pipeline stage (`history.MatchesFilter`): 31 days (`AwaitingWait`) when awaiting a reply or rejected, 180 days (`ConfirmedRecheck`, or `options.resend_after_days`) once `confirmed`, `no_data_held` or `form_filled`, and the 25-day `ResendCooldown` after a bounce. `ResendCooldown` itself still guards the paths with no pipeline to consult: account mail, the unrecorded-send journal, batch and MCP sends.
+Brokers still inside their resend wait are skipped, per profile. The wait follows the latest request's pipeline stage (`history.MatchesFilter`): 31 days (`AwaitingWait`) when awaiting a reply or rejected, 180 days (`ConfirmedRecheck`, or `options.resend_after_days`) once `confirmed`, `no_data_held`, `form_filled` or `link_opened`, and the 25-day `ResendCooldown` after a bounce. `ResendCooldown` itself still guards the paths with no pipeline to consult: account mail, the unrecorded-send journal, batch and MCP sends.

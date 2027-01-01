@@ -39,8 +39,8 @@ func (s *Server) openConfirmLink(profileID string, link history.StoredLink) (ok 
 	case rep.Undecided:
 		return false, fmt.Sprintf("%s: the page did not say whether it worked. Open the link yourself to check.", link.BrokerID)
 	case rep.Success:
-		_ = s.historyStore.UpdatePipelineStatus(profileID, link.BrokerID, history.PipelineConfirmed)
-		return true, fmt.Sprintf("%s: confirmed.", link.BrokerID)
+		_ = s.historyStore.MarkLinkOpened(profileID, link.BrokerID)
+		return true, fmt.Sprintf("%s: the link worked. Now the company has to answer.", link.BrokerID)
 	}
 	_ = s.historyStore.UpdatePipelineStatus(profileID, link.BrokerID, history.PipelineFailed)
 	return false, fmt.Sprintf("%s: %s.", link.BrokerID, rep.Status)
@@ -116,6 +116,6 @@ func (s *Server) handleAPIConfirmPending(w http.ResponseWriter, r *http.Request)
 		}
 		out += confirmAlert(done, msg)
 	}
-	summary := fmt.Sprintf("%d of %d confirmation links confirmed.", confirmed, len(links))
+	summary := fmt.Sprintf("%d of %d confirmation links worked.", confirmed, len(links))
 	writeFragment(w, http.StatusOK, confirmAlert(confirmed == len(links), summary)+out)
 }

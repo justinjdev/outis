@@ -115,7 +115,7 @@ func (s *Store) openConfirmations(profileID string, tasks []PendingTask) ([]Brok
 	}
 	open := make(map[string]time.Time, len(requests))
 	for _, r := range requests {
-		if PipelineRank(r.PipelineStatus) <= PipelineRank(PipelineAwaitingConfirmation) {
+		if r.PipelineStatus != PipelineLinkOpened && PipelineRank(r.PipelineStatus) <= PipelineRank(PipelineAwaitingConfirmation) {
 			open[r.BrokerID] = r.SentAt.Truncate(time.Second)
 		}
 	}

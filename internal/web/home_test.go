@@ -47,8 +47,8 @@ func inGroup(t *testing.T, page, id string) string {
 }
 
 // Filling in a company's form is not its answer, so "Done" must not say that it
-// deleted anything. Opening its confirmation link settles the request.
-func TestDoneOnAFormIsNotAConfirmation(t *testing.T) {
+// deleted anything. Neither is opening its confirmation link.
+func TestDoneIsNotAConfirmation(t *testing.T) {
 	s := lettersServer(t, smtptest.Start(t))
 	recent := time.Now().AddDate(0, 0, -5)
 	asked(t, s, "truth-now", recent, history.PipelineFormRequired)
@@ -72,7 +72,7 @@ func TestDoneOnAFormIsNotAConfirmation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id, want := range map[string]history.PipelineStatus{"truth-now": history.PipelineFormFilled, "infopay": history.PipelineConfirmed} {
+	for id, want := range map[string]history.PipelineStatus{"truth-now": history.PipelineFormFilled, "infopay": history.PipelineLinkOpened} {
 		if got := requests[id]; got.PipelineStatus != want || got.PipelineActor != "human" {
 			t.Errorf("%s: %s by %q, want %s", id, got.PipelineStatus, got.PipelineActor, want)
 		}
@@ -80,8 +80,11 @@ func TestDoneOnAFormIsNotAConfirmation(t *testing.T) {
 	if a, err := s.historyStore.GetActionItems("default"); err != nil || a.Total() != 0 {
 		t.Errorf("still to do: %+v %v", a, err)
 	}
-	if page := homePage(t, s); !strings.Contains(page, "You sent its form") {
-		t.Error("Home doesn't say that the form was sent")
+	page := homePage(t, s)
+	for _, want := range []string{"You sent its form", "You confirmed your request, now it has to answer"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("Home doesn't say %q", want)
+		}
 	}
 }
 

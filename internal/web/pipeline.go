@@ -97,7 +97,7 @@ func pipelineLabel(kind string) string {
 	labels := map[string]string{
 		"email_sent": "Email sent", "unconfirmed": "May have been sent", "awaiting_response": "Awaiting response", "form_required": "Form required",
 		"form_filled": "Form filled", "awaiting_captcha": "Awaiting CAPTCHA", "captcha_solved": "CAPTCHA solved",
-		"awaiting_confirmation": "Awaiting confirmation", "confirmed": "Confirmed", "success": "Deletion confirmed",
+		"awaiting_confirmation": "Awaiting confirmation", "link_opened": "Link opened", "confirmed": "Confirmed", "success": "Deletion confirmed",
 		"no_data_held": "No data held", "rejected": "Rejected", "failed": "Failed", "pending": "Processing",
 		"unknown": "Unknown", "bounced": "Bounced", "manual_form": "Form required", "form": "Form required",
 		"confirmation_required": "Confirmation required", "confirm": "Confirmation required", "confirmation": "Confirmation required",
