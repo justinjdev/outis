@@ -300,7 +300,7 @@ func TestBlockedIdentifiers(t *testing.T) {
 	for _, text := range []string{
 		"1980-02-03", "02/03/1980", "3.2.1980", "03 / 02 / 1980", "02\u201103\u20111980", "19800203", "02031980", "February 3rd, 1980", "3rd of February 1980",
 		"03-Feb-1980", "Feb 3 1980", "1980 Feb 3", "February\n3, 1980",
-		"DOB02/03/1980", "03/Feb/1980", "3 Feb '80", "3Feb1980", "February 1980", "02/1980", "٠٢/٠٣/١٩٨٠", "０２/０３/１９８０", "0\u03322/03/1980",
+		"02|03|1980", "Feb the 3rd, 1980", "DOB02/03/1980", "03/Feb/1980", "3 Feb '80", "3Feb1980", "February 1980", "02/1980", "٠٢/٠٣/١٩٨٠", "０２/０３/１９８０", "0\u03322/03/1980",
 		"X1234567", "x123 4567", "X-123-4567",
 		"38400000-8CF0-11BD-B23E-10B96E40000D", "384000008cf011bdb23e10b96e40000d", "38400000 8cf0 11bd b23e 10b96e40000d",
 	} {
@@ -312,6 +312,7 @@ func TestBlockedIdentifiers(t *testing.T) {
 		"DOB 02/03/1980", "D.O.B.: 3 Feb 1980", "Date of birth:\n1980-02-03", "My date of birth is February 3, 1980.", "Date of Birth (MM/DD/YYYY): 02/03/1980",
 		"**DOB:** 02/03/1980", "my birthday is February 3", "I was born on February 3, 1980", "I was born 3.2.1980", "born in Texas on 3 February 1980", "born in February 1980",
 		"date of birth (02/03/1980)", "02/03/1980 (date of birth)", "02/03/1980 is my date of birth", "I was born on\nFebruary 3, 1980", "DOB: 1980",
+		"SSN | 123456789", "SSN: 123  45  6789", "My SSN, as requested, is 123456789", "Date of birth: Sunday, February 3, 1980", "CPF: 123.456.789-09",
 		"Date of birth\n02/03/1980", "DOB: 02/1980", "DOB02/03/1980", "You asked for my date of birth. It is 02/03/1980.", "You asked for my date of birth, 02/03/1980.",
 		"I do not mind: DOB - 02/03/1980", "3 Feb '80 is my birthday",
 		"SSN: 123 - 45 - 6789", "SSN: 123/45/6789", "SSN123-45-6789", "SSN\n123456789", "You asked for my SSN. It is 123456789.", "SSN: 6789", "SSN: ١٢٣٤٥٦٧٨٩", "It is 123 - 45 - 6789",
@@ -332,7 +333,7 @@ func TestBlockedIdentifiers(t *testing.T) {
 		"You do not need my passport (case 1234567).", "My request ID number is 12345678.", "Case number: 2026-123456", "Your reference 123-456-7890", "Order 55-123-45-6789-1",
 		"Call me at +48 123 45 6780.", "My request of December 1, 2026", "My request of 2026-12-01", "section 541.051 of the Texas Business and Commerce Code", "Please do not ask for a driver's license again. 45 days are over.",
 		"My SSN is required by no law, and neither is form 12345.", "my ID number. Order 12345678", "I was born on a farm.", "Your letter of 31 December 2026, order 20261231", "I may be reached at 4 on May 12.",
-		"No passport - 541.055 bars it", "Under Social Security, 2026 rules apply", "My SSN is not needed under 1798.105.", "I will not send my SSN (1798.105 does not require it)", "I will not send my date of birth - 12/01/2026 was my request", "I will not send my date of birth\n12/01/2026",
+		"You do not need my SSN. That is 1798.105 in California.", "government ID: 541.052 gives 45 days", "No passport - 541.055 bars it", "Under Social Security, 2026 rules apply", "My SSN is not needed under 1798.105.", "I will not send my SSN (1798.105 does not require it)", "I will not send my date of birth - 12/01/2026 was my request", "I will not send my date of birth\n12/01/2026",
 		"Call 800 55 1234", "Call 800-55-1234", "My case is 11111111-2222-3333-4444-555555555555", "I will not send my SSN. My case number is 123456789.",
 		"I do not use an advertising ID.", "Under the Social Security Act of 1935", "I have no advertising ID, and the 45 days are over.", "ticket 384000008cf011bdb23e10b96e40000d",
 	} {
@@ -554,5 +555,63 @@ func TestAnsweringTheNewestEmailClosesTheDeadlineCard(t *testing.T) {
 	}
 	if r := w.review(card.ResponseID); r.State != history.AIDone {
 		t.Errorf("the card still offers a second answer: %+v", r)
+	}
+}
+
+// What is checked, shown, sent and kept is one text.
+func TestUnusualSpacesBecomePlainOnes(t *testing.T) {
+	w, id := byHand(t)
+	const typed, want = "One\u2009two\u200athree\u3000four\u00a0five  \t\r\n\tsix \nseven", "One two three four five\n\tsix\nseven"
+	plan, err := w.plan(id, typed)
+	if err != nil || plan.Text != want {
+		t.Fatalf("%q, %v", plan.Text, err)
+	}
+	if err := w.reply(id, typed); err != nil || w.sender.got[0].Body != want || w.review(id).Sent != want {
+		t.Errorf("%v, sent %q, kept %q", err, w.sender.got[0].Body, w.review(id).Sent)
+	}
+	w, id = byHand(t)
+	if _, err := w.plan(id, "broken \xff\u2009here"); err == nil {
+		t.Error("tidying hid a broken character")
+	}
+}
+
+// Claude gave up on these, so nobody knows whether they hold an extension.
+func TestNoDeadlineLetterAfterAnEmailClaudeCouldNotRead(t *testing.T) {
+	for name, body := range map[string]string{"three failures": "Hello there.", "no text": "> my own letter"} {
+		w := newWorld(t)
+		w.asked("acme", 60)
+		id := w.says("acme", body, time.Hour, Answer{})
+		w.claude.err = errors.New("Claude gave no usable answer")
+		for range maxTries {
+			_, _ = w.run()
+		}
+		if r := w.review(id); r.State != history.AIWaiting || r.Action != ActionYou {
+			t.Fatalf("%s: %+v", name, r)
+		}
+		if err := w.reply(id, "Hello"); err != nil {
+			t.Fatal(err)
+		}
+		w.now = w.now.Add(20 * 24 * time.Hour)
+		w.mustRun()
+		if len(w.sender.got) != 1 {
+			t.Errorf("%s: a deadline letter went out as well", name)
+		}
+	}
+}
+
+func TestALateAnswerHoldsTheRepeatToo(t *testing.T) {
+	for _, days := range []int{94, 96, 200} {
+		w := newWorld(t)
+		w.asked("acme", days)
+		id := w.says("acme", "Who are you?", time.Hour, Answer{})
+		if err := w.reply(id, "Hello"); err != nil {
+			t.Fatal(err)
+		}
+		for after, want := range map[int]int{0: 1, 2: 1, 30: 1, 32: 0} {
+			w.now = time.Now().AddDate(0, 0, after)
+			if got := w.holding(); len(got) != want {
+				t.Errorf("asked %d days ago, answered %d days ago: holding %v", days+after, after, got)
+			}
+		}
 	}
 }

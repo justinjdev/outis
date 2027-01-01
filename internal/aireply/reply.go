@@ -43,6 +43,7 @@ func draftSlot(responseID int64) string { return fmt.Sprintf("draft:%d", respons
 // nothing.
 func planReply(d Deps, p config.NamedProfile, responseID int64, text string, now time.Time) (*state, *planned, error) {
 	refuse := func(why string) (*state, *planned, error) { return nil, nil, errors.New(why) }
+	text = tidy(text)
 	if why := Blocked(p.Profile, text); why != "" {
 		return refuse(why)
 	}
@@ -151,6 +152,7 @@ func PlanReply(d Deps, p config.NamedProfile, responseID int64, text string, now
 	if err != nil {
 		return Reply{}, err
 	}
+	text = a.message.Body
 	r := Reply{To: a.message.To, From: a.message.From, Subject: a.message.Subject, Text: a.message.Body, Details: givenOut(p.Profile, text), Verified: !a.reply.Unverified}
 	if d.Cfg.AIReplies.Active() {
 		r.Warnings = warnings(d.Cfg, p.Profile, text, a.reply.EmailBody)
@@ -168,7 +170,7 @@ func SendReply(ctx context.Context, d Deps, p config.NamedProfile, responseID in
 	if err != nil {
 		return err
 	}
-	r := a.review
+	r, text := a.review, a.message.Body
 	final, err := s.send(ctx, r.BrokerID, draftSlot(responseID), a.message)
 	if err != nil && (!final || errors.Is(err, errNotTaken)) {
 		return err
@@ -200,6 +202,24 @@ func (s *state) closeDeadlineCard(answered history.BrokerResponse, responseID in
 	}
 	card.State, card.Reason = history.AIDone, "You answered its newest email instead."
 	return s.Store.SaveAIReview(card)
+}
+
+// tidy makes every space a plain one and ends lines at their last character.
+// Broken text stays as it is, for hiddenIn to refuse.
+func tidy(s string) string {
+	if !utf8.ValidString(s) {
+		return s
+	}
+	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimRight(strings.Map(func(r rune) rune {
+			if unicode.Is(unicode.Zs, r) {
+				return ' '
+			}
+			return r
+		}, line), " \t")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // hidden reports whether r can't be seen on a page, such as the marks that turn

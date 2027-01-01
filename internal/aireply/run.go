@@ -32,6 +32,13 @@ const (
 
 	// afterAnswer is how long the deadline letter waits once the person wrote.
 	afterAnswer = 14 * 24 * time.Hour
+	// holdAfterAnswer is how long the company then has before the whole request
+	// may go again: as long as after the request itself.
+	holdAfterAnswer = 31 * 24 * time.Hour
+
+	// Claude gave up on these emails, so nobody knows what they say.
+	summaryNoText     = "The email has no text of its own."
+	summaryUnreadable = "Claude could not read this reply."
 
 	// ActionOverdue marks the timer's own letter in the list of decisions. It
 	// answers no reply, so its row has the request's ID, negative.
@@ -214,7 +221,7 @@ func (s *state) readOne(ctx context.Context, r history.BrokerResponse, review *h
 	text := Hide(s.p.Profile, Clean(r.EmailBody))
 	if strings.TrimSpace(text) == "" {
 		review.State, review.Action = history.AIWaiting, ActionYou
-		review.Summary, review.Reason = "The email has no text of its own.", "The answer may be in an attachment or a picture."
+		review.Summary, review.Reason = summaryNoText, "The answer may be in an attachment or a picture."
 		return nil
 	}
 	a, usage, err := s.Asker.Ask(ctx, Question{Company: r.BrokerName, Subject: Hide(s.p.Profile, r.EmailSubject), Text: text, RequestDate: date, Allowed: allowedKinds(s.Cfg)})
@@ -229,7 +236,7 @@ func (s *state) readOne(ctx context.Context, r history.BrokerResponse, review *h
 		review.State = history.AIRetry
 		if review.Tries >= maxTries {
 			review.State, review.Action = history.AIWaiting, ActionYou
-			review.Summary, review.Reason = "Claude could not read this reply.", "It was tried three times."
+			review.Summary, review.Reason = summaryUnreadable, "It was tried three times."
 		}
 		return err
 	}
@@ -466,7 +473,7 @@ func (s *state) answered() (map[string]answered, error) {
 		a.waiting = a.waiting || r.State != history.AIDone && r.State != history.AISent && r.State != history.AILeft
 		a.appealed = slices.Contains(s.taken[r.BrokerID], slot(LetterAppeal, &req))
 		if slices.Contains(s.taken[r.BrokerID], draftSlot(r.ResponseID)) {
-			a.byHand, a.unread = true, a.unread || r.Action == ""
+			a.byHand, a.unread = true, a.unread || r.Action == "" || r.Summary == summaryNoText || r.Summary == summaryUnreadable
 			if r.UpdatedAt.After(a.lastHand) {
 				a.lastHand = r.UpdatedAt
 			}
@@ -525,7 +532,8 @@ func Holding(cfg *config.Config, store *history.Store, p config.NamedProfile, no
 	for id, a := range companies {
 		open := !slices.Contains([]history.PipelineStatus{history.PipelineConfirmed, history.PipelineNoData, history.PipelineFailed}, a.req.PipelineStatus)
 		letterDue := cfg.AIReplies.Active() && texasLetters(p.Profile, &a.req) && (Approved(cfg, LetterOverdue) || a.appealed)
-		if open && now.Sub(a.req.SentAt) < overdueAfterExtended && (letterDue || a.byHand) {
+		lawful := now.Sub(a.req.SentAt) < overdueAfterExtended && (letterDue || a.byHand)
+		if open && (lawful || a.byHand && now.Sub(a.lastHand) < holdAfterAnswer) {
 			out = append(out, id)
 		}
 	}

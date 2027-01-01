@@ -209,14 +209,17 @@ const (
 	dateGap   = `[\s\-/.,]*`
 	fullYear  = `(?:19|20)\d\d\b`
 	anyDate   = `(?:\d{1,4} ?[/.\-] ?\d{1,2} ?[/.\-] ?\d{1,4}\b|\d{8}\b|\d{1,2} \d{1,2} ` + fullYear + `|\d{1,2} ?[/.\-] ?` + fullYear +
-		`|(?:(?:19|20)\d\d )?` + monthName + dateGap + dayNumber + `\b|` + monthName + dateGap + fullYear +
+		`|(?:(?:19|20)\d\d )?` + monthName + dateGap + `(?:the )?` + dayNumber + `\b|` + monthName + dateGap + fullYear +
 		`|` + dayNumber + dateGap + `(?:of )?` + monthName + `(?:\b|\d)(?:` + dateGap + `'?\d{2,4}\b)?)`
 
 	// what may stand between a label and its value
-	marks     = `[\s*_"']*`
+	marks     = `[\s*_"'|]*`
+	lineMarks = `[ \t*_"'|]*`
+	aside     = `(?:,[^,.;\n\d]{1,40},\s*(?:is|was)\b\s*)?`
+	theDay    = `(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+)?(?:the )?`
 	bracketed = `(?: ?\([^)\n]{0,30}\))?`
 	pointing  = `(?:[.,;!]?\s*(?:(?:it|that|this|which|here|mine)\s+(?:is|was)|it's|is|was|are|ends? (?:in|with)|ending(?: in| with)?|last (?:four|4)(?: digits)?)\b(?:\s+on\b)?[\s:]*)*`
-	joined    = `(?P<link>` + marks + `(?:[:=#]|[,\-]+|\()?` + marks + pointing + `)`
+	joined    = `(?P<link>` + aside + marks + `(?:[:=#]|[,\-]+|\()?` + marks + pointing + `)`
 
 	birthLabel = `\b(?:d\.?o\.?b\.?|date[ \-]of[ \-]birth|birth[ \-]?date|birthday)`
 	ssnLabel   = `\b(?:ssn|social security|social insurance|itin|(?-i:TIN|SIN))`
@@ -227,7 +230,7 @@ const (
 
 	idWords = `(?: ?(?:(?:card|number|num|no|nr|code)\.?|#))*`
 	idValue = `(?P<value>(?:(?-i:[A-Z]{1,3})[ \-]|[a-z]{0,3})\d(?:[ .\-]?\d|[a-z]{1,2}\d){4,})`
-	idGap   = `(?: ?[.\-/] ?|\s)`
+	idGap   = `(?:\s{0,3}[.\-/]\s{0,3}|\s{1,3})`
 	nine    = `(?:\d{9}|\d{3}` + idGap + `\d{2}` + idGap + `\d{4}|\d{3}` + idGap + `\d{3}` + idGap + `\d{3}|\d{5}` + idGap + `\d{4})\b`
 	masks   = `(?:[x*#]{2,3}[ \-]*){0,2}`
 )
@@ -252,7 +255,8 @@ func (l labelled) in(text string) bool {
 		}
 		joint := text[m[2*link]:m[2*link+1]]
 		loosely := strings.ContainsAny(joint, ",-(\n") && !strings.ContainsAny(joint, ":=") && !strings.ContainsFunc(joint, unicode.IsLetter)
-		if !loosely || !l.stray(text[:m[0]], text[m[2*value]:m[2*value+1]], text[m[1]:]) {
+		found, after := text[m[2*value]:m[2*value+1]], text[m[1]:]
+		if !section.MatchString(found+after) && (!loosely || !l.stray(text[:m[0]], found, after)) {
 			return true
 		}
 	}
@@ -263,7 +267,7 @@ var (
 	refusing    = regexp.MustCompile(`(?i)\b(?:no|not|never|without|cannot|refuse|decline|\w+n't)\b`)
 	sentenceEnd = regexp.MustCompile(`[.!?]\s|\n\s*\n`)
 	yearIn      = regexp.MustCompile(`(?:19|20)\d\d`)
-	section     = regexp.MustCompile(`^\d{3,4}\.\d{2,4}\b`)
+	section     = regexp.MustCompile(`^\d{3,4}\.\d{2,4}(?:$|[^\d.\-/]|[.\-/](?:$|\D))`) // of a law, such as 541.052
 	followed    = regexp.MustCompile(`^[.\-/]\d`)
 )
 
@@ -289,16 +293,16 @@ func strayDate(before, value, _ string) bool {
 
 func strayNumber(before, value, after string) bool {
 	is, _ := recent(value)
-	return section.MatchString(value) || followed.MatchString(after) || is && (len(value) == 4 || strings.Count(value, "-") == 2) ||
+	return followed.MatchString(after) || is && (len(value) == 4 || strings.Count(value, "-") == 2) ||
 		refused(before) && !strings.ContainsFunc(value, unicode.IsLetter)
 }
 
 var (
 	labelledBirth = []labelled{
-		label(birthLabel+bracketed+`(?P<link>[ \t*_"']*(?:[:=]\s*|[,\-]+ ?|\( ?)?[ \t*_"']*`+pointing+`)(?:the )?(?P<value>`+anyDate+`|`+fullYear+`)`, strayDate),
-		label(`^[ \t*_\-"']*(?:my )?`+birthLabel+`(?P<link>[ \t*_"']*\n\s*)(?P<value>`+anyDate+`)`, strayDate),
+		label(birthLabel+bracketed+`(?P<link>`+aside+lineMarks+`(?:[:=]\s*|[,\-]+ ?|\( ?)?`+lineMarks+pointing+`)`+theDay+`(?P<value>`+anyDate+`|`+fullYear+`)`, strayDate),
+		label(`^[ \t*_\-"']*(?:my )?`+birthLabel+`(?P<link>`+lineMarks+`\n\s*)`+theDay+`(?P<value>`+anyDate+`)`, strayDate),
 		label(`(?P<value>`+anyDate+`),?(?P<link> ?\( ?| (?:is|was) )(?:my )?`+birthLabel, strayDate),
-		label(`\bborn\b(?: ?[:,\-] ?| )(?:(?:in|at) [^.\n\d]{1,40} )?(?:(?:on|in)\s+)?(?:the )?`+anyDate, nil),
+		label(`\bborn\b(?: ?[:,\-] ?| )(?:(?:in|at) [^.\n\d]{1,40} )?(?:(?:on|in)\s+)?`+theDay+anyDate, nil),
 	}
 	labelledID = []labelled{
 		label(ssnLabel+idWords+bracketed+joined+masks+nine, nil),
@@ -360,10 +364,10 @@ func birthSpellings(date string) []*regexp.Regexp {
 	y, m, d := fmt.Sprint(at.Year()), fmt.Sprintf("0?%d", int(at.Month())), fmt.Sprintf("0?%d", at.Day())
 	month := at.Month().String()
 	name, day, year := `(?:`+month+`|`+month[:3]+`t?)`, d+`(?:st|nd|rd|th)?`, fmt.Sprintf(`(?:%s|%02d)`, y, at.Year()%100)
-	const sep, gap = `\s*[/.,\- ]\s*`, `[\s.,\-/']*`
+	const sep, gap = `\s*[/.,\-| ]\s*`, `[\s.,\-/']*`
 	var out []*regexp.Regexp
 	for _, form := range []string{y + sep + m + sep + d, m + sep + d + sep + y, d + sep + m + sep + y, at.Format("20060102"), at.Format("01022006"), at.Format("02012006"),
-		name + gap + day + gap + `(?:of )?` + year, day + gap + `(?:of )?` + name + gap + year, y + gap + name + gap + day, name + gap + `(?:of )?` + y, m + ` ?[/.\-] ?` + y} {
+		name + gap + `(?:the )?` + day + gap + `(?:of )?` + year, day + gap + `(?:of )?` + name + gap + year, y + gap + name + gap + day, name + gap + `(?:of )?` + y, m + ` ?[/.\-] ?` + y} {
 		out = append(out, regexp.MustCompile(`(?i)`+form))
 	}
 	return out
