@@ -1,0 +1,111 @@
+name: Release
+
+# Pushing a tag outis-vVERSION tests that commit, builds the files and puts them
+# in a draft release. A person publishes the draft: docs/outis-release.md.
+# Started by hand it does the same for 0.0.0 and stops before the draft.
+on:
+  push:
+    tags: ["outis-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Tag and notes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # is the commit on outis?
+
+      - id: version
+        run: |
+          version=0.0.0
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            version=${GITHUB_REF_NAME#outis-v}
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$GITHUB_REF_NAME is not outis-vX.Y.Z"; exit 1; }
+            git merge-base --is-ancestor HEAD origin/outis || { echo "::error::This commit is not on outis"; exit 1; }
+            [ -s "docs/releases/outis-$version.md" ] || { echo "::error::docs/releases/outis-$version.md is missing"; exit 1; }
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  tests:
+    name: Tests
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  proxmox:
+    name: Proxmox
+    needs: check
+    uses: ./.github/workflows/proxmox.yml
+
+  # Runs the repository's code, so it gets no permission to write anything.
+  build:
+    name: Build
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The latest 1.26 patch, the one govulncheck scans with. No cache: nothing
+      # another run left behind gets into a release.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.26"
+          check-latest: true
+          cache: false
+
+      - env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: ./scripts/release.sh "$VERSION"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist/release
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    name: Draft release
+    if: github.event_name == 'push'
+    needs: [check, tests, proxmox, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the draft
+      id-token: write # the three for the attestation
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist/release
+
+      - run: cd dist/release && sha256sum -c SHA256SUMS
+
+      - uses: actions/attest@v4
+        with:
+          subject-path: dist/release/*
+
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/release/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "Outis $VERSION" --notes-file "docs/releases/outis-$VERSION.md"

@@ -85,7 +85,7 @@ It shows what it will make and asks first: a small unprivileged Debian container
 - **Claude.** Claude on your own computer can work with this Outis too, once you turn it on: [docs/mcp.md](docs/mcp.md#outis-in-a-proxmox-container). While it is on, the container answers SSH on port 22, for that one key only.
 - **Backups.** A backup of the container holds your details and your mail password, so keep it as safe as you would those.
 
-It needs Proxmox VE 8 or 9. Each [release](https://github.com/justinjdev/outis/releases) also works on any other Debian or Ubuntu server: unpack the file for your processor and run `sudo ./outis/install.sh`.
+It needs Proxmox VE 8 or 9. Each [release](https://github.com/justinjdev/outis/releases) also works on any other Debian or Ubuntu server: unpack the file for your processor and run `sudo ./outis/install.sh`. [How to check a download](docs/security.md#verify-a-download).
 
 ## Run it on your own computer
 

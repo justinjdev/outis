@@ -20,7 +20,7 @@ The letter carries your name, email address and the date, and each of these when
 
 ## Verify a download
 
-Each [release](https://github.com/justinjdev/outis/releases) has a `SHA256SUMS` file. Download it next to the archive and run `shasum -a 256 -c SHA256SUMS --ignore-missing`. It shows that the file arrived intact, not who built it. The programs in the `.mcpb` files are not signed by a known developer either, so macOS and Windows may warn about them ([mcp.md](mcp.md#the-claude-desktop-app)).
+Each [release](https://github.com/justinjdev/outis/releases) has a `SHA256SUMS` file. Download it next to the archive and run `shasum -a 256 -c SHA256SUMS --ignore-missing`. It shows that the file arrived intact, not who built it. For releases after 0.3.0, `gh attestation verify FILE --repo justinjdev/outis` (with the [GitHub CLI](https://cli.github.com)) also shows that this repository's release workflow built it, and from which commit. The programs in the `.mcpb` files are not signed by a known developer either, so macOS and Windows may warn about them ([mcp.md](mcp.md#the-claude-desktop-app)).
 
 ## What is stored
 

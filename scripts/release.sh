@@ -3,20 +3,12 @@
 # SPDX-License-Identifier: MIT
 #
 # Builds the files of an Outis release into dist/release:
-#   ./scripts/release.sh 0.2.0            only builds
-#   ./scripts/release.sh 0.2.0 publish    also tags the commit and publishes it
-# The steps before publishing are in docs/outis-release.md.
+#   ./scripts/release.sh 0.2.0
+# .github/workflows/release.yml runs it for a tag: docs/outis-release.md.
 set -eu
 cd "$(dirname "$0")/.."
-version=${1:?"usage: scripts/release.sh VERSION [publish]"}
-tag=outis-v$version # v* tags are Delistd's, from before the fork
+version=${1:?"usage: scripts/release.sh VERSION"}
 out=dist/release
-
-if [ "${2:-}" = publish ]; then
-	[ -z "$(git status --porcelain)" ] || { echo "Commit your changes first." >&2; exit 1; }
-	git fetch -q origin outis
-	[ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ] || { echo "Push this commit to outis first." >&2; exit 1; }
-fi
 
 rm -rf "$out"
 mkdir -p "$out"
@@ -46,8 +38,3 @@ done
 cp scripts/proxmox.sh "$out/"
 (cd "$out" && shasum -a 256 -- *.tar.gz *.mcpb proxmox.sh > SHA256SUMS)
 echo "Built $out"
-
-if [ "${2:-}" = publish ]; then
-	gh release create "$tag" "$out"/* --repo justinjdev/outis --target "$(git rev-parse HEAD)" \
-		--title "Outis $version" --notes-file "docs/releases/outis-$version.md" --latest
-fi

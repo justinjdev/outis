@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+  workflow_call: # release.yml, which runs every job but commit-lint
 
 # No paths-ignore: a filtered-out run never reports required-checks-passed,
 # which the ruleset requires, so the PR could never merge. The `changes` job
@@ -38,6 +39,10 @@ jobs:
 
       - id: diff
         run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            printf '%s=true\n' code platform workflows | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
           files=$(git diff --name-only HEAD^1 HEAD) || files=".github/workflows/ci.yml"
           [ -n "$files" ] || files=".github/workflows/ci.yml"
           hit() { grep -qE "$1" <<<"$files" && echo true || echo false; }
@@ -135,7 +140,7 @@ jobs:
 
       - name: Coverage gate
         env:
-          BASE_REF: ${{ github.base_ref }}
+          BASE_REF: ${{ github.base_ref || 'outis' }}
         run: go run ./scripts/covgate -profile coverage.out -base "origin/${BASE_REF}" -project-min 92 -patch-min 80
 
   # axe-core (WCAG 2.2 A/AA, light and dark) over the web UI
