@@ -30,7 +30,7 @@ Entries live in `data/brokers.yaml` (and the smaller `data/brokers-verified.yaml
    go test ./internal/broker
    ```
    `TestEmbeddedListsCanonical` fails until the YAML matches what `yaml.Marshal` writes. `TestEmbeddedBrokerDataValid` and `TestEmbeddedVerifiedDataValid` run the structure checks (ids unique, regions, emails, URLs, entry count).
-5. Count claim: `grep -c '^    - id:' data/brokers.yaml`. The public "1,400+" claim must stay true ([auditing.md](auditing.md#the-public-count-claim)).
+5. Count claim: `grep -c '^    - id:' data/brokers.yaml`. The public "1,600+" claim must stay true ([auditing.md](auditing.md#the-public-count-claim)).
 6. Commit: `fix(brokers): ...` or `chore(brokers): ...`, one entry's worth per commit where practical.
 
 Acting on a broker's reply is the same edit, chosen by reply type: [broker-replies.md](broker-replies.md).

@@ -8,7 +8,7 @@
 
 ## What it does
 
-Data brokers are companies that collect, share or sell personal data: people-search sites, marketing and advertising firms, background checks, finance data. Outis knows about 1,400 of them and can write to around 800 for someone in the US, from your own email account. Home shows an eye that goes dark as they confirm you are gone.
+Data brokers are companies that collect, share or sell personal data: people-search sites, marketing and advertising firms, background checks, finance data. Outis knows over 1,600 of them and can write to around 800 for someone in the US, from your own email account. Home shows an eye that goes dark as they confirm you are gone.
 
 It treats two groups differently:
 

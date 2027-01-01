@@ -16,7 +16,7 @@ go run golang.org/x/vuln/cmd/govulncheck@latest ./...    # known CVEs in reachab
 
 ## The public count claim
 
-The README and the web setup page say the list has "1,400+" brokers. Keep it true:
+The README and the web setup page say the list has "1,600+" brokers. Keep it true:
 
 ```bash
 grep -c '^    - id:' data/brokers.yaml                          # total entries
@@ -25,13 +25,13 @@ grep -c '^      countries:' data/brokers.yaml                   # scoped to a co
 
 "Over 800" brokers emailed (README) is how many are in scope for one profile with the whole list.
 
-`TestPublicBrokerCounts` checks these rounded claims for every country, plus "1,400+" listed, "over 200" forms and "over 300" verified. If it fails, fix the list or lower the claim everywhere above. It prints the current range (802 to 851 emailed on 2026-12-29):
+`TestPublicBrokerCounts` checks these rounded claims for every country, plus "1,600+" listed, "over 200" forms and "over 300" verified. If it fails, fix the list or lower the claim everywhere above. It prints the current range (809 to 858 emailed on 2027-01-01):
 
 ```bash
 go test ./cmd/outis -run TestPublicBrokerCounts -v
 ```
 
-On 2027-01-01 the list has 1,657 entries: 1,096 with an email address, 561 without (531 of those with an `opt_out_url`, 254 of them `device-id-only`; 30 with neither), and 352 scoped by `countries:`. `data/brokers-verified.yaml` has 344, `data/authorities.yaml` 61 and `data/social.yaml` 1,589 services. If a prune takes the total below 1,400, lower the claim in the README, the setup page template and `AGENTS.md` in the same change. No test checks the exact figures.
+On 2027-01-01 the list has 1,657 entries: 1,096 with an email address, 561 without (531 of those with an `opt_out_url`, 253 of them `device-id-only`; 30 with neither), and 352 scoped by `countries:`. `data/brokers-verified.yaml` has 344, `data/authorities.yaml` 61 and `data/social.yaml` 1,589 services. If a prune takes the total below 1,600, lower the claim in the README, the setup page template and `AGENTS.md` in the same change. No test checks the exact figures.
 
 ## Country scope
 

@@ -67,4 +67,4 @@ remembering.
 
 - **Dated notes**: `notes: '<summary> (YYYY-MM-DD): <detail, quoting the reply where useful>'`. Append to an existing note rather than replacing its history.
 - **Commits**: one entry's worth of change per commit where practical, scoped `fix(brokers):` or `chore(brokers):`. Conventional Commits.
-- **Count floor**: after any add/remove, run `grep -c '^    - id:' data/brokers.yaml`. `README.md`, `docs/architecture.md` and the web setup page claim "1,400+": keep the true count at or above 1,400 or fix them all ([auditing.md](auditing.md#the-public-count-claim)). `internal/broker` CI also fails below `MinSaneBrokerCount` (200).
+- **Count floor**: after any add/remove, run `grep -c '^    - id:' data/brokers.yaml`. `README.md`, `docs/architecture.md` and the web setup page claim "1,600+": keep the true count at or above 1,600 or fix them all ([auditing.md](auditing.md#the-public-count-claim)). `internal/broker` CI also fails below `MinSaneBrokerCount` (200).
