@@ -83,6 +83,8 @@ The box is shown and answered by the chat app. A chat app set up to answer such 
 
 The tools run in the Outis you have open, which listens for them on `claude.sock` in its data folder and on no network port. Any program running as your user can connect to it and answer its questions as a chat app does, just as it could read your files. See [mcp.md](mcp.md).
 
+The Proxmox container is the one exception, and only if you turn it on: it then answers SSH on port 22 in your network, for one key that can only run `outis mcp`. Whoever has that private key can use every tool, so keep it like a password ([mcp.md](mcp.md#outis-in-a-proxmox-container)).
+
 ## Reporting a problem
 
 Open a GitHub issue. Never paste a password or token.

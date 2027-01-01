@@ -73,7 +73,7 @@ The first plan had `outis mcp` do the work itself, as a second Outis beside the 
 
 - **The running Outis holds Claude's tools.** They share its history, its running sends, its passphrase and its schedule. A send you approved goes on when Claude closes, and shows on the web pages as it happens.
 - **`outis mcp` only passes messages** between Claude and the running Outis. It sends no mail and opens no history.
-- **The connection is a socket file, `claude.sock`, in Outis's own data folder**, readable by your user account only. No network port is opened. Whoever can reach it can already read the settings and history beside it, so it gives nobody new access.
+- **The connection is a socket file, `claude.sock`, in Outis's own data folder**, readable by your user account only. No network port is opened, except SSH on port 22 of the Proxmox container once the person turns Claude access on there. Whoever can reach it can already read the settings and history beside it, so it gives nobody new access.
 - **Outis must be running**: the app on your computer, or the Proxmox container or Docker. If it isn't, each tool says so and how to start it, and works again once it runs, without restarting Claude.
 - Several Claude windows can connect at once. Each has its own batch and approvals. The mail lock and the one running send per profile are shared, as with two browser tabs.
 - `--demo` stays a program of its own with made-up data.

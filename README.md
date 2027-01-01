@@ -82,6 +82,7 @@ It shows what it will make and asks first: a small unprivileged Debian container
 - **Update.** Paste the same line again. Your data stays.
 - **Forgot the password.** In the same shell: `pct exec NUMBER -- /usr/local/bin/outis reset-login`, with the number of the container.
 - **Other settings.** Put them in front of the line: `OUTIS_STORAGE=local-zfs`, `OUTIS_BRIDGE=vmbr1`, `OUTIS_ID=120`, `OUTIS_NAME=outis`.
+- **Claude.** Claude on your own computer can work with this Outis too, once you turn it on: [docs/mcp.md](docs/mcp.md#outis-in-a-proxmox-container). While it is on, the container answers SSH on port 22, for that one key only.
 - **Backups.** A backup of the container holds your details and your mail password, so keep it as safe as you would those.
 
 It needs Proxmox VE 8 or 9. Each [release](https://github.com/justinjdev/outis/releases) also works on any other Debian or Ubuntu server: unpack the file for your processor and run `sudo ./outis/install.sh`.

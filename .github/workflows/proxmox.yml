@@ -8,11 +8,15 @@ on:
       - scripts/install.sh
       - scripts/proxmox.sh
       - scripts/release.sh
+      - scripts/mcpb.sh
       - scripts/proxmox-check/**
       - .github/workflows/proxmox.yml
       - internal/web/login.go
       - internal/web/https.go
       - cmd/outis/serve.go
+      - cmd/outis/mcp.go
+      - cmd/outis/link*.go
+      - cmd/outis/bridge.go
   workflow_dispatch:
 
 permissions:
@@ -33,7 +37,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: shellcheck scripts/install.sh scripts/proxmox.sh scripts/release.sh scripts/proxmox-check/check.sh scripts/proxmox-check/bin/*
+      - run: shellcheck scripts/install.sh scripts/proxmox.sh scripts/release.sh scripts/mcpb.sh scripts/proxmox-check/check.sh scripts/proxmox-check/bin/*
       - run: ./scripts/release.sh 0.0.0
       - name: Set up LXD
         run: |
