@@ -27,7 +27,8 @@ internal/
   accountmail/     account deletion emails: compose, send, 25-day cooldown, reply matching to the account
   complaint/       Art. 77 complaint letters, one embedded template per language (authority code -> language map in complaint.go)
   schedule/        unattended cycles: shared lock, state file, launchd/systemd install
-  mcpserver/       profile-scoped MCP tools, reviewed batches, persistent browser sessions
+  mcpserver/       the assistant's tools by area (tools_*.go), the one approval path (approve.go, box.go),
+                   batches and their browser sessions
   env/             environment variables, under the new and the old name
   template/        email template rendering (templates/: gdpr, ukgdpr, ccpa, cpa, generic, gdpr.<lang>, lgpd, lfpdppp, lpdp, popia, appi, pipa, kvkk, fz152, pipl, pdpatw, pdpams, uupdp, pdplvn, pdplsa, pdplae)
   web/             server.go + routes.go; handlers_*.go by resource; pages*.go build page
@@ -38,6 +39,7 @@ data/              brokers.yaml (1,642 entries on 2026-12-29: 1,088 with an emai
                    by country; embedded via embed.go), brokers-verified.yaml (344), authorities.yaml (61),
                    social.yaml (account deletion checklist, 1,589 services)
 scripts/           brokercheck (checks the broker lists), covgate (CI coverage gate), import-registries, release.sh,
+                   mcpb.sh (the extension for the Claude desktop app),
                    a11y/ (axe scan)
 docs/              reference docs
 ```
@@ -60,11 +62,17 @@ hand, and the history last. `outis mcp` is `cmd/outis/bridge.go`, which passes l
 client and the socket. It repeats the client's opening messages when Outis comes
 back, answers from `mcpserver.NewAbsent` while there is none, and never sends a
 request twice. Only `--demo` runs the tools in its own process. The client supplies the AI.
-`begin_batch` and `retry_action` work only after a person approves a stored
-preview (`batch_approvals`: single use, expiring, bound to the preview's digest)
-on the web UI's Automation page; the server then
-enforces the resulting profile/task/broker scope. Changing settings invalidates
-that scope.
+Every tool that sends, or that changes something beyond making Outis send or tell
+less, goes through `approveAndRun` in `approve.go`. The tool's `plan` works out what
+would happen; a person says yes to exactly that, in a box the client shows (when it
+can, and the question fits in 3 lines) or on the web UI's Automation page; and only
+then the function `plan` returned runs. Approvals are rows in `batch_approvals`:
+single use, 15 minutes, bound to a digest of everything shown and of what it depends
+on. `send_email` and the browser tools work only inside a batch started that way, and
+changing settings ends the batch. Changes that send or tell less are free:
+`config.RuleFor` decides, and a setting it doesn't know asks. The Settings card that
+says how to connect is `internal/web/handlers_claude.go`; `Server.ClaudeLink` tells it
+whether the socket is open.
 
 Browser tools use `internal/browser/automation.go`, retaining Chrome between
 calls and referencing controls from fresh snapshots in an isolated JavaScript

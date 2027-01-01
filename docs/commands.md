@@ -17,7 +17,7 @@ go test ./...                   # test
 | `serve [-p 8080] [--listen 127.0.0.1] [--https] [--redirect-port 80] [--allowed-hosts host1,host2]` | The web app with choices for a server. `--listen` and `--allowed-hosts` (also `OUTIS_ALLOWED_HOSTS`; `*` allows any host) are for containers and home networks. Any address but loopback turns on the login, and `--https` encrypts with a certificate of its own ([security.md](security.md#the-web-ui)) |
 | `auto` | Runs one automatic cycle and exits. The schedule set up in Settings starts it; `--once` is accepted and changes nothing |
 | `reset-login` | Forgets the web app's password and prints a one-time code for choosing a new one. Logs every device out |
-| `mcp [--demo] [--profile id] [--headless] [--chrome-path p]` | A local server for an AI assistant (experimental). A person approves its batches on the Automation page ([mcp.md](mcp.md)) |
+| `mcp [--demo] [--profile id] [--headless] [--chrome-path p]` | Connects an AI assistant, which starts it, to the Outis that is running (experimental). It does no work itself. What needs your yes is asked in a box in the chat or on the Automation page ([mcp.md](mcp.md)). `--demo` works without a running Outis, on made-up data; `--chrome-path` only goes with it |
 | `healthcheck [-p 8080] [--https]` | Exits 0 if the web app on this computer answers. For containers; hidden from `--help` |
 
 The names from before the rename still work for environment variables: `DELISTD_ALLOWED_HOSTS` counts when `OUTIS_ALLOWED_HOSTS` is not set, and so on.

@@ -10,9 +10,9 @@ tool_timeout_sec = 60
 default_tools_approval_mode = "prompt"
 
 # The tools that send mail, click in a browser, start a batch or release a
-# retry always ask here. begin_batch and retry_action also need your approval in
-# Outis's web app, on the Automation page; send_email and browser_action
-# do not, so this prompt is their only check outside the batch you approved.
+# retry always ask here. For begin_batch and retry_action Outis also asks you
+# itself, in a box or on its Automation page; for send_email and browser_action
+# it does not, so this prompt is their only check beyond the batch you approved.
 [mcp_servers.outis.tools.send_email]
 approval_mode = "prompt"
 
@@ -40,4 +40,4 @@ approval_mode = "approve"
 
 # To try fictional data first, change args to ["mcp", "--demo"].
 # With multiple profiles, use args = ["mcp", "--profile", "your-profile-id"].
-# If Chrome is not on PATH, add "--chrome-path", "/absolute/path/to/chrome".
+# With --demo, if Chrome is not on PATH, add "--chrome-path", "/absolute/path/to/chrome".

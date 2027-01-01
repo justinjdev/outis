@@ -21,7 +21,7 @@ It treats two groups differently:
 
 Nobody can tell which brokers have you, so many will answer that they hold nothing.
 
-- It has no servers and no account. Your details leave your computer only in the emails it sends for you. If you turn on AI replies, the text of companies' answers also goes to Anthropic, with the details in your profile taken out first.
+- It has no servers and no account. Your details leave your computer only in the emails it sends for you. If you turn on AI replies, the text of companies' answers also goes to Anthropic, with the details in your profile taken out first. If you [use it from Claude](#use-it-from-claude), what Claude reads goes to Anthropic too, with your details in it.
 - If you live in one of the 23 US states below, your letters cite that state's own privacy law. In any other state they ask for the same things under whichever laws apply.
   - California, Colorado, Connecticut, Delaware, Indiana, Iowa, Kentucky, Maryland, Minnesota, Montana, Nebraska, Nevada, New Hampshire, New Jersey, Oregon, Rhode Island, Tennessee, Texas, Utah and Virginia.
   - Louisiana and Oklahoma from January 1, 2027, and Alabama from May 1, 2027, when their laws start.
@@ -47,6 +47,18 @@ Claude only sorts and drafts. Outis's own rules decide what is sent: only to the
 **Privacy.** Anthropic receives the text and subject of each reply, the company's name, the date of your request and which kinds of details you allow, and keeps them for 30 days. Outis first replaces your name, emails, phones, addresses and birth date with labels. It can't catch something about you that is not in your profile.
 
 In a test with 60 made-up replies Claude sorted 59 as a person would, and none of the 10 written to trick it worked. It has not been tried with real companies yet, so look through its list now and then.
+
+## Use it from Claude
+
+*Experimental.* If you would rather ask than click, connect Claude Code or the Claude desktop app and say "What needs me in Outis?" or "Show me the letters". Claude can help you set up, read the letters and replies to you, draft answers, and send or change things. The web pages keep working beside it, on the same data.
+
+**Settings**, "Use Outis from Claude", has the line to paste for Claude Code and says where to get the extension for the desktop app. Outis has to be running.
+
+- **You decide.** Outis itself asks you before anything is sent and before a change that would send more or tell companies more, in a box in the chat or on its Automation page. Claude can't answer for you. If you set Claude to answer such questions by itself, you give that up. An assistant that may run commands on your computer can also get around it.
+- **Privacy.** What Claude reads goes to Anthropic under your own Claude account: your profile, the letters and the companies' replies. Unlike with AI replies, your details are not taken out first.
+- **Passwords** stay out of the chat. You enter them on Outis's own pages.
+
+[docs/mcp.md](docs/mcp.md) explains it, and [docs/ai-assistants.md](docs/ai-assistants.md) has the risks in full.
 
 ## What it does not do
 

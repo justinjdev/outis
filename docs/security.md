@@ -10,7 +10,7 @@ What Outis stores, what leaves your machine, and which checks stand between untr
 | The brokers | The request: your name and the details you entered. Forms and confirmation links open on the broker's own site | Sending, and when you or an approved assistant batch open a form or link |
 | GitHub | A conditional download of the public `brokers.yaml`; none of your details | Only when you press the update button in Settings, Broker List |
 | Anthropic (`api.anthropic.com`) | The subject and text of a company's reply, with the details in your profile replaced by labels and the quoted copy of your letter cut off; the company's name; the date of your request; which kinds of details you allow. Never attachments, passwords or your profile. Anthropic keeps it for 30 days | Only with AI replies turned on (Settings) and your own API key saved: once per new reply, after a mailbox check |
-| Your AI agent | What the MCP tools return | Only while you have an assistant connected through `outis mcp`. What it may send or change needs your yes |
+| The company behind your AI assistant: Anthropic for Claude, under your own Claude account | What the assistant reads through `outis mcp`, with your details in it: your profile, the letters in full, settings, companies' replies and the conversation, mail that matched no company, and the pages and screenshots of forms it opens. Never passwords, keys or advertising IDs. The list is in [ai-assistants.md](ai-assistants.md#what-leaves-your-machine) | Only when you connected an assistant, and only what it asks for |
 
 There is no account, sync or telemetry. The project never receives anything.
 
@@ -20,7 +20,7 @@ The letter carries your name, email address and the date, and each of these when
 
 ## Verify a download
 
-Each [release](https://github.com/justinjdev/outis/releases) has a `SHA256SUMS` file. Download it next to the archive and run `shasum -a 256 -c SHA256SUMS --ignore-missing`. It shows that the file arrived intact, not who built it.
+Each [release](https://github.com/justinjdev/outis/releases) has a `SHA256SUMS` file. Download it next to the archive and run `shasum -a 256 -c SHA256SUMS --ignore-missing`. It shows that the file arrived intact, not who built it. The programs in the `.mcpb` files are not signed by a known developer either, so macOS and Windows may warn about them ([mcp.md](mcp.md#the-claude-desktop-app)).
 
 ## What is stored
 
@@ -30,7 +30,8 @@ Everything is under `~/.outis` (or the directory in `--config`):
 - `history.db` (SQLite): requests, replies, tasks, pipeline stage, account checklist marks, the account emails you sent and your "still listed?" checks, and what Claude made of each reply (summary, quoted sentence, draft, cost), per profile. Account marks and listing checks live here and never in the config, because they show where you have accounts or where your data is.
 - `brokers.yaml`, `brokers.local.yaml`, `dead-emails.yaml`, `brokers.stamp`, `brokers.etag`: the downloaded list, your own entries, cleared addresses and update bookkeeping.
 - `auto.lock`, `auto-state.json`, `auto.log`: unattended cycles.
-- `claude.sock`: where AI assistants reach the running Outis, mode 0600. It exists only while Outis runs.
+- `claude.sock`: where AI assistants reach the running Outis, mode 0600. Outis makes it when it starts and removes it when it closes.
+- `assistant-changes.log`, mode 0600: the newest 300 saves an assistant made, with the time, its name and each setting before and after. For your details and your own letter only the name of the field.
 
 Settings, Danger Zone, "Clear selected data" deletes history and checklist data.
 
@@ -47,7 +48,7 @@ Settings, Danger Zone, "Clear selected data" deletes history and checklist data.
 - The login is made for a home network. Do not open the port to the internet.
 - The `Host` header must be loopback or listed in `--allowed-hosts` (or `OUTIS_ALLOWED_HOSTS`), which blocks DNS rebinding.
 - State-changing requests are checked with `Sec-Fetch-Site`, so a page on another site cannot post to it.
-- Agent batch approval (`/automation/approve`) only accepts a same-origin browser request.
+- Saying yes to an assistant's request on the Automation page (`/automation/approve`) only works as a same-origin browser request.
 - Cookies (the language, the active profile and the setup session) carry no credentials. They get the `Secure` flag when the page is served over TLS, directly or through a proxy that sends `X-Forwarded-Proto: https`; on plain loopback HTTP a `Secure` cookie would never be sent back, so it is left off there.
 
 ## Replies are untrusted
@@ -76,7 +77,11 @@ The list decides where your personal data is mailed, so updates are guarded:
 
 ## Agent access
 
-`outis mcp` is experimental. Batches and retries start only after you approve a stored preview, once and for 15 minutes, bound to the preview's contents. Browser actions are limited to the selected broker's own hosts. The tools run in the Outis you have open, which listens for them on `claude.sock` in its data folder and on no network port. Any program running as your user can connect to it and answer its questions as a chat app does, just as it could read your files. See [mcp.md](mcp.md).
+`outis mcp` is experimental. An assistant can read freely, and can stop sends or make Outis send and tell companies less. Anything that sends, saves your details, files or re-sorts a reply, or makes Outis send or tell more works only after you said yes to exactly that, once and within 15 minutes, in a box in the chat or on the Automation page. If anything you were shown changes, it asks again. No tool takes an email address to send to, a password or a key. Mail accounts, passwords and keys are changed only on the web pages. Browser actions are limited to the selected broker's own hosts.
+
+The box is shown and answered by the chat app. A chat app set up to answer such questions by itself (Claude Code's `Elicitation` hook) gives your yes for you, and an assistant that can run commands or drive your browser can go around Outis altogether.
+
+The tools run in the Outis you have open, which listens for them on `claude.sock` in its data folder and on no network port. Any program running as your user can connect to it and answer its questions as a chat app does, just as it could read your files. See [mcp.md](mcp.md).
 
 ## Reporting a problem
 

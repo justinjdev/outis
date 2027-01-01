@@ -21,12 +21,55 @@ history, and web UI. There is no separate AI provider or API key to configure in
 Outis. Setup for other clients, a safe workflow and prompts are in
 [ai-assistants.md](ai-assistants.md).
 
+## Connect Claude
+
+Outis must be running ([why](#outis-has-to-be-running)). In its web app, **Settings**
+has a card "Use Outis from Claude" with everything below filled in for your computer,
+and says whether the connection is open.
+
+### Claude Code
+
+Paste the line from the card into a terminal. It looks like this:
+
+```bash
+claude mcp add --scope user outis -- /absolute/path/to/outis mcp
+```
+
+It has `--config` only if your Outis uses another settings file than the usual one,
+and `--profile` only if there are several people in it. With Outis in Docker, run
+this where Docker runs:
+
+```bash
+claude mcp add --scope user outis -- docker exec -i <container> outis mcp
+```
+
+### The Claude desktop app
+
+Each [release](https://github.com/justinjdev/outis/releases) has a file for your
+system, `outis_SYSTEM_PROCESSOR.mcpb`. An Apple silicon Mac needs `darwin_arm64`, an
+Intel Mac `darwin_amd64`, most Windows computers `windows_amd64`. Double-click it, and
+Claude asks whether to install it. It holds the same program, used only to reach the
+Outis on the same computer, so it doesn't work with one in a container or on a
+server. Its two settings are for another settings file and for several people; leave
+them empty otherwise.
+
+The program in it is not signed by a developer Apple or Microsoft knows. Browsers
+mark what they download, so your computer may refuse it at first:
+
+- **Mac:** a message that Apple could not verify "outis". If you trust the file, open
+  System Settings, Privacy & Security, and choose **Open Anyway**, then restart
+  Claude. To avoid it, build Outis yourself and use Claude Code.
+- **Windows:** a SmartScreen warning.
+
+Whether you see one depends on what Claude's app does with that mark when it unpacks
+the file. That was not tried yet.
+
 ## Connect Codex
 
 1. Install Outis ([README](../README.md)), and Chrome or Chromium if you
    want to automate forms.
-2. Finish the normal setup in the web app if you haven't. MCP uses your existing
-   email configuration, regions and template. `change_settings` can change regions and the template, never the email configuration.
+2. Start Outis. If it isn't set up yet, do that in the web app, or ask the assistant:
+   it can save your details, and opens the page where you enter the mail account.
 3. Merge [examples/codex-mcp.toml](../examples/codex-mcp.toml) into your Codex
    user config or this project's `.codex/config.toml`. Replace the executable
    path with an absolute path. Keep machine-specific configuration out of Git.
@@ -35,8 +78,7 @@ Outis. Setup for other clients, a safe workflow and prompts are in
 
 Codex supports local STDIO servers and per-tool approval settings
 ([Codex MCP documentation](https://developers.openai.com/codex/mcp)). Other clients work the
-same way: the server rejects form actions and sends until a batch is approved,
-and enforces that batch's scope afterward.
+same way: Outis asks you itself before anything is sent, whatever the client allows.
 
 ### Outis has to be running
 
@@ -63,8 +105,12 @@ folder, the first serves the assistants.
 
 ### How approval works
 
-`begin_batch`, `retry_action`, `send_reply`, `sort_reply` and `file_reply` only
-work after you said yes to exactly what they are about to do. Outis asks you itself, in one of two places:
+`send_letters`, `set_everyone`, `send_reply`, `sort_reply`, `file_reply`,
+`save_profile`, `change_settings`, `begin_batch` and `retry_action` only work after
+you said yes to exactly what they are about to do. Stopping a send, and a changed
+setting that sends or tells companies less, need none. While automatic sending is
+on, a few of those ask too, such as turning off the mailbox check, because Outis
+then no longer sees who answered. Outis asks you itself, in one of two places:
 
 - **A box in the chat**, when your client can show one and the whole question
   fits in it. Claude Code shows 3 lines and hides the rest, so only short
@@ -80,13 +126,13 @@ same question gets no box for 5 minutes, and after 6 boxes or opened pages witho
 a yes in 10 minutes the rest only waits on the page. Text with
 characters you couldn't see is refused. No tool takes an approval as an argument (the old `approval_id` of
 `retry_action` is ignored), so a client that auto-approves every tool cannot
-start a batch, release a retry, or answer, sort or file a reply by itself.
+send, or do anything else on that list, by itself.
 
 The separation has limits. The box is answered through your client, so a client
 set up to answer such boxes by itself (Claude Code's `Elicitation` hook) gives up
 the approval. The page only accepts a browser's same-origin form
 post, but an agent that can run commands or drive your browser can still approve its own
-batch. Don't give the agent a shell or browser for the same session, or keep
+requests. Don't give the agent a shell or browser for the same session, or keep
 those tools on a prompt in your client.
 
 The agent never sees a profile's mobile advertising IDs (`advertising_ids`) and has no tool to answer a broker that asks for one; that reply is a person's click.
@@ -131,7 +177,11 @@ restarted demo has a new directory and new local URLs.
 
 ## Normal workflow
 
-Ask **“Handle my pending removal tasks.”** The agent should:
+Ask **“What needs me in Outis?”** The agent calls `get_overview` and goes on from
+there: missing setup, letters to send, replies to answer.
+
+Batches are only for web forms, confirmation links and single removal emails. Ask
+**“Handle my pending removal tasks.”** The agent should:
 
 1. Read status and pending tasks. Optionally scan new replies first.
 2. Prepare explicit task IDs, and explicit broker IDs only when you also want
@@ -162,6 +212,8 @@ form state live only for the current browser session.
 | `get_status`, `list_brokers`, `list_tasks`, `get_task` | Inspect the selected profile, eligible brokers, task details, source replies, and previous attempts. Lists are paginated: `offset` and `limit` (at most 100; a larger value is clamped), and `next_offset` is present only when another page exists. `list_brokers` returns `id`, `name`, `has_email`, `website`, `opt_out_url`, `region`, `category`, `countries` and `language` for each broker; the address itself and the research notes are not part of it. |
 | `get_overview`, `get_progress` | How things stand: setup steps left, every company by who acts next, and how the last approved send is going. |
 | `open_page` | Open one of Outis's own pages for what only you can do there, such as entering the passphrase. A browser opens only when Outis runs on this computer for it alone and there is a desktop; otherwise you get the address, which for a container is the one it knows itself by. |
+| `get_letters`, `send_letters` | Read the letters to the companies behind the big people-search sites, in full, and after your yes send them or the ones you name. Sending goes on in the running Outis when the chat closes. `stop` ends it after the letter in hand, without asking. |
+| `set_everyone` | After your yes, start writing to all other data brokers, a few each day by automatic runs. Stopping doesn't ask. |
 | `prepare_batch`, `begin_batch`, `end_batch` | Preview explicit work, start it once you said yes, and revoke authorization. |
 | `scan_inbox` | Read the configured inbox and classify replies for the selected owner; never archive or open links. |
 | `list_unmatched_replies` | Read-only: recent mail that looks like a reply but matched no broker, newest first, at most 100 emails with long fields cut. |
@@ -262,9 +314,9 @@ This feature is experimental. Known limits:
   makes the server reject mistyped argument names. Upstream tracks the bug
   (googleapis/python-genai #2476). Until a release fixes it, strip the keyword
   from your client-side copy of each tool before converting; the server and its
-  schemas are unchanged. Against `outis mcp --demo` this converts all 16
-  tools and keeps `enum` and `required` (the SDK itself drops `minItems` and
-  `maxItems`). Whether the Gemini API accepts the result was not tested.
+  schemas are unchanged. Against an earlier `outis mcp --demo`, with about half of
+  today's tools, this converted them all and kept `enum` and `required` (the SDK
+  itself drops `minItems` and `maxItems`). Whether the Gemini API accepts the result was not tested.
   [examples/gemini_mcp_tools.py](../examples/gemini_mcp_tools.py) runs it:
 
   ```python
@@ -285,8 +337,10 @@ This feature is experimental. Known limits:
 - **Receipts are judged in English only,** and a completed form means the request
   was accepted, not that the broker erased your data. Anything it can't confirm
   stays unknown for you to review.
-- **Approval has limits.** The agent can't approve its own batch through MCP
+- **Approval has limits.** The agent can't approve its own requests through the
   tools, but one that can run commands or drive your browser could.
+- **The extension file was not tried in the Claude desktop app yet.** A test unpacks
+  it and runs the program in it against a running Outis.
 - **One of each per chat:** one batch at a time, and at most five open tasks.
 - **Windows:** the connection to the running Outis builds there but was not tried.
   The file's protection relies on your user folder's permissions.
