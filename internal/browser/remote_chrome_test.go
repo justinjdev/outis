@@ -27,7 +27,7 @@ func TestRemoteChromeIsDrivenOverCDP(t *testing.T) {
 
 	opts := append([]chromedp.ExecAllocatorOption{
 		chromedp.NoFirstRun, chromedp.NoDefaultBrowserCheck, chromedp.DisableGPU, chromedp.Headless,
-		remote.WebSocket, chromedp.Flag("remote-debugging-port", strconv.Itoa(port)),
+		remote.WebSocket, chromedp.Flag("use-mock-keychain", true), chromedp.Flag("remote-debugging-port", strconv.Itoa(port)),
 	}, extraAllocatorOptions...)
 	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), opts...)
 	defer cancelAlloc()

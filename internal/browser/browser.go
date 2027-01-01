@@ -66,6 +66,9 @@ func newAllocator(cfg BrowserConfig) (context.Context, context.CancelFunc) {
 		chromedp.NoDefaultBrowserCheck,
 		chromedp.DisableGPU,
 		chromedp.WindowSize(cfg.WindowWidth, cfg.WindowHeight),
+		// The profile is thrown away, so it has nothing to keep in the keychain,
+		// and macOS asks the person about it when HOME is not their own.
+		chromedp.Flag("use-mock-keychain", true),
 	}
 	if cfg.Headless {
 		opts = append(opts, chromedp.Headless)
