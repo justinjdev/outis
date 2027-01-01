@@ -162,7 +162,7 @@ func sendLoop(cfg *config.Config, p config.NamedProfile, brokers []broker.Broker
 	batch := &email.Batch{
 		Store:  store,
 		Sender: email.NewSMTPSender(from.SMTP, from.From), Engine: engine, Template: cfg.RequestTemplate(p.Profile), FollowUp: cfg.Options.FollowUp, Profile: p, From: from.From,
-		RateLimit: time.Duration(cfg.Options.RateLimitMs) * time.Millisecond,
+		RateLimit: cfg.Options.RatePause(),
 		// same bound as the web: a silent server must not hang a cycle that holds the lock
 		SendTimeout: 30 * time.Second,
 		Budget:      -1, // the daily cap already trimmed the list

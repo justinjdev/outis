@@ -1,6 +1,6 @@
 # Running Outis from Claude: design
 
-Status: approved on 2026-12-31. Nothing here is built.
+Status: approved on 2026-12-31, being built. Changed the same day at the user's direction: the running Outis does all the work and Claude only connects to it (see "How Claude connects").
 
 Plan: [docs/superpowers/plans/2026-12-31-claude-interface.md](../plans/2026-12-31-claude-interface.md)
 
@@ -67,6 +67,17 @@ Where there is no box, or what you approve doesn't fit in three lines, Outis ope
 
 For the approval itself: the box above, with the Automation page as fallback. Relying on Claude's own "allow this tool?" prompt was ruled out, because people set it to always allow and it can't show what will be sent.
 
+## How Claude connects
+
+The first plan had `outis mcp` do the work itself, as a second Outis beside the web app. That meant two programs sending mail, two places to enter a passphrase, and sends that stopped when Claude closed. Now there is one.
+
+- **The running Outis holds Claude's tools.** They share its history, its running sends, its passphrase and its schedule. A send you approved goes on when Claude closes, and shows on the web pages as it happens.
+- **`outis mcp` only passes messages** between Claude and the running Outis. It sends no mail and opens no history.
+- **The connection is a socket file, `claude.sock`, in Outis's own data folder**, readable by your user account only. No network port is opened. Whoever can reach it can already read the settings and history beside it, so it gives nobody new access.
+- **Outis must be running**: the app on your computer, or the Proxmox container or Docker. If it isn't, each tool says so and how to start it, and works again once it runs, without restarting Claude.
+- Several Claude windows can connect at once. Each has its own batch and approvals. The mail lock and the one running send per profile are shared, as with two browser tabs.
+- `--demo` stays a program of its own with made-up data.
+
 ## What needs a yes
 
 | Needs the box | Doesn't | Only on the web page |
@@ -77,7 +88,10 @@ For the approval itself: the box above, with the Automation page as fallback. Re
 | Filling in forms, opening confirmation links | Stopping or turning off anything | |
 | Saving your profile | Excluding a company | |
 | Any setting that sends more, or tells companies more | Settings that send or tell less | |
-| Filing an unmatched reply under a company | Correcting how a reply was sorted | |
+| Filing an unmatched reply under a company | | |
+| Correcting how a reply was sorted, or leaving it | | |
+
+Correcting how a reply was sorted was first planned without a box. Review showed it can stop letters to a company for months, or set off a follow-up you approved earlier, so it asks too.
 
 One exception, found while building: while automatic sending is on, turning off AI replies or the mailbox check, removing an approved letter, or lowering the AI budget also asks. Each can lead to more letters, because Outis then no longer sees that a company answered.
 
@@ -142,9 +156,9 @@ These are in Outis's code, the same as for the web pages:
 3. Outis opens its mail page once, for the address and app password.
 4. Claude shows the letters, and you approve them.
 
-If the web app isn't running when a page is needed, `outis mcp` starts it on this computer only, for as long as Claude is connected. Starting the automatic send offers to use the computer's own scheduler, so it runs with Claude and Outis closed.
+Outis has to be running, and `outis mcp` doesn't start it. Starting the automatic send offers to use the computer's own scheduler, so it runs with Claude and Outis closed.
 
-**Proxmox** comes last. Claude would run `outis mcp` inside the container over SSH, so nothing new is opened on the network. It must not need a full root login to your Proxmox server; if I can't get that right, it stays out.
+**Proxmox** comes last. The container's Outis does the work. Claude reaches it by running `outis mcp` inside the container over SSH. It must not need a full root login to your Proxmox server; if I can't get that right, it stays out.
 
 ## Building it
 

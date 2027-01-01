@@ -23,9 +23,14 @@ var EnglishCopyKinds = []string{CopyRemoval, CopyFollowUp, CopyComplaint}
 func (o Options) EnglishCopyFor(kind string) bool { return slices.Contains(o.EnglishCopy, kind) }
 
 // ResendRecheck is ResendAfterDays as a duration; 0 lets the history package
-// pick its default.
+// pick its default. A file can hold more than the settings take.
 func (o Options) ResendRecheck() time.Duration {
-	return time.Duration(o.ResendAfterDays) * 24 * time.Hour
+	return time.Duration(min(o.ResendAfterDays, maxResendAfterDays)) * 24 * time.Hour
+}
+
+// RatePause is RateLimitMs as a duration, limited like ResendRecheck.
+func (o Options) RatePause() time.Duration {
+	return time.Duration(min(o.RateLimitMs, maxRateLimitMs)) * time.Millisecond
 }
 
 // Options are the sending and broker-selection settings.

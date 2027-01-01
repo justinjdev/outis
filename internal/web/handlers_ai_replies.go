@@ -5,7 +5,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"html/template"
 	"io"
@@ -16,7 +15,6 @@ import (
 
 	"github.com/justinjdev/outis/internal/aireply"
 	"github.com/justinjdev/outis/internal/config"
-	"github.com/justinjdev/outis/internal/email"
 	"github.com/justinjdev/outis/internal/history"
 )
 
@@ -34,11 +32,6 @@ func (s *Server) holdMail(profileID string) (release func(), ok bool) {
 	e.Busy = s.sendingLocked // cycleMu is already held
 	release, err := e.Hold(profileID)
 	return release, err == nil
-}
-
-func (s *Server) aiDeps(cfg *config.Config, p config.NamedProfile) aireply.Deps {
-	from := cfg.EmailForProfile(p)
-	return aireply.Deps{Cfg: cfg, Store: s.historyStore, Brokers: s.brokers().Brokers, Sender: email.NewSMTPSender(from.SMTP, from.From)}
 }
 
 // readReplies lets Claude read what a mailbox check from the web UI found, and
@@ -63,10 +56,7 @@ func (s *Server) readReplies(w io.Writer, r *http.Request) {
 	defer release()
 	ctx, cancel := context.WithTimeout(r.Context(), aiReadTimeout)
 	defer cancel()
-	deps := s.aiDeps(cfg, active)
-	deps.Asker = s.newAsker(key)
-	rep, err := aireply.Run(ctx, deps, active, time.Now())
-	_, dailyErr := aireply.NotifyDaily(ctx, deps, active, time.Now())
+	rep, err := s.act().ReadReplies(ctx, active, s.newAsker(key))
 
 	if rep.Read > 0 || len(rep.Sent) > 0 {
 		text := fmt.Sprintf("Claude read %d %s.", rep.Read, plural(rep.Read, "reply", "replies"))
@@ -81,7 +71,7 @@ func (s *Server) readReplies(w io.Writer, r *http.Request) {
 	if rep.Limit {
 		say("warning", `Claude stopped at your monthly limit. The rest waits, or you can raise the limit in <a href="/settings#ai" class="underline">Settings</a>.`)
 	}
-	if err = errors.Join(err, dailyErr); err != nil {
+	if err != nil {
 		say("warning", "Some replies were not handled. "+template.HTMLEscapeString(err.Error()))
 	}
 }
@@ -261,7 +251,7 @@ func (s *Server) handleReplySend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	if err := aireply.SendDraft(r.Context(), s.aiDeps(cfg, active), active, *review, card.Text, time.Now()); err != nil {
+	if err := aireply.SendDraft(r.Context(), s.act().ReplyDeps(active), active, *review, card.Text, time.Now()); err != nil {
 		card.Notice = sentence(err.Error())
 		s.renderReplies(w, r, http.StatusConflict, &card)
 		return
@@ -284,8 +274,7 @@ func (s *Server) handleReplyLeave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if review.State == history.AIWaiting {
-		review.State = history.AILeft
-		if err := errors.Join(s.historyStore.SaveAIReview(review), s.historyStore.DismissBrokerResponse(review.ResponseID, review.ProfileID)); err != nil {
+		if err := s.act().LeaveReply(s.activeProfile(r), review.ResponseID); err != nil {
 			http.Error(w, "Could not save: "+err.Error(), http.StatusInternalServerError)
 			return
 		}

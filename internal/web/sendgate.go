@@ -19,7 +19,7 @@ import (
 const (
 	sendGateMessage       = "Confirm “Before your first send” on the Brokers page first."
 	sendGateScheduleBlock = "Confirm “Before your first send” on the Brokers page before turning on automation."
-	historyUnreadable     = "Outis can’t read its history, so it won’t send anything."
+	historyUnreadable     = actions.HistoryUnreadable
 )
 
 func sendGateID(profileID string) string { return actions.SendGateID(profileID) }

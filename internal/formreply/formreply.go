@@ -160,7 +160,7 @@ func Run(ctx context.Context, cfg *config.Config, store *history.Store, p config
 		if i > 0 {
 			select {
 			case <-ctx.Done():
-			case <-time.After(time.Duration(cfg.Options.RateLimitMs) * time.Millisecond):
+			case <-time.After(cfg.Options.RatePause()):
 			}
 		}
 		if ctx.Err() != nil || len(errs) == maxFailures {

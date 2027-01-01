@@ -4,58 +4,22 @@
 package web
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"log"
+	"errors"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/config"
 	"github.com/justinjdev/outis/internal/formreply"
 )
 
-// letter is one operator on the Letters page. Subject and Body are set only
-// when it can be written to now.
+// letter is one operator on the Letters page.
 type letter struct {
-	BrokerWithStatus
-	Subject, Body string
-	Ticked        bool
+	actions.Letter
+	Ticked bool
 }
-
-const lettersChangedMsg = "Nothing was sent. The letters changed since this page was opened. Check them again below."
 
 func inUS(p config.NamedProfile) bool { return actions.InUS(p) }
-
-func (s *Server) operatorRows(profileID string) (rows []BrokerWithStatus, err error) {
-	err = s.read(func(e *actions.Env) (err error) { rows, err = e.OperatorRows(profileID); return err })
-	return rows, err
-}
-
-func canWrite(b BrokerWithStatus) bool { return actions.CanWrite(b) }
-
-// letters splits rows, the operators, into those with a letter to send and the rest.
-// shown identifies exactly what the first group says and where it goes, so an
-// approval counts only for the text the person had in front of them.
-func (s *Server) letters(cfg *config.Config, p config.NamedProfile, rows []BrokerWithStatus) (ready, others []letter, shown string, err error) {
-	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%q %q", p.ID, cfg.EmailForProfile(p).From)
-	for _, b := range rows {
-		if !canWrite(b) {
-			others = append(others, letter{BrokerWithStatus: b})
-			continue
-		}
-		msg, err := s.letterFor(p, b.Broker).Render(s.tmplEngine, p.Profile, b.Broker)
-		if err != nil {
-			return nil, nil, "", fmt.Errorf("letter to %s: %w", b.Name, err)
-		}
-		_, _ = fmt.Fprintf(h, " %q %q %q %q", b.ID, b.Email, msg.Subject, msg.Body)
-		ready = append(ready, letter{BrokerWithStatus: b, Subject: msg.Subject, Body: msg.Body, Ticked: true})
-	}
-	return ready, others, hex.EncodeToString(h.Sum(nil)), nil
-}
 
 func lettersBlock(cfg *config.Config, p config.NamedProfile) string {
 	return actions.LettersBlock(cfg, p)
@@ -74,29 +38,23 @@ func (s *Server) renderLetters(w http.ResponseWriter, r *http.Request, code int,
 		return
 	}
 	active := s.activeProfile(r)
-	rows, err := s.operatorRows(active.ID)
-	if err != nil {
-		http.Error(w, "Could not list the companies: "+err.Error(), http.StatusInternalServerError)
-		return
+	var list actions.LetterList
+	var everyone *actions.EveryoneView
+	err := s.read(func(e *actions.Env) (err error) { list, err = e.Letters(active); return err })
+	if err == nil {
+		err = s.read(func(e *actions.Env) (err error) { everyone, err = e.Everyone(active); return err })
 	}
-	ready, others, shown, err := s.letters(cfg, active, rows)
-	if err != nil {
-		http.Error(w, "Could not write the letters: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
-	everyone, err := s.everyone(cfg, active)
 	if err != nil {
 		http.Error(w, "Could not write the letters: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if ticked != nil {
-		for i := range ready {
-			ready[i].Ticked = slices.Contains(ticked, ready[i].ID)
-		}
+	var ready []letter
+	for _, l := range list.Ready {
+		ready = append(ready, letter{l, ticked == nil || slices.Contains(ticked, l.ID)})
 	}
 	law, _ := cfg.WrongStateLaw(active.Profile)
 	data := map[string]any{
-		"Title": "Letters", "Ready": ready, "Others": others, "Shown": shown, "Everyone": everyone, "Refusal": refusal,
+		"Title": "Letters", "Ready": ready, "Others": list.Others, "Shown": list.Shown, "Everyone": everyone, "Refusal": refusal,
 		"Block": lettersBlock(cfg, active), "Law": law, "From": cfg.EmailForProfile(active).From, "US": inUS(active),
 		"FormReply": formreply.Preview(active), "FormReplyOn": formreply.Approved(cfg), "Wording": formreply.Digest(), "Inbox": cfg.InboxForProfile(active).Enabled,
 	}
@@ -131,51 +89,24 @@ func (s *Server) handleLettersSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	active := s.activeProfile(r)
-	law, _ := cfg.WrongStateLaw(active.Profile)
-	switch lettersBlock(cfg, active) {
-	case "law":
-		refuse(http.StatusConflict, "Nothing was sent. You live in "+law.State+", but the letters cite another law.")
-		return
-	case "manual", "email":
-		refuse(http.StatusBadRequest, "Nothing was sent. There is no email account to send from yet.")
-		return
-	case "dryrun":
-		refuse(http.StatusBadRequest, "Nothing was sent, because options.dry_run is on.")
-		return
-	}
-	if len(picked) == 0 {
-		refuse(http.StatusBadRequest, "Tick at least one company first.")
-		return
-	}
-	rows, err := s.act().OperatorRows(active.ID)
-	if err != nil {
-		log.Printf("Error: not sending, because the history can't be read: %v", err)
-		refuse(http.StatusConflict, historyUnreadable)
-		return
-	}
-	ready, _, shown, err := s.letters(cfg, active, rows)
-	if err != nil {
-		http.Error(w, "Could not write the letters: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
-	var toSend []BrokerWithStatus
-	for _, l := range ready {
-		if slices.Contains(picked, l.ID) {
-			toSend = append(toSend, l.BrokerWithStatus)
-		}
-	}
-	if shown != r.PostFormValue("shown") || len(toSend) != len(picked) {
-		refuse(http.StatusConflict, lettersChangedMsg)
-		return
-	}
 	if !s.rateLimiter.Allow(rateKey(r, "send-all")) {
 		refuse(http.StatusTooManyRequests, "Nothing was sent. Too many tries in a short time, so wait a minute first.")
 		return
 	}
-	job, msg := s.startSendJob(cfg, active, toSend, false)
-	if msg != "" {
-		refuse(http.StatusConflict, "Nothing new was sent. "+strings.TrimSuffix(msg, ".")+".")
-		return
+	job, err := s.startSend(func(e *actions.Env) (*Job, error) {
+		return e.StartSend(active, picked, r.PostFormValue("shown"), s.jobManager)
+	})
+	var refused actions.Refusal
+	switch {
+	case err == nil:
+		http.Redirect(w, r, "/letters?job="+job.ID, http.StatusSeeOther)
+	case !errors.As(err, &refused):
+		http.Error(w, "Could not write the letters: "+err.Error(), http.StatusInternalServerError)
+	case refused.Kind == actions.Busy:
+		refuse(http.StatusConflict, "Nothing new was sent. "+refused.Text)
+	case refused.Kind == actions.Invalid, slices.Contains([]string{"manual", "email", "dryrun"}, lettersBlock(cfg, active)):
+		refuse(http.StatusBadRequest, refused.Text)
+	default:
+		refuse(http.StatusConflict, refused.Text)
 	}
-	http.Redirect(w, r, "/letters?job="+job.ID, http.StatusSeeOther)
 }

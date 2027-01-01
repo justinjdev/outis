@@ -31,73 +31,70 @@ func (s *Server) handleSettingsInbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	defer s.lockConfig()()
-	cfg := s.getConfig()
-	if cfg == nil {
-		cfg = &config.Config{}
-	}
 	if r.FormValue("disable") == "1" { // the account stays saved, only the monitoring stops
-		newCfg := *cfg
-		newCfg.Inbox.Enabled = false
-		if err := s.saveConfig(&newCfg); err != nil {
-			s.renderSettingsWithMessage(w, r, "Failed to save configuration: "+err.Error(), false)
+		if err := s.act().Update(func(c *config.Config) error { c.Inbox.Enabled = false; return nil }); err != nil {
+			s.renderSettingsWithMessage(w, r, saveProblem(err), false)
 			return
 		}
-		s.config.Store(&newCfg)
 		s.renderSettingsWithMessage(w, r, "Inbox monitoring turned off.", true)
 		return
 	}
-	form := readMailForm(r)
-	saved := cfg.Inbox
-	config.ApplyInboxDefaults(&saved) // provider-only blocks have no server yet
-	form.keepStored(cfg.Inbox.Email, cfg.Inbox.Password, cfg.Inbox.Auth,
-		sameServer(form.IMAPHost, form.IMAPPort, saved.Server, saved.Port))
-	errors := form.validate("imap", true)
-	if len(errors) > 0 {
-		s.renderSettings(w, r, map[string]interface{}{
-			"InboxMessage": "Please fix the highlighted fields",
-			"InboxSuccess": false,
-			"InboxForm":    newMailFormView("imap", form, errors),
-		})
-		return
-	}
-
-	// Load-copy-mutate-store rather than mutating the struct returned by
-	// getConfig() in place - a concurrent reader (another handler, or a
-	// background send-job goroutine) may be holding that exact pointer.
-	newCfg := *cfg
-	inbox := *form.inboxConfig()
-	// A post without the folder fields (an older page) keeps the saved ones.
-	inbox.Folder, inbox.AutoArchive, inbox.ArchiveFolder = cfg.Inbox.Folder, cfg.Inbox.AutoArchive, cfg.Inbox.ArchiveFolder
-	// Other forms own these (the checklist settings, config.yaml): keep them.
-	inbox.AccountReplies, inbox.AuthServerID = cfg.Inbox.AccountReplies, cfg.Inbox.AuthServerID
-	if r.Form.Has("auth_server_id") {
-		inbox.AuthServerID = strings.TrimSpace(r.FormValue("auth_server_id"))
-	}
-	if r.Form.Has("folder") {
-		inbox.Folder = strings.TrimSpace(r.FormValue("folder"))
-		inbox.ArchiveFolder = strings.TrimSpace(r.FormValue("archive_folder"))
-		inbox.AutoArchive = r.FormValue("auto_archive") == "1"
-		if strings.ContainsAny(inbox.Folder+inbox.ArchiveFolder, "\r\n\x00") {
-			s.renderSettings(w, r, map[string]interface{}{
-				"InboxMessage": "Folder names can't contain line breaks",
-				"InboxSuccess": false,
-				"InboxForm":    newMailFormView("imap", form, nil),
-			})
-			return
+	var view mailFormView
+	err := s.act().Update(func(c *config.Config) error {
+		form := readMailForm(r)
+		saved := c.Inbox
+		config.ApplyInboxDefaults(&saved) // provider-only blocks have no server yet
+		form.keepStored(c.Inbox.Email, c.Inbox.Password, c.Inbox.Auth,
+			sameServer(form.IMAPHost, form.IMAPPort, saved.Server, saved.Port))
+		fields := form.validate("imap", true)
+		view = newMailFormView("imap", form, fields)
+		if len(fields) > 0 {
+			return errInboxForm{"Please fix the highlighted fields"}
 		}
-	}
-	config.ApplyInboxDefaults(&inbox)
-	newCfg.Inbox = inbox
 
-	if err := s.saveConfig(&newCfg); err != nil {
-		s.renderSettingsWithMessage(w, r, "Failed to save configuration: "+err.Error(), false)
+		inbox := *form.inboxConfig()
+		// A post without the folder fields (an older page) keeps the saved ones.
+		inbox.Folder, inbox.AutoArchive, inbox.ArchiveFolder = c.Inbox.Folder, c.Inbox.AutoArchive, c.Inbox.ArchiveFolder
+		// Other forms own these (the checklist settings, config.yaml): keep them.
+		inbox.AccountReplies, inbox.AuthServerID = c.Inbox.AccountReplies, c.Inbox.AuthServerID
+		if r.Form.Has("auth_server_id") {
+			inbox.AuthServerID = strings.TrimSpace(r.FormValue("auth_server_id"))
+		}
+		if r.Form.Has("folder") {
+			inbox.Folder = strings.TrimSpace(r.FormValue("folder"))
+			inbox.ArchiveFolder = strings.TrimSpace(r.FormValue("archive_folder"))
+			inbox.AutoArchive = r.FormValue("auto_archive") == "1"
+			if strings.ContainsAny(inbox.Folder+inbox.ArchiveFolder, "\r\n\x00") {
+				return errInboxForm{"Folder names can't contain line breaks"}
+			}
+		}
+		config.ApplyInboxDefaults(&inbox)
+		c.Inbox = inbox
+		return nil
+	})
+	if wrong, ok := errors.AsType[errInboxForm](err); ok {
+		s.renderSettings(w, r, map[string]interface{}{"InboxMessage": wrong.message, "InboxSuccess": false, "InboxForm": view})
 		return
 	}
-
-	s.config.Store(&newCfg)
-
+	if err != nil {
+		s.renderSettingsWithMessage(w, r, saveProblem(err), false)
+		return
+	}
 	s.renderSettingsWithMessage(w, r, "Inbox monitoring enabled successfully!", true)
+}
+
+// errInboxForm is a mistake in the inbox form, which is then shown again as it
+// was filled in.
+type errInboxForm struct{ message string }
+
+func (e errInboxForm) Error() string { return e.message }
+
+// saveProblem is the message for an Env.Update that saved nothing.
+func saveProblem(err error) string {
+	if r, ok := errors.AsType[actions.Refusal](err); ok {
+		return r.Text
+	}
+	return "Failed to save configuration: " + err.Error()
 }
 
 // requestTemplates are the built-in email templates (internal/template/templates).
@@ -144,9 +141,7 @@ func (s *Server) handleSettingsOptions(w http.ResponseWriter, r *http.Request) {
 		fail("Failed to parse form")
 		return
 	}
-	defer s.lockConfig()()
-	cfg := s.getConfig()
-	if cfg == nil {
+	if s.getConfig() == nil {
 		fail("No configuration found - run setup first")
 		return
 	}
@@ -172,15 +167,27 @@ func (s *Server) handleSettingsOptions(w http.ResponseWriter, r *http.Request) {
 		fail("Rate limit must be a non-negative number")
 		return
 	}
+	if err := actions.CheckSetting("options.rate_limit_ms", strconv.Itoa(rate)); err != nil {
+		fail("Rate limit: " + err.Error())
+		return
+	}
 	daily, err := strconv.Atoi(strings.TrimSpace(r.FormValue("daily_send_limit")))
 	if err != nil || daily < 1 {
 		fail("Daily send limit must be a positive number")
 		return
 	}
-	resendAfter := cfg.Options.ResendAfterDays // a post from an older page leaves it alone
+	if err := actions.CheckSetting("options.daily_send_limit", strconv.Itoa(daily)); err != nil {
+		fail("Daily send limit: " + err.Error())
+		return
+	}
+	resendAfter := 0
 	if r.Form.Has("resend_after_days") {
 		if resendAfter, err = strconv.Atoi(strings.TrimSpace(r.FormValue("resend_after_days"))); err != nil || resendAfter < 0 {
 			fail("Re-check interval must be a non-negative number of days")
+			return
+		}
+		if err := actions.CheckSetting("options.resend_after_days", strconv.Itoa(resendAfter)); err != nil {
+			fail("Re-check interval: " + err.Error())
 			return
 		}
 	}
@@ -219,48 +226,45 @@ func (s *Server) handleSettingsOptions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	sendMode := ""
-	if r.FormValue("manual_send") != "" {
-		sendMode = "manual"
-	} else if cfg.IsManualSend() && !cfg.Email.Configured() {
-		fail("Add your email account in Settings → Email Configuration before turning off manual sending")
-		return
-	}
-	newCfg := *cfg
-	o := &newCfg.Options
-	o.SendMode = sendMode
-	if config.LocalLawTemplate(s.activeProfile(r).Country) != "" {
-		o.NoLocalLaw = r.FormValue("local_law") == ""
-	}
-	o.Template, o.CustomTemplate, o.RateLimitMs, o.DailySendLimit = tmpl, custom, rate, daily
-	o.ResendAfterDays = resendAfter
-	o.Regions, o.BrokerList, o.ExcludedCategories = regions, list, cats
-	o.DryRun = r.FormValue("dry_run") != ""
-	o.MinimalDetails = r.FormValue("minimal_details") != ""
-	o.FullDetails = r.FormValue("full_details") != ""
-	o.FollowUp = r.FormValue("followup") != ""
-	o.AIProviders = r.FormValue("ai_providers") != ""
-	if r.Form.Has("english_copy_form") { // a post from an older page leaves it alone
-		o.EnglishCopy = nil
-		for _, k := range config.EnglishCopyKinds {
-			if r.FormValue("english_copy_"+k) != "" {
-				o.EnglishCopy = append(o.EnglishCopy, k)
+	ownLaw := config.LocalLawTemplate(s.activeProfile(r).Country) != ""
+	err = s.act().Update(func(c *config.Config) error {
+		sendMode := ""
+		if r.FormValue("manual_send") != "" {
+			sendMode = "manual"
+		} else if c.IsManualSend() && !c.Email.Configured() {
+			return actions.Refusal{Kind: actions.Blocked, Text: "Add your email account in Settings → Email Configuration before turning off manual sending"}
+		}
+		o := &c.Options
+		o.SendMode = sendMode
+		if ownLaw {
+			o.NoLocalLaw = r.FormValue("local_law") == ""
+		}
+		o.Template, o.CustomTemplate, o.RateLimitMs, o.DailySendLimit = tmpl, custom, rate, daily
+		if r.Form.Has("resend_after_days") { // a post from an older page leaves it alone
+			o.ResendAfterDays = resendAfter
+		}
+		o.Regions, o.BrokerList, o.ExcludedCategories = regions, list, cats
+		o.DryRun = r.FormValue("dry_run") != ""
+		o.MinimalDetails = r.FormValue("minimal_details") != ""
+		o.FullDetails = r.FormValue("full_details") != ""
+		o.FollowUp = r.FormValue("followup") != ""
+		o.AIProviders = r.FormValue("ai_providers") != ""
+		if r.Form.Has("english_copy_form") { // a post from an older page leaves it alone
+			o.EnglishCopy = nil
+			for _, k := range config.EnglishCopyKinds {
+				if r.FormValue("english_copy_"+k) != "" {
+					o.EnglishCopy = append(o.EnglishCopy, k)
+				}
 			}
 		}
-	}
-	if r.Form.Has("broker_file") { // a post from an older page leaves these alone
-		o.BrokerFile, o.ExcludedBrokers = brokerFile, excluded
-	}
-	if err := s.saveConfig(&newCfg); err != nil {
-		fail("Failed to save configuration: " + err.Error())
-		return
-	}
-	s.useConfig(&newCfg)
-	if list != cfg.Options.BrokerList || newCfg.Options.BrokerFile != cfg.Options.BrokerFile {
-		if err := s.reloadBrokers(); err != nil {
-			fail("Saved, but reloading the broker list failed: " + err.Error())
-			return
+		if r.Form.Has("broker_file") { // a post from an older page leaves these alone
+			o.BrokerFile, o.ExcludedBrokers = brokerFile, excluded
 		}
+		return nil
+	})
+	if err != nil {
+		fail(saveProblem(err))
+		return
 	}
 	s.renderSettings(w, r, map[string]interface{}{"OptionsMessage": "Request options saved.", "OptionsSuccess": true})
 }

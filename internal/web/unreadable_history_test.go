@@ -54,22 +54,3 @@ func TestNothingIsSentWhileTheHistoryCantBeRead(t *testing.T) {
 		t.Errorf("wrote to %v", got)
 	}
 }
-
-func TestJobStopsWhenTheHistoryCantBeRead(t *testing.T) {
-	relay := smtptest.Start(t)
-	s := sendServer(t, relay)
-	toSend := s.listBrokers("default", brokerQuery{Only: []string{"spokeo"}, AllCountries: true})
-	closedHistory(t, s)
-	p, err := s.getConfig().GetProfile("default")
-	if err != nil {
-		t.Fatal(err)
-	}
-	job, msg := s.startSendJob(s.getConfig(), p, toSend, true)
-	if msg != "" || len(toSend) != 1 {
-		t.Fatalf("%q, %d to send", msg, len(toSend))
-	}
-	waitForJob(t, job)
-	if !strings.Contains(job.Error, "read its history") || len(relay.Recipients()) != 0 {
-		t.Errorf("job = %+v, wrote to %v", job, relay.Recipients())
-	}
-}

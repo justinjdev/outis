@@ -26,7 +26,7 @@ Outis. Setup for other clients, a safe workflow and prompts are in
 1. Install Outis ([README](../README.md)), and Chrome or Chromium if you
    want to automate forms.
 2. Finish the normal setup in the web app if you haven't. MCP uses your existing
-   email configuration, regions and template, and changes none of them.
+   email configuration, regions and template. `change_settings` can change regions and the template, never the email configuration.
 3. Merge [examples/codex-mcp.toml](../examples/codex-mcp.toml) into your Codex
    user config or this project's `.codex/config.toml`. Replace the executable
    path with an absolute path. Keep machine-specific configuration out of Git.
@@ -125,7 +125,7 @@ Ask **“Handle my pending removal tasks.”** The agent should:
    problem. `get_screenshot` returns an MCP image for visual inspection.
 6. End the batch after reporting completed tasks and those needing your help.
 
-Letters in a broker's language carry the English copy when `options.english_copy` lists their kind (off by default), in the preview and in `send_email` alike; there is no MCP tool to change the setting, and changing it ends an approved batch. MCP does not write complaint letters.
+Letters in a broker's language carry the English copy when `options.english_copy` lists their kind (off by default), in the preview and in `send_email` alike; changing the setting ends an approved batch. MCP does not write complaint letters.
 
 A batch can contain up to 100 explicit items
 and have at most five browser sessions open. The approval digest covers the options, the profile, the sending account (from address, SMTP host, port, username and TLS; never a password) and the broker entries, so a change to any of them requires a new preview. Ending the batch, disconnecting STDIO, or restarting the
@@ -141,6 +141,8 @@ form state live only for the current browser session.
 | `scan_inbox` | Read the configured inbox and classify replies for the selected owner; never archive or open links. |
 | `list_unmatched_replies` | Read-only: recent mail that looks like a reply but matched no broker, for the person to file under a broker on the Pipeline page. There is deliberately no attach tool: attaching vouches for a sender. |
 | `send_email` | Send one reviewed email through the existing sender, respecting manual mode, dry-run, cooldown, daily cap, and rate limit. The result always has `sent` and `outcome` (`submitted`, `unknown`, `skipped`, `dry_run`, `demo` or `needs_user`); a letter that certainly did not go out, or a missing passphrase, is an error and can be tried again; when a rule stopped it, `reason` is `cooldown`, `daily_limit` or `manual_send`; `problem` explains a `needs_user`. |
+| `get_profile`, `save_profile` | Read your details, and save changed ones after your yes. They also work before setup. A field left out stays, an empty one is cleared. A saved date of birth, ID number or advertising ID is mentioned but never returned; ID numbers, advertising IDs and mail accounts are entered in the web app only. |
+| `get_settings`, `change_settings` | Read and change limits, regions, exclusions, automation and which fixed letters are approved. A change that sends or tells companies less is saved at once. Anything else needs your yes, once for the whole call, and then all of it is saved or nothing. Mail servers, passwords, keys and your own broker list file are changed in the web app only. |
 | `open_task`, `observe_page`, `get_screenshot` | Open an approved form/link and inspect the persistent browser. Opening a confirmation URL can itself perform an action. |
 | `browser_action` | `fill` a text field, choose a select option by value/text, set a checkbox/radio using `true`/`false`, or `click` a current control. No arbitrary JavaScript or selectors. |
 | `record_result` | Save `progress`, `submitted`, `needs_user`, or `unknown` with evidence against the existing task. |

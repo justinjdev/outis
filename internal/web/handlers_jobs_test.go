@@ -5,20 +5,13 @@ package web
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/justinjdev/outis/internal/actions"
-	"github.com/justinjdev/outis/internal/broker"
-	"github.com/justinjdev/outis/internal/config"
-	"github.com/justinjdev/outis/internal/email"
-	"github.com/justinjdev/outis/internal/history"
 )
 
 // newJobTestRouter exposes only the job endpoints, without the CSRF and other
@@ -154,58 +147,6 @@ func TestHandleAPIJobStatus_UnknownJobID(t *testing.T) {
 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusNotFound, rec.Body.String())
-	}
-}
-
-// A profile that already hit today's limit must pause before sending anything,
-// even though processSendJob's own counter starts at 0.
-func TestProcessSendJobRespectsRollingDailyLimit(t *testing.T) {
-	cfg := testConfig("a")
-	cfg.Options.DailySendLimit = 2
-	s := newTestServer(t, cfg)
-
-	store, err := history.NewStore(filepath.Join(t.TempDir(), "history.db"))
-	if err != nil {
-		t.Fatalf("history.NewStore: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	s.historyStore = store
-
-	// Seed 2 successful sends "already sent today" - exactly the configured
-	// limit - so processSendJob must not send anything more this run.
-	for i := range 2 {
-		rec := &history.Record{
-			ProfileID: "a",
-			BrokerID:  fmt.Sprintf("already-sent-%d", i),
-			Email:     "privacy@example.com",
-			Status:    history.StatusSent,
-			SentAt:    time.Now().Add(-time.Hour),
-		}
-		if err := store.Add(rec); err != nil {
-			t.Fatalf("seed history.Add: %v", err)
-		}
-	}
-
-	toSend := []BrokerWithStatus{
-		{Broker: broker.Broker{ID: "new-broker", Name: "New Broker", Email: "privacy@new-broker.example"}},
-	}
-	job := startJob(s, len(toSend), "a")
-	// A sender pointed at an address nothing listens on: if processSendJob
-	// tried to actually send, this would fail with a connection error
-	// (recorded as a failed send) rather than the pause this test expects,
-	// so a regression here fails loudly instead of silently passing.
-	sender := email.NewSMTPSender(config.SMTPConfig{Host: "127.0.0.1", Port: 1}, "test@example.com")
-
-	s.processSendJob(job, toSend, sender, func() {})
-
-	if status := job.GetStatus(); status != JobStatusPaused {
-		t.Fatalf("job status = %q, want %q (daily limit already met before this run)", status, JobStatusPaused)
-	}
-	if job.Sent != 0 || job.Failed != 0 {
-		t.Fatalf("job sent=%d failed=%d, want 0/0 - it should have paused before attempting new-broker", job.Sent, job.Failed)
-	}
-	if got, err := store.CountSentSince("a", time.Now().Add(-24*time.Hour)); err != nil || got != 2 {
-		t.Fatalf("CountSentSince after run = %d, %v, want 2 (unchanged - nothing new sent)", got, err)
 	}
 }
 

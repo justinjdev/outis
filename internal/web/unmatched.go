@@ -17,41 +17,32 @@ import (
 	"github.com/justinjdev/outis/internal/inbox"
 )
 
-// unmatchedMonitor connects to the active profile's inbox for the two
-// unmatched-reply endpoints; ok is false once it has written the error.
-func (s *Server) unmatchedMonitor(w http.ResponseWriter, r *http.Request) (ctx context.Context, m *inbox.Monitor, days int, done func(), ok bool) {
+// unmatchedRequest checks that the two unmatched-reply endpoints can work and
+// reads how far back to look; ok is false once it has written why not.
+func (s *Server) unmatchedRequest(w http.ResponseWriter, r *http.Request) (days int, ok bool) {
 	if !s.inboxConfigured(r) {
 		writeScanAlert(w, "warning", "Inbox monitoring is not configured.", "Set it up in Settings first.")
-		return nil, nil, 0, nil, false
+		return 0, false
 	}
 	if s.historyStore == nil {
 		writeScanAlert(w, "error", "Database not available.", "")
-		return nil, nil, 0, nil, false
+		return 0, false
 	}
-	if days, ok = formDays(w, r, 30); !ok {
-		return nil, nil, 0, nil, false
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
-	m = inbox.NewMonitor(s.getConfig().InboxForProfile(s.activeProfile(r)), s.brokers().Brokers)
-	if err := m.Connect(ctx); err != nil {
-		cancel()
-		writeScanAlert(w, "error", "Failed to connect to inbox:", err.Error())
-		return nil, nil, 0, nil, false
-	}
-	return ctx, m, days, func() { _ = m.Disconnect(); cancel() }, true
+	return formDays(w, r, 30)
 }
 
 // handleAPIUnmatched answers with a list of mail that looks
 // like a reply but matched no broker, each with a box to name its broker.
 func (s *Server) handleAPIUnmatched(w http.ResponseWriter, r *http.Request) {
-	ctx, m, days, done, ok := s.unmatchedMonitor(w, r)
+	days, ok := s.unmatchedRequest(w, r)
 	if !ok {
 		return
 	}
-	defer done()
-	list, err := m.Unmatched(ctx, s.historyStore, days)
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	list, err := s.act().Unmatched(ctx, s.activeProfile(r), days)
 	if err != nil {
-		writeScanAlert(w, "error", "Failed to fetch emails:", err.Error())
+		writeInboxError(w, "Failed to fetch emails:", err)
 		return
 	}
 	if len(list) == 0 {
@@ -93,20 +84,21 @@ func (s *Server) handleAPIUnmatchedAttach(w http.ResponseWriter, r *http.Request
 		writeScanAlert(w, "error", "Pick a broker for this reply.", "")
 		return
 	}
-	ctx, m, days, done, ok := s.unmatchedMonitor(w, r)
+	days, ok := s.unmatchedRequest(w, r)
 	if !ok {
 		return
 	}
-	defer done()
-	c, err := m.AttachReply(ctx, s.historyStore, days, msgID, brokerID)
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	kind, err := s.act().FileReply(ctx, s.activeProfile(r), days, msgID, brokerID)
 	switch {
 	case errors.Is(err, inbox.ErrNoSuchReply):
 		writeScanAlert(w, "warning", "That reply is no longer in the unmatched list.", "It may already be filed. Run the list again.")
 	case err != nil:
-		writeScanAlert(w, "error", "Could not file the reply:", err.Error())
+		writeInboxError(w, "Could not file the reply:", err)
 	default:
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = fmt.Fprintf(w, `<span class="text-success text-sm"><strong>Filed under %s.</strong> Classified as %s.</span>`,
-			template.HTMLEscapeString(brokerID), template.HTMLEscapeString(string(c.Type)))
+			template.HTMLEscapeString(brokerID), template.HTMLEscapeString(string(kind)))
 	}
 }

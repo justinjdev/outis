@@ -335,7 +335,7 @@ func TestPassphraseOnTheStartedPageLetsSendEmailWork(t *testing.T) {
 	if failed || address == "" || strings.HasPrefix(address, running) {
 		t.Fatalf("open_page: %v", opened)
 	}
-	resp, err := http.PostForm(address, url.Values{"passphrase": {passphrase}})
+	resp, err := http.PostForm(address, url.Values{"passphrase": {passphrase}}) //nolint:gosec // the page this test started
 	if err != nil {
 		t.Fatal(err)
 	}

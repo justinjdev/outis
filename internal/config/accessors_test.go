@@ -5,6 +5,7 @@ package config
 
 import (
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -162,4 +163,18 @@ func TestLockCreatesMissingDirectoryAndReleases(t *testing.T) {
 		t.Fatalf("lock not released: %v", err)
 	}
 	release2()
+}
+
+// A wait too long for a time.Duration would wrap to none at all.
+func TestHugeWaitsStayLong(t *testing.T) {
+	o := Options{ResendAfterDays: math.MaxInt, RateLimitMs: math.MaxInt}
+	if got := o.ResendRecheck(); got != maxResendAfterDays*24*time.Hour {
+		t.Errorf("resend after %v", got)
+	}
+	if got := o.RatePause(); got != time.Hour {
+		t.Errorf("pause of %v", got)
+	}
+	if got := (Options{RateLimitMs: 1500}).RatePause(); got != 1500*time.Millisecond {
+		t.Errorf("pause of %v", got)
+	}
 }

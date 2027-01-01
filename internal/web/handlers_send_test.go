@@ -14,7 +14,6 @@ import (
 
 	"github.com/justinjdev/outis/internal/actions"
 	"github.com/justinjdev/outis/internal/config"
-	"github.com/justinjdev/outis/internal/email"
 	"github.com/justinjdev/outis/internal/history"
 	"github.com/justinjdev/outis/internal/schedule"
 	"github.com/justinjdev/outis/internal/smtptest"
@@ -251,79 +250,6 @@ func TestSendAllRefusals(t *testing.T) {
 	}
 	if got := relay.Recipients(); len(got) != 0 {
 		t.Errorf("a refused batch reached the relay: %v", got)
-	}
-}
-
-func brokersToSend(s *Server, ids ...string) []BrokerWithStatus {
-	var out []BrokerWithStatus
-	for _, id := range ids {
-		out = append(out, BrokerWithStatus{Broker: *s.brokers().FindByID(id)})
-	}
-	return out
-}
-
-// Three consecutive auth failures mean the provider has locked the account:
-// stop rather than burn through the rest of the list.
-func TestProcessSendJobStopsOnRepeatedAuthFailures(t *testing.T) {
-	relay := smtptest.Start(t)
-	relay.FailAuth()
-	s := sendServer(t, relay)
-	s.brokers().Brokers = append(s.brokers().Brokers,
-		s.brokers().Brokers[0], s.brokers().Brokers[0], s.brokers().Brokers[0])
-	em := s.getConfig().Email
-	sender := email.NewSMTPSender(em.SMTP, em.From)
-
-	job := startJob(s, 4, "default")
-	s.processSendJob(job, brokersToSend(s, "spokeo", "spokeo", "spokeo", "spokeo"), sender, func() {})
-
-	if job.GetStatus() != JobStatusCompleted || job.ErrorType != "auth" {
-		t.Errorf("job status %s, errorType %q; want stopped for auth", job.GetStatus(), job.ErrorType)
-	}
-	if total, _, failed, _ := s.historyStore.GetStats("default"); total != 3 || failed != 3 {
-		t.Errorf("attempts = %d (failed %d), want the 4th broker never tried", total, failed)
-	}
-}
-
-// A job whose profile was deleted mid-flight stops without sending as
-// another profile; a cancelled job sends nothing.
-func TestProcessSendJobDeletedProfileAndCancel(t *testing.T) {
-	relay := smtptest.Start(t)
-	s := sendServer(t, relay)
-	em := s.getConfig().Email
-	sender := email.NewSMTPSender(em.SMTP, em.From)
-
-	job := startJob(s, 1, "deleted-profile")
-	s.processSendJob(job, brokersToSend(s, "spokeo"), sender, func() {})
-	if job.GetStatus() != JobStatusCompleted || job.ErrorType != "profile" {
-		t.Errorf("job status %s, errorType %q; want stopped for profile", job.GetStatus(), job.ErrorType)
-	}
-	if got := relay.Recipients(); len(got) != 0 {
-		t.Errorf("deleted-profile job sent as another profile: %v", got)
-	}
-
-	cancelled := startJob(s, 1, "default")
-	cancelled.Cancel()
-	s.processSendJob(cancelled, brokersToSend(s, "acme-eu"), sender, func() {})
-	if got := relay.Recipients(); len(got) != 0 {
-		t.Errorf("cancelled job still sent: %v", got)
-	}
-}
-
-// A template error skips the broker as failed without recording anything.
-func TestProcessSendJobTemplateError(t *testing.T) {
-	s := sendServer(t, smtptest.Start(t))
-	c := *s.getConfig()
-	c.Options.Template = "nope"
-	s.config.Store(&c)
-	sender := email.NewSMTPSender(c.Email.SMTP, c.Email.From)
-
-	job := startJob(s, 1, "default")
-	s.processSendJob(job, brokersToSend(s, "spokeo"), sender, func() {})
-	if job.Failed != 1 || job.Sent != 0 {
-		t.Errorf("job = %d sent, %d failed", job.Sent, job.Failed)
-	}
-	if total, _, _, _ := s.historyStore.GetStats("default"); total != 0 {
-		t.Errorf("template error recorded %d rows", total)
 	}
 }
 
