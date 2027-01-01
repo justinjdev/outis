@@ -3,5 +3,564 @@
 
 package mcpserver
 
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/justinjdev/outis/internal/actions"
+	"github.com/justinjdev/outis/internal/broker"
+	"github.com/justinjdev/outis/internal/config"
+	"github.com/justinjdev/outis/internal/history"
+	"github.com/justinjdev/outis/internal/schedule"
+	"github.com/justinjdev/outis/internal/smtptest"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
 // lettersSamples are the sample arguments TestInputSchemasAcceptSamples checks.
-var lettersSamples = toolSamples{}
+var lettersSamples = toolSamples{
+	good: map[string][]m{
+		"get_letters":  {{}},
+		"send_letters": {{}, {"broker_ids": []string{"intelius"}}, {"stop": true}},
+		"set_everyone": {{"on": true}, {"on": true, "use_scheduler": true}, {"on": false}},
+	},
+	bad: map[string][]m{
+		"send_letters": {{"broker_ids": "intelius"}, {"all": true}},
+		"set_everyone": {{}, {"on": "yes"}},
+	},
+	shown: map[string]func(*testing.T){
+		"send_letters": func(t *testing.T) {
+			s := lettersService(t, smtptest.Start(t))
+			ids := broker.OperatorIDs
+			checkArgumentsShown(t, s.planLetters, sendLettersInput{BrokerIDs: ids[:1]}, map[string]sendLettersInput{"broker_ids": {BrokerIDs: ids[1:2]}},
+				map[string]string{"stop": "a stop never gets to the question, see TestStoppingNeedsNoApproval"})
+		},
+		"set_everyone": func(t *testing.T) {
+			s := lettersService(t, smtptest.Start(t))
+			fakeOSJob(t, nil)
+			checkArgumentsShown(t, s.planWithOS(t, noScheduler()), setEveryoneInput{On: true}, map[string]setEveryoneInput{"use_scheduler": {On: true, UseScheduler: true}},
+				map[string]string{"on": "false never gets to the question, see TestStoppingNeedsNoApproval"})
+		},
+	},
+}
+
+// lettersService works for a made-up Texan, with three operators and two other
+// brokers, and sends through relay.
+func lettersService(t *testing.T, relay *smtptest.Relay) *Service {
+	t.Helper()
+	s := smtpService(t, relay)
+	db := &broker.BrokerDatabase{Brokers: []broker.Broker{
+		{ID: "acme", Name: "Acme Data", Email: "privacy@acme.example", Region: "us", Category: "marketing"},
+		{ID: "globex", Name: "Globex", Email: "privacy@globex.example", Region: "us", Category: "marketing"},
+	}}
+	for _, id := range broker.OperatorIDs[:3] {
+		db.Brokers = append(db.Brokers, broker.Broker{ID: id, Name: id + " Inc", Email: "privacy@" + id + ".example", Region: "us", Category: "people-search"})
+	}
+	s.opts.BrokerPath = filepath.Join(t.TempDir(), "brokers.yaml")
+	if err := db.Save(s.opts.BrokerPath); err != nil {
+		t.Fatal(err)
+	}
+	changeConfig(t, s, func(c *config.Config) {
+		c.Profiles[0].Country, c.Profiles[0].State = "US", "TX"
+		c.Options.Template, c.Options.RateLimitMs, c.Options.BrokerFile = "tdpsa", 1, ""
+	})
+	return s
+}
+
+func changeConfig(t *testing.T, s *Service, change func(*config.Config)) {
+	t.Helper()
+	if err := config.Update(s.opts.ConfigPath, func(c *config.Config) error { change(c); return nil }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// fakeOSJob lets a test binary be scheduled, or fails with err.
+func fakeOSJob(t *testing.T, err error) {
+	t.Helper()
+	job, supported := newOSJob, osSupported
+	t.Cleanup(func() { newOSJob, osSupported = job, supported })
+	newOSJob = func(c *config.Config, path string) (schedule.Job, error) {
+		if !c.Schedule.Sends() {
+			t.Error("scheduled before writing to everyone was on")
+		}
+		return schedule.Job{ConfigPath: path}, err
+	}
+	osSupported = func() bool { return true }
+}
+
+func noScheduler() actions.OSSchedule {
+	return actions.OSSchedule{Installed: func() bool { return false }}
+}
+
+func (s *Service) planWithOS(t *testing.T, os actions.OSSchedule) planFunc[setEveryoneInput] {
+	return func(_ context.Context, in setEveryoneInput) (ask, func(context.Context) (map[string]any, error), error) {
+		e, p, err := s.env()
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.OS = os
+		return s.planEveryoneIn(e, p, in)
+	}
+}
+
+// boxes connects a client that answers each box with answer, and returns the
+// texts shown.
+func boxes(t *testing.T, s *Service, answer func() string) (*mcp.ClientSession, *[]string) {
+	t.Helper()
+	var shown []string
+	cs := connect(t, s, "", &mcp.ClientOptions{ElicitationHandler: func(_ context.Context, r *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+		shown = append(shown, r.Params.Message)
+		return choose(answer())()
+	}})
+	return cs, &shown
+}
+
+// callTool returns the result, and the text of an error result.
+func callTool(t *testing.T, cs *mcp.ClientSession, name string, args any) (m, string) {
+	t.Helper()
+	r, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.IsError {
+		b, _ := json.Marshal(r.Content)
+		return nil, string(b)
+	}
+	out, _ := r.StructuredContent.(map[string]any)
+	return out, ""
+}
+
+func waitForSend(t *testing.T, s *Service) *actions.Job {
+	t.Helper()
+	for range 1000 {
+		if job := s.jobs.Latest("alice"); job != nil && job.GetStatus() != actions.JobStatusRunning {
+			return job
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("still sending after 10 seconds")
+	return nil
+}
+
+func TestSendLettersAsksAndSends(t *testing.T) {
+	relay := smtptest.Start(t)
+	s := lettersService(t, relay)
+	cs, shown := boxes(t, s, func() string {
+		rows := pendingRows(t, s)
+		if len(rows) != 1 {
+			t.Fatalf("%d waiting", len(rows))
+		}
+		for _, id := range broker.OperatorIDs[:3] { // the page has it all
+			for _, want := range []string{id + " Inc", "privacy@" + id + ".example", "Dear " + id + " Inc privacy team,"} {
+				if !strings.Contains(rows[0].Preview, want) {
+					t.Errorf("the page lacks %q", want)
+				}
+			}
+		}
+		if len(relay.Recipients()) != 0 {
+			t.Error("sent before the yes")
+		}
+		return "Send"
+	})
+
+	out, problem := callTool(t, cs, "get_letters", nil)
+	if problem != "" || len(out["letters"].([]any)) != 3 || out["blocked"] != nil || out["sending"] != nil || out["everyone"].(m)["left"] != json.Number("2") {
+		t.Fatalf("get_letters = %v %s", out, problem)
+	}
+	out, problem = callTool(t, cs, "send_letters", nil)
+	if problem != "" || out["started"] != true || out["total"] != json.Number("3") {
+		t.Fatalf("send_letters = %v %s", out, problem)
+	}
+	if len(*shown) != 1 {
+		t.Fatalf("%d boxes", len(*shown))
+	}
+	for _, want := range []string{"How many: 3.", "Companies: 3, listed in Outis.", "Your details shared: First Name, Last Name, Email Address", `From: "alice@example.com"`, "cannot be recalled"} {
+		if !strings.Contains((*shown)[0], want) {
+			t.Errorf("the box lacks %q: %s", want, (*shown)[0])
+		}
+	}
+	waitForSend(t, s)
+	if got := relay.Recipients(); len(got) != 3 {
+		t.Errorf("wrote to %v", got)
+	}
+	out, _ = callTool(t, cs, "get_letters", nil)
+	if len(out["letters"].([]any)) != 0 || len(out["others"].([]any)) != 3 || out["sent_today"] != json.Number("3") || out["sending"].(m)["sent"] != json.Number("3") {
+		t.Errorf("afterwards: %v", out)
+	}
+	if _, problem = callTool(t, cs, "send_letters", nil); !strings.Contains(problem, "No company is due a letter now") || len(*shown) != 1 {
+		t.Errorf("again: %s", problem)
+	}
+}
+
+// A yes counts only for the letters the person saw.
+func TestChangedLettersAreAskedAboutAgain(t *testing.T) {
+	relay := smtptest.Start(t)
+	s := lettersService(t, relay)
+	changed := false
+	cs, shown := boxes(t, s, func() string {
+		if !changed {
+			changed = true
+			changeConfig(t, s, func(c *config.Config) { c.Profiles[0].LastName = "Changed" })
+		}
+		return "Send"
+	})
+	out, problem := callTool(t, cs, "send_letters", nil)
+	if problem != "" || out["waiting"] != true || out["started"] != nil || len(relay.Recipients()) != 0 || s.jobs.Latest("alice") != nil {
+		t.Fatalf("after the change: %v %s, wrote to %v", out, problem, relay.Recipients())
+	}
+	out, problem = callTool(t, cs, "send_letters", nil)
+	if problem != "" || out["started"] != true || len(*shown) != 2 {
+		t.Fatalf("asked again: %v %s, %d boxes", out, problem, len(*shown))
+	}
+	waitForSend(t, s)
+	for _, letter := range relay.Data() {
+		if !strings.Contains(letter, "Changed") {
+			t.Error("sent a letter nobody saw")
+		}
+	}
+}
+
+// Another process may send between the last check and the lock.
+func TestSendLettersChecksAgainWhenItActs(t *testing.T) {
+	relay := smtptest.Start(t)
+	s := lettersService(t, relay)
+	_, act, err := s.planLetters(context.Background(), sendLettersInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := broker.OperatorIDs[0]
+	if err := s.store.Add(&history.Record{ProfileID: "alice", BrokerID: id, Email: "privacy@" + id + ".example", Status: history.StatusSent, SentAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := act(context.Background()); !isRefusal(err, actions.Changed) || !strings.Contains(err.Error(), "Call send_letters again") || len(relay.Recipients()) != 0 {
+		t.Errorf("err = %v, wrote to %v", err, relay.Recipients())
+	}
+
+	release, ok, err := schedule.TryLock(filepath.Dir(s.opts.ConfigPath))
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	defer release()
+	if _, _, err := s.planLetters(context.Background(), sendLettersInput{}); !isRefusal(err, actions.Busy) {
+		t.Errorf("while another process sends: %v", err)
+	}
+}
+
+// slowRelay holds each connection for a while before it reaches relay.
+func slowRelay(t *testing.T, relay *smtptest.Relay, hold time.Duration) (port int, connections *atomic.Int32) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	connections = &atomic.Int32{}
+	to := relay.Email("").SMTP
+	go func() {
+		for {
+			in, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			connections.Add(1)
+			go func() {
+				defer func() { _ = in.Close() }()
+				time.Sleep(hold)
+				out, err := net.DialTCP("tcp", nil, &net.TCPAddr{IP: net.ParseIP(to.Host), Port: to.Port})
+				if err != nil {
+					return
+				}
+				defer func() { _ = out.Close() }()
+				go func() { _, _ = io.Copy(out, in) }()
+				_, _ = io.Copy(in, out)
+			}()
+		}
+	}()
+	return ln.Addr().(*net.TCPAddr).Port, connections
+}
+
+// Claude closes while a letter is on its way: that one is sent and recorded,
+// and the rest wait for a new yes.
+func TestCloseFinishesTheLetterInHand(t *testing.T) {
+	relay := smtptest.Start(t)
+	s := lettersService(t, relay)
+	port, connections := slowRelay(t, relay, 300*time.Millisecond)
+	changeConfig(t, s, func(c *config.Config) { c.Email.SMTP.Port = port })
+	cs, _ := boxes(t, s, func() string { return "Send" })
+	if out, problem := callTool(t, cs, "send_letters", nil); out["started"] != true {
+		t.Fatalf("send_letters = %v %s", out, problem)
+	}
+	for connections.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	if len(relay.Data()) != 0 {
+		t.Fatal("the letter was already out")
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(relay.Data()); n != 1 {
+		t.Errorf("%d letters out, want 1", n)
+	}
+
+	again, err := New(s.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = again.Close() }()
+	recs, err := again.store.GetAllRequests("alice")
+	if err != nil || len(recs) != 1 || recs[0].Status != history.StatusSent || len(again.store.UnrecordedSendsSince("broker", "alice")) != 0 {
+		t.Errorf("history = %+v, %v", recs, err)
+	}
+	a, _, err := again.planLetters(context.Background(), sendLettersInput{})
+	if err != nil || a.Count != 2 || len(pendingRows(t, again)) != 0 {
+		t.Errorf("still to ask about: %+v, %v", a, err)
+	}
+	if connections.Load() != 1 {
+		t.Errorf("%d connections", connections.Load())
+	}
+}
+
+func TestStoppingNeedsNoApproval(t *testing.T) {
+	relay := smtptest.Start(t)
+	s := lettersService(t, relay)
+	changeConfig(t, s, func(c *config.Config) { c.Options.RateLimitMs = 60_000 })
+	cs, shown := boxes(t, s, func() string { return "Send" })
+	if out, problem := callTool(t, cs, "send_letters", m{"stop": true}); problem != "" || out["stopped"] != nil {
+		t.Errorf("nothing to stop: %v %s", out, problem)
+	}
+	callTool(t, cs, "send_letters", nil)
+	for len(relay.Data()) == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	if out, problem := callTool(t, cs, "send_letters", m{"stop": true}); problem != "" || out["stopped"] != true {
+		t.Errorf("stop: %v %s", out, problem)
+	}
+	if job := waitForSend(t, s); job.GetStatus() != actions.JobStatusCancelled {
+		t.Errorf("job = %s", job.GetStatus())
+	}
+
+	changeConfig(t, s, func(c *config.Config) { c.Schedule.AllBrokers = []string{"alice"}; c.Schedule.Enabled = true })
+	if out, problem := callTool(t, cs, "set_everyone", m{"on": false}); problem != "" || out["on"] != false {
+		t.Errorf("stop everyone: %v %s", out, problem)
+	}
+	if cfg, err := config.Load(s.opts.ConfigPath); err != nil || cfg.Schedule.SendsFor("alice") {
+		t.Errorf("still on: %v", err)
+	}
+	if len(*shown) != 1 || len(pendingRows(t, s)) != 0 {
+		t.Errorf("%d boxes, %d waiting", len(*shown), len(pendingRows(t, s)))
+	}
+}
+
+func TestLettersRefusals(t *testing.T) {
+	relay := smtptest.Start(t)
+	for _, c := range []struct {
+		name           string
+		change         func(*config.Config)
+		letters, every string // "" when it is allowed
+	}{
+		{"by hand", func(c *config.Config) { c.Options.SendMode = "manual" }, "Nothing was sent. There is no email account to send from yet.", "no email account to send from yet."},
+		{"no account", func(c *config.Config) { c.Email = config.EmailConfig{} }, "Nothing was sent. There is no email account to send from yet.", "no email account to send from yet."},
+		{"dry run", func(c *config.Config) { c.Options.DryRun = true }, "Nothing was sent, because options.dry_run is on.", "options.dry_run is on."},
+		{"another state's law", func(c *config.Config) { c.Options.Template = "ccpa" }, "You live in Texas, but the letters cite another law.", "cite another law."},
+		{"outside the US", func(c *config.Config) {
+			c.Profiles[0].Country, c.Profiles[0].State, c.Options.Template = "NO", "", "gdpr"
+			c.Options.Regions = []string{"us"}
+		}, "These companies mostly hold records on people in the United States.", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := lettersService(t, relay)
+			changeConfig(t, s, c.change)
+			if _, _, err := s.planLetters(context.Background(), sendLettersInput{}); !isRefusal(err, actions.Blocked) || !strings.Contains(err.Error(), c.letters) {
+				t.Errorf("send_letters: %v", err)
+			}
+			_, _, err := s.planWithOS(t, noScheduler())(context.Background(), setEveryoneInput{On: true})
+			if c.every != "" && (!isRefusal(err, actions.Blocked) || !strings.Contains(err.Error(), c.every)) {
+				t.Errorf("set_everyone: %v", err)
+			}
+			if err != nil && strings.Contains(err.Error(), "United States") {
+				t.Errorf("set_everyone is for every country: %v", err)
+			}
+		})
+	}
+
+	s := lettersService(t, relay)
+	if _, _, err := s.planLetters(context.Background(), sendLettersInput{BrokerIDs: []string{"acme"}}); !isRefusal(err, actions.Invalid) || !strings.Contains(err.Error(), `"acme"`) {
+		t.Errorf("not one of these companies: %v", err)
+	}
+	changeConfig(t, s, func(c *config.Config) { c.Options.DailySendLimit = 1 })
+	a, _, err := s.planLetters(context.Background(), sendLettersInput{})
+	if err != nil || !slices.ContainsFunc(a.Notes, func(n string) bool { return strings.Contains(n, "lets 1 go out now") }) {
+		t.Errorf("more letters than the limit: %v, %v", a.Notes, err)
+	}
+	if err := s.store.Add(&history.Record{ProfileID: "alice", BrokerID: "acme", Status: history.StatusSent, SentAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.planLetters(context.Background(), sendLettersInput{}); !isRefusal(err, actions.Blocked) || !strings.Contains(err.Error(), "Daily limit of 1 emails reached.") {
+		t.Errorf("limit reached: %v", err)
+	}
+	if len(relay.Recipients()) != 0 {
+		t.Errorf("wrote to %v", relay.Recipients())
+	}
+}
+
+// A locked mail password would fail each letter only after noting its start,
+// which leaves the company marked as uncertain.
+func TestLockedPasswordSendsNothing(t *testing.T) {
+	relay := smtptest.Start(t)
+	s := lettersService(t, relay)
+	t.Cleanup(func() { config.SetPassphrase("") })
+	if err := config.Update(s.opts.ConfigPath, func(c *config.Config) error {
+		c.Email.SMTP.Password = "made-up"
+		return c.SetPassphraseProtection("a made-up passphrase")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	config.SetPassphrase("")
+	_, _, every := s.planWithOS(t, noScheduler())(context.Background(), setEveryoneInput{On: true})
+	_, _, letters := s.planLetters(context.Background(), sendLettersInput{})
+	for name, err := range map[string]error{"send_letters": letters, "set_everyone": every} {
+		if !isRefusal(err, actions.Locked) || !strings.Contains(err.Error(), `open_page with page "unlock"`) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	// locked only after the question was worked out
+	e, p, err := s.env()
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := e.Letters(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.StartSend(p, broker.OperatorIDs[:3], list.Shown, s.jobs); !isRefusal(err, actions.Locked) {
+		t.Errorf("StartSend: %v", err)
+	}
+	recs, err := s.store.GetAllRequests("alice")
+	if err != nil || len(recs) != 0 || len(s.store.UnrecordedSendsSince("broker", "alice")) != 0 || len(pendingRows(t, s)) != 0 || s.jobs.Latest("alice") != nil || len(relay.Recipients()) != 0 {
+		t.Errorf("something was noted or sent: %+v, %v", recs, err)
+	}
+	for _, id := range broker.OperatorIDs[:3] {
+		if got, err := s.store.GetAutomationAttempts("alice", "send:"+id); err != nil || len(got) != 0 {
+			t.Errorf("%s was claimed: %v %v", id, got, err)
+		}
+	}
+}
+
+func TestDemoSendsNoLetters(t *testing.T) {
+	s, cleanup, err := NewDemo(true, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	defer func() { _ = s.Close() }()
+	relay := smtptest.Start(t) // even with an account
+	changeConfig(t, s, func(c *config.Config) { c.Email = relay.Email("demo@example.invalid"); c.Options.SendMode = "smtp" })
+	cs, shown := boxes(t, s, func() string { return "Send" })
+	for name, args := range map[string]any{"send_letters": nil, "set_everyone": m{"on": true, "use_scheduler": true}} {
+		if _, problem := callTool(t, cs, name, args); !strings.Contains(problem, "The demo does not send email.") {
+			t.Errorf("%s: %s", name, problem)
+		}
+	}
+	if out, problem := callTool(t, cs, "get_letters", nil); problem != "" || !strings.Contains(out["blocked"].(string), "The demo") {
+		t.Errorf("get_letters: %v %s", out, problem)
+	}
+	if len(*shown) != 0 || len(relay.Recipients()) != 0 {
+		t.Errorf("%d boxes, wrote to %v", len(*shown), relay.Recipients())
+	}
+}
+
+func TestLettersBeforeSetup(t *testing.T) {
+	s := testService(t)
+	s.opts.ConfigPath = filepath.Join(t.TempDir(), "config.yaml")
+	s.opts.ProfileID = ""
+	_, err := s.getLetters(context.Background(), emptyInput{})
+	_, _, err2 := s.planLetters(context.Background(), sendLettersInput{})
+	_, _, err3 := s.planEveryone(context.Background(), setEveryoneInput{On: true})
+	_, err4 := s.stopEveryone()
+	for _, err := range []error{err, err2, err3, err4} {
+		if !isRefusal(err, actions.Blocked) || !strings.Contains(err.Error(), "Finish setup first.") {
+			t.Errorf("before setup: %v", err)
+		}
+	}
+}
+
+func TestSetEveryoneOffersTheComputersScheduler(t *testing.T) {
+	relay := smtptest.Start(t)
+	s := lettersService(t, relay)
+	fakeOSJob(t, nil)
+	var installed *schedule.Job
+	osFails := errors.New("launchctl said no")
+	os := actions.OSSchedule{
+		Installed: func() bool { return installed != nil },
+		Install: func(j schedule.Job) error {
+			if osFails != nil {
+				return osFails
+			}
+			installed = &j
+			return nil
+		},
+	}
+	call := func(in setEveryoneInput) (map[string]any, error) {
+		t.Helper()
+		for range 2 { // the page flow: wait, approve, call again
+			_, out, err := approveAndRun(context.Background(), s, "set_everyone", in, in, boxCall{}, s.planWithOS(t, os))
+			if _, waits := errors.AsType[*refusal](err); !waits {
+				return out, err
+			}
+			if installed != nil {
+				t.Error("installed before the yes")
+			}
+			approveAllPending(t, s)
+		}
+		t.Fatal("still waiting after the approval")
+		return nil, nil
+	}
+
+	// get_progress finds the companies by these exact names
+	l, _, err := s.planLetters(context.Background(), sendLettersInput{BrokerIDs: broker.OperatorIDs[:1]})
+	if err != nil || l.Count != 1 || !slices.Equal(l.Companies, []string{broker.OperatorIDs[0] + " Inc"}) {
+		t.Errorf("letters question = %+v, %v", l, err)
+	}
+	a, _, err := s.planWithOS(t, os)(context.Background(), setEveryoneInput{On: true})
+	if err != nil || a.Count != 2 || !slices.Equal(a.Companies, []string{"Acme Data", "Globex"}) || len(a.Details) == 0 || a.page["emails"].([]emailDraft)[0].Body == "" {
+		t.Fatalf("question = %+v, %v", a, err)
+	}
+	out, err := call(setEveryoneInput{On: true})
+	if err != nil || out["on"] != true || out["offer_scheduler"] != true || out["scheduled"] != false || installed != nil {
+		t.Fatalf("without a scheduler: %v, %v", out, err)
+	}
+	if _, err := call(setEveryoneInput{On: true}); !isRefusal(err, actions.Blocked) {
+		t.Errorf("already on: %v", err)
+	}
+	out, err = call(setEveryoneInput{On: true, UseScheduler: true})
+	if err != nil || out["scheduled"] != false || !strings.Contains(out["note"].(string), osFails.Error()) {
+		t.Errorf("a scheduler that fails: %v, %v", out, err)
+	}
+	osFails = nil
+	out, err = call(setEveryoneInput{On: true, UseScheduler: true})
+	if err != nil || out["scheduled"] != true || installed == nil || installed.ConfigPath != s.opts.ConfigPath {
+		t.Errorf("the offer taken: %v, %v, %+v", out, err, installed)
+	}
+	if cfg, err := config.Load(s.opts.ConfigPath); err != nil || !cfg.Schedule.SendsFor("alice") || cfg.Schedule.SendsFor("bob") {
+		t.Errorf("saved schedule: %v", err)
+	}
+	if len(relay.Recipients()) != 0 {
+		t.Error("this process sent something itself")
+	}
+
+	installed = nil
+	fakeOSJob(t, errors.New("a made-up reason"))
+	if _, err := call(setEveryoneInput{On: true, UseScheduler: true}); !isRefusal(err, actions.Blocked) || !strings.Contains(err.Error(), "a made-up reason") {
+		t.Errorf("can't be scheduled: %v", err)
+	}
+}
