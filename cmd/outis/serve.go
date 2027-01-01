@@ -125,7 +125,7 @@ func runServeWith(port int, listen string, allowedHostsRaw string, opts serveOpt
 	warnPlainNetwork(os.Stdout, listen, opts.https)
 
 	mcpserver.Version = version
-	assistants, linkErr := startLink(mcpserver.Options{
+	assistants := startLink(mcpserver.Options{
 		ConfigPath: configPath, BrokerPath: brokerFile, Store: store, Jobs: server.Jobs(),
 		OpenPage: func(page string) (string, bool, error) {
 			url, here := server.PageURL(page)
@@ -135,15 +135,10 @@ func runServeWith(port int, listen string, allowedHostsRaw string, opts serveOpt
 			return url, here && web.ShowPage(url), nil
 		},
 	})
-	if linkErr != nil {
-		fmt.Printf("⚠️  AI assistants can't connect to this Outis: %v\n", linkErr)
+	if err := assistants.problem(); err != nil {
+		fmt.Printf("⚠️  AI assistants can't connect to this Outis: %v.\n", err)
 	}
-	server.ClaudeLink = func() error {
-		if assistants == nil {
-			return linkErr
-		}
-		return assistants.problem()
-	}
+	server.ClaudeLink = assistants.problem
 
 	shutdown := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -163,9 +158,7 @@ func runServeWith(port int, listen string, allowedHostsRaw string, opts serveOpt
 	err = server.Start()
 	// Start returns before the last requests are done. Nothing may start a send
 	// or write to the history after this.
-	if assistants != nil {
-		assistants.close()
-	}
+	assistants.close()
 	shutdown()
 	if server.Jobs().AnyActive() || server.Jobs().AnyStopping() {
 		fmt.Println("Finishing the letter being sent...")

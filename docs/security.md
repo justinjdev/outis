@@ -30,7 +30,7 @@ Everything is under `~/.outis` (or the directory in `--config`):
 - `history.db` (SQLite): requests, replies, tasks, pipeline stage, account checklist marks, the account emails you sent and your "still listed?" checks, and what Claude made of each reply (summary, quoted sentence, draft, cost), per profile. Account marks and listing checks live here and never in the config, because they show where you have accounts or where your data is.
 - `brokers.yaml`, `brokers.local.yaml`, `dead-emails.yaml`, `brokers.stamp`, `brokers.etag`: the downloaded list, your own entries, cleared addresses and update bookkeeping.
 - `auto.lock`, `auto-state.json`, `auto.log`: unattended cycles.
-- `claude.sock`: where AI assistants reach the running Outis, mode 0600. Outis makes it when it starts and removes it when it closes.
+- `claude.sock`: where AI assistants reach the running Outis, mode 0600. Outis makes it when it starts and removes it when it closes. `claude.lock` beside it is empty and shows which Outis answers there.
 - `assistant-changes.log`, mode 0600: the newest 300 saves an assistant made, with the time, its name and each setting before and after. For your details and your own letter only the name of the field.
 
 Settings, Danger Zone, "Clear selected data" deletes history and checklist data.
