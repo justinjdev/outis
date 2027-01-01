@@ -354,9 +354,9 @@ func (s *SMTPSender) transact(ctx context.Context, auth smtp.Auth, from, to stri
 		return fmt.Errorf("message write failed: %w", err)
 	}
 	if err := w.Close(); err != nil {
-		// a 4xx or 5xx is a definite no; anything else is a lost reply
+		// a 4xx or 5xx is a definite no; anything else may have been accepted
 		var tp *textproto.Error
-		if !errors.As(err, &tp) {
+		if !errors.As(err, &tp) || tp.Code < 400 {
 			return fmt.Errorf("%w: %w", errNoReply, err)
 		}
 		return fmt.Errorf("message finalization failed: %w", err)

@@ -20,6 +20,8 @@ func TestLostFinalReplyIsUnconfirmed(t *testing.T) {
 		want  history.Status
 	}{
 		{"", history.StatusUnconfirmed},
+		{"251 accepted", history.StatusUnconfirmed}, // not the expected 250, but no refusal either
+		{"354 go on", history.StatusUnconfirmed},
 		{"451 try later", history.StatusFailed},
 		{"554 refused", history.StatusFailed},
 	} {
