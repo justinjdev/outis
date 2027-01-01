@@ -4,7 +4,7 @@ A release is what the Proxmox line in the README installs, so it has to work bef
 
 1. Everything is merged and pushed to `outis`.
 2. Write `docs/releases/outis-VERSION.md` for the people who use it: what changed, and anything they have to do. Commit and push it.
-3. Start the **Release** workflow by hand on `outis` and wait until it is green. It runs every test, the Proxmox check and the build, and stops before making anything public.
+3. Start the **Release** workflow by hand on `outis` and wait until it is green. It runs the tests on Linux, the Proxmox check and the build, and stops before making anything public. The tests on macOS and Windows run only on pull requests, so the extensions for those are built but not tested here.
 4. Tag that commit and push the tag: `git tag outis-vVERSION && git push origin outis-vVERSION`.
 5. The workflow runs again for the tag. It stops if the commit is not on `outis`, the notes are missing or a test fails. Otherwise it builds the files with `scripts/build-release.sh`, attests that this repository built them, and puts them in a **draft** release that only people with write access see.
 6. From the draft, download the extension for your computer (`outis_SYSTEM_PROCESSOR.mcpb`) in a browser, open it with the Claude desktop app and ask for `get_overview` while Outis runs. This is the one step no test covers.
