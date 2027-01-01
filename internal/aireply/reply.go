@@ -129,9 +129,13 @@ func EarlierAnswer(store *history.Store, r history.BrokerResponse, except int64)
 	if err != nil {
 		return "", err
 	}
+	in := r.ReceivedAt // its sender wrote that date, so it may lie ahead
+	if !r.CreatedAt.IsZero() && r.CreatedAt.Before(in) {
+		in = r.CreatedAt
+	}
 	var last time.Time
 	for _, a := range reviews {
-		if a.BrokerID == r.BrokerID && a.ResponseID != except && !a.UpdatedAt.Before(r.ReceivedAt) && a.UpdatedAt.After(last) {
+		if a.BrokerID == r.BrokerID && a.ResponseID != except && !a.UpdatedAt.Before(in) && a.UpdatedAt.After(last) {
 			last = a.UpdatedAt
 		}
 	}

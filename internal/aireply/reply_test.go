@@ -639,8 +639,12 @@ func TestASecondAnswerToOneEmailIsNamed(t *testing.T) {
 	if got := warned(id); got != "" {
 		t.Errorf("before any answer: %q", got)
 	}
+	ahead := w.says("acme", "Dated the day after tomorrow.", -48*time.Hour, Answer{})
 	if err := w.reply(card, "Please finish it."); err != nil {
 		t.Fatal(err)
+	}
+	if got := warned(ahead); !strings.Contains(got, "already went out") {
+		t.Errorf("an email with a date ahead: %q", got)
 	}
 	if got := warned(id); !strings.Contains(got, "already went out to this company on "+w.review(card).UpdatedAt.Format("January 2, 2006")) {
 		t.Errorf("after the card's answer: %q", got)
