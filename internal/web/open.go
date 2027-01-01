@@ -21,7 +21,15 @@ const noBrowserEnv = "NO_BROWSER"
 //nolint:gosec // fixed opener per OS; the URL is our own listen address
 var OpenBrowser = func(url string) {
 	if name, args := browserCommand(runtime.GOOS, url); name != "" {
-		_ = exec.Command(name, args...).Start()
+		start(exec.Command(name, args...))
+	}
+}
+
+// start runs cmd on its own and collects it when it ends, so that no finished
+// process stays listed while Outis runs.
+func start(cmd *exec.Cmd) {
+	if cmd.Start() == nil {
+		go func() { _ = cmd.Wait() }()
 	}
 }
 
