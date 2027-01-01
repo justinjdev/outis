@@ -213,6 +213,7 @@ func (s *state) read(ctx context.Context, rep *Report) error {
 
 // readOne fills review in with the decision and records what the reply says.
 func (s *state) readOne(ctx context.Context, r history.BrokerResponse, review *history.AIReview) error {
+	r.Unverified = r.Unverified || r.Sender == history.SenderUnconfirmed // a final answer alone is held when it comes in
 	req := s.request(r)
 	date := "unknown"
 	if req != nil {
