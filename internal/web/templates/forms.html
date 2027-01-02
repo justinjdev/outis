@@ -10,7 +10,7 @@
 
     {{if .Asked}}<div class="alert alert-warning mb-6">{{.Asked}} compan{{if eq .Asked 1}}y{{else}}ies{{end}} answered your letter by asking for a form. <a href="/tasks" class="underline">Do {{if eq .Asked 1}}that one{{else}}those{{end}} first</a>.</div>{{end}}
 
-    {{if or .First .Rest}}<div id="plugin-note" class="alert alert-info mb-6">An experimental Firefox plugin can fill in most of these forms; you still check and send each one yourself. If you have it, keep this page open, click the Outis icon in Firefox's toolbar (it may be under the puzzle piece) and press Connect. Then open a company and press Open with the plugin.</div>{{end}}
+    {{if or .First .Rest}}<div id="plugin-note" class="alert alert-info mb-6">An experimental <a href="https://github.com/justinjdev/outis/tree/main/extension#install-it" target="_blank" rel="noopener noreferrer" class="underline">Firefox plugin</a> can fill in most of these forms; you still check and send each one yourself. Once you have installed it, keep this page open, click the Outis icon in Firefox's toolbar (it may be under the puzzle piece) and press Connect. Then open a company and press Open with the plugin.</div>{{end}}
 
     {{if .First}}
     <section id="first" class="mb-6" aria-labelledby="first-title">

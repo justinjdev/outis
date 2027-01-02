@@ -4,7 +4,7 @@ Experimental. It types your details from Outis into a data broker's opt-out form
 
 ## Install it
 
-In Firefox 140 or later on a computer, open `outis-forms-0.1.1.xpi` from its [release](https://github.com/justinjdev/outis/releases/tag/forms-plugin-v0.1.1). Mozilla signed it, so it stays installed, and Firefox finds later versions by itself. It needs Outis 0.5.0, which is not out yet, or an Outis built from `main`.
+In Firefox 140 or later on a computer, open `outis-forms-0.1.1.xpi` from its [release](https://github.com/justinjdev/outis/releases/tag/forms-plugin-v0.1.1). Mozilla signed it, so it stays installed, and Firefox finds later versions by itself. It needs Outis 0.5.0 or later.
 
 ## Try it from this folder
 
