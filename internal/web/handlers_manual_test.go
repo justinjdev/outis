@@ -18,7 +18,7 @@ import (
 func manualTestServer(t *testing.T) *Server {
 	t.Helper()
 	s := newTestServer(t, &config.Config{
-		Profiles: []config.NamedProfile{{ID: config.DefaultProfileID, Profile: config.Profile{FirstName: "Jane", LastName: "Doe", Email: "jane@example.com"}}},
+		Profiles: []config.NamedProfile{{ID: config.DefaultProfileID, Profile: config.Profile{FirstName: "Jane", LastName: "Doe", Email: "jane@example.com", Country: "DE"}}},
 		Options:  config.Options{Template: "gdpr", SendMode: "manual"},
 	})
 	s.configPath = filepath.Join(t.TempDir(), "config.yaml")
@@ -175,7 +175,7 @@ func TestBrokerEmailPageUsesProfileMailOverrideFrom(t *testing.T) {
 	s := newTestServer(t, &config.Config{
 		Profiles: []config.NamedProfile{{
 			ID:      "spouse",
-			Profile: config.Profile{FirstName: "Spouse", LastName: "User", Email: "spouse@example.com"},
+			Profile: config.Profile{FirstName: "Spouse", LastName: "User", Email: "spouse@example.com", Country: "DE"},
 			Mail: &config.MailConfig{
 				Email: &config.EmailConfig{From: "spouse@gmail.com"},
 			},

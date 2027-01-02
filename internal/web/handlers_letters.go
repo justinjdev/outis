@@ -54,7 +54,7 @@ func (s *Server) renderLetters(w http.ResponseWriter, r *http.Request, code int,
 	}
 	law, _ := cfg.WrongStateLaw(active.Profile)
 	data := map[string]any{
-		"Title": "Letters", "Ready": ready, "Others": list.Others, "Shown": list.Shown, "Everyone": everyone, "Refusal": refusal,
+		"Title": "Letters", "ProfileID": active.ID, "Ready": ready, "Others": list.Others, "Shown": list.Shown, "Everyone": everyone, "Refusal": refusal,
 		"Block": lettersBlock(cfg, active), "Law": law, "From": cfg.EmailForProfile(active).From, "US": inUS(active),
 		"FormReply": formreply.Preview(active), "FormReplyOn": formreply.Approved(cfg), "Wording": formreply.Digest(), "Inbox": cfg.InboxForProfile(active).Enabled,
 	}

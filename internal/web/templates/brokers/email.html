@@ -7,6 +7,19 @@
     </a>
 
     <h1 class="font-bold font-display mb-1 text-2xl text-primary">{{.Broker.Name}}</h1>
+    {{if not .Broker.Email}}
+    <div class="alert alert-info mb-6" translate="no" lang="en">
+        {{if .Broker.OptOutURL}}<p class="mb-3">{{.Broker.Name}} takes no requests by email from where you live. Use its form instead.</p>
+        <a href="{{.Broker.OptOutURL}}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Open the form</a>
+        {{else}}<p>Outis knows no email address or form for {{.Broker.Name}}.</p>{{end}}
+    </div>
+    {{else if .NoCountry}}
+    <div class="alert alert-warning mb-6" translate="no" lang="en">
+        <p class="mb-3">Your profile doesn’t say where you live, so Outis can’t tell which law this letter should cite. Add your country, and your state if you live in the US.</p>
+        <a href="/settings/profiles/{{.ProfileID}}/edit" class="btn btn-primary">Open my profile</a>
+    </div>
+    {{else}}
+    {{if .NoState}}<div class="alert alert-info mb-6" translate="no" lang="en"><a href="/settings/profiles/{{.ProfileID}}/edit" class="underline">Add your state to your profile</a> first. Many states have their own privacy law, and the letter then cites it.</div>{{end}}
     <p class="mb-6 text-secondary">Send this removal request from your own mail client, then mark it sent.</p>
     <p class="mb-6 note">Outis sends nothing from this page. Mark sent records the request as sent by hand today: the broker is then skipped for 31 days, and the response deadline in the evidence report counts from today. Click it only after you have really sent the email.</p>
 
@@ -36,6 +49,7 @@
     <p class="note" data-t>This broker also has an opt-out form:
         <a href="{{.Broker.OptOutURL}}" target="_blank" rel="noopener noreferrer" class="link">{{.Broker.OptOutURL}}</a>
     </p>
+    {{end}}
     {{end}}
 </div>
 

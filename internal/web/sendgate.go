@@ -46,6 +46,9 @@ func gateRefusal(confirm string, gated func() (bool, error)) string {
 }
 
 func (s *Server) sendRefusal(cfg *config.Config, profileID string) string {
+	if p, err := cfg.GetProfile(profileID); err == nil && cfg.NeedsCountry(p.Profile) {
+		return "Nothing was sent. " + actions.CountryMissing
+	}
 	return gateRefusal(sendGateMessage, func() (bool, error) { return s.gateFor(cfg).SendGated(profileID) })
 }
 
