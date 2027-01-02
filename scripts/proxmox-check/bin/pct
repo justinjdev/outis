@@ -22,7 +22,8 @@ exec)
 	id=$1
 	[ "$2" = -- ] || { echo "pct exec: expected --" >&2; exit 2; }
 	shift 2
-	lxc exec -T "ct$id" -- "$@"
+	# The real one hands the shell's environment on, and with it its language.
+	lxc exec -T "ct$id" --env "LANG=${LANG:-}" --env "LC_ALL=${LC_ALL:-}" -- "$@"
 	;;
 push) lxc file push -q "$2" "ct$1$3" ;;
 create)

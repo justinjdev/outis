@@ -11,6 +11,9 @@ export PCT_STATE
 PCT_STATE=$(mktemp -d)
 export PATH=$PWD/scripts/proxmox-check/bin:$PATH
 export OUTIS_RELEASES=file://$PWD/dist/release OUTIS_BRIDGE=lxdbr0
+# What Proxmox servers often have, and a new Debian container does not.
+export LANG=en_US.UTF-8
+unset LC_ALL
 script=$PWD/dist/release/proxmox.sh
 log=$PCT_STATE.log
 
@@ -18,6 +21,7 @@ fail() { echo "FAIL: $*" >&2; cat "$log" >&2 || true; exit 1; }
 ok() { echo "ok: $*"; }
 run() { OUTIS_YES=1 bash "$script" > "$log" 2>&1; }
 in_ct() { lxc exec -T ct105 -- "$@"; }
+no_language_warning() { ! grep -i "locale" "$log" > /dev/null || fail "warns about the language"; }
 page() { curl -sk -o /dev/null -w '%{http_code}' "$@"; }
 
 # Nobody to ask: nothing is made.
@@ -35,6 +39,7 @@ ok "refuses a damaged download"
 
 run || fail "install"
 cat "$log"
+no_language_warning
 url=$(grep -o 'https://[0-9][0-9.]*' "$log")
 code=$(sed -n 's/^One-time code.*: //p' "$log")
 [ -n "$url" ] || fail "no address"
@@ -175,6 +180,7 @@ ok "refuses to go on beside SSH settings it can't vouch for"
 
 run_key "$one" || fail "turning Claude on"
 cat "$log"
+no_language_warning
 ssh-keyscan -t ed25519 "$ct_ip" 2>/dev/null > "$keys/known"
 host_print=$(ssh-keygen -lf "$keys/known" | awk '{print $2}')
 grep -F "$host_print" "$log" > /dev/null || fail "printed another fingerprint than the container has"
