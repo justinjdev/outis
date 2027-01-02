@@ -133,10 +133,7 @@ func TestFormsPageExplainsThePlugin(t *testing.T) {
 		t.Fatalf("the note is at %d, the list at %d", note, list)
 	}
 	text, _, _ := strings.Cut(p[note:], "</div>")
-	lacks(t, text, "Firefox plugin", "you still check and send each one yourself", "If you have it", "toolbar", "press Connect", "press Open with the plugin")
-	if strings.Contains(text, "<a ") {
-		t.Error("links to a plugin nobody can install yet")
-	}
+	lacks(t, text, "Firefox plugin", "you still check and send each one yourself", `href="https://github.com/justinjdev/outis/tree/main/extension#install-it"`, "Once you have installed it", "toolbar", "press Connect", "press Open with the plugin")
 
 	s.brokers().Brokers = []broker.Broker{{ID: "mailed", Name: "Takes Email", Email: "p@mailed.example", Region: "us", Category: "marketing"}}
 	if strings.Contains(page(t, s, "/forms"), "plugin-note") {

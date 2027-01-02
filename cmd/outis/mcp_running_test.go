@@ -269,8 +269,10 @@ func TestClaudeWaitsForASendFromTheWebPage(t *testing.T) {
 	if out, problem := a.call("send_letters", map[string]any{"stop": true}); out["stopped"] != true {
 		t.Errorf("stop: %v %s", out, problem)
 	}
-	if job := o.get("/api/job/active"); strings.Contains(job, `"running"`) || len(relay.Recipients()) != 1 {
-		t.Errorf("still sending: %s", job)
+	// The letter in hand still goes out, and the job runs until it is recorded.
+	waitUntil(t, "the send has stopped", func() bool { return !strings.Contains(o.get("/api/job/active"), `"running"`) })
+	if n := len(relay.Recipients()); n != 1 {
+		t.Errorf("%d letters went out, want 1", n)
 	}
 }
 
