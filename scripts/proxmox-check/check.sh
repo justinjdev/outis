@@ -11,8 +11,9 @@ export PCT_STATE
 PCT_STATE=$(mktemp -d)
 export PATH=$PWD/scripts/proxmox-check/bin:$PATH
 export OUTIS_RELEASES=file://$PWD/dist/release OUTIS_BRIDGE=lxdbr0
-# What Proxmox servers often have, and a new Debian container does not.
-export LANG=en_US.UTF-8
+# A language the server has and the container does not. LXD's Debian has
+# en_US.UTF-8, the usual one, which Proxmox's own Debian lacks.
+export LANG=nl_NL.UTF-8
 unset LC_ALL
 script=$PWD/dist/release/proxmox.sh
 log=$PCT_STATE.log
@@ -95,6 +96,7 @@ ok "updates in place and keeps the password"
 in_ct systemctl -q disable --now avahi-daemon.socket avahi-daemon.service 2>/dev/null
 run || fail "update with the name off"
 if grep "works too" "$log" > /dev/null || in_ct systemctl -q is-active avahi-daemon.service; then fail "the update turned the name on again"; fi
+if in_ct locale -a | grep -i "^${LANG%%.*}" > /dev/null; then fail "the container has $LANG, so nothing would warn"; fi
 # Proxmox's own Debian has apt-listchanges, which complains about the language.
 in_ct sh -c 'apt-get -qq purge -y avahi-daemon && apt-get -qq install -y apt-listchanges' > /dev/null 2>&1
 run || fail "update of a container without the name"
