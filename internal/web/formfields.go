@@ -123,7 +123,7 @@ func profileForm(p config.Profile, errs map[string]string) []formBlock {
 			{"text-xs text-muted mb-4", "Brokers often hold records under an old address, a maiden name or a spelling without diacritics. One per line."},
 		}, BodyClass: "space-y-4", Rows: []formRow{
 			{Fields: []formField{list("name_variants", "Other Names", "Jane D.\nJane Smith", p.NameVariants, "")}},
-			{Fields: []formField{list("additional_emails", "Other Email Addresses", "old.address@example.com", p.AdditionalEmails, "")}},
+			{Fields: []formField{list("additional_emails", "Other Email Addresses", "old.address@example.com", p.AdditionalEmails, "If you use a new address above, add your usual one here. Companies know you by it, but each one you write to will see it.")}},
 			{Fields: []formField{list("additional_phones", "Other Phone Numbers", "+1 (555) 987-6543", p.AdditionalPhones, "")}},
 			{Fields: []formField{prev}},
 			{Fields: []formField{nationalID}},
