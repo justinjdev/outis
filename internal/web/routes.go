@@ -132,6 +132,7 @@ func (s *Server) pageRoutes() []route {
 		{mGet, "/forms/", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/forms", http.StatusFound) }},
 		{mGet, "/forms/{brokerID}", s.handleFormSheet},
 		{mPost, "/forms/{brokerID}/sent", s.handleFormSent},
+		{mPost, "/forms/{brokerID}/answer", s.handleFormAnswer},
 		{mPost, "/forms/{brokerID}/leave", s.handleFormLeave},
 		{mPost, "/forms/{brokerID}/return", s.handleFormReturn},
 		{mPost, "/forms/{brokerID}/complete", s.handleFormComplete},

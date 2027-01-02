@@ -1,0 +1,40 @@
+{{- /* Copyright the Delistd contributors. SPDX-License-Identifier: MIT */ -}}
+{{- /* The phone's advertising ID: the field, for a form with .Profile and .Errors, and how to find it. */ -}}
+{{define "ad-id-field"}}
+<div>
+    <label for="advertising_ids" class="label">Mobile advertising IDs <span class="note">(optional)</span></label>
+    <textarea id="advertising_ids" name="advertising_ids" rows="3" class="input" autocomplete="off" spellcheck="false" placeholder="phone=6d9f1f2e-7c34-4b4e-9a53-0c1f2d3e4a5b">{{range .Profile.AdvertisingIDs}}{{.Label}}={{.ID}}
+{{end}}</textarea>
+    {{with .Errors}}{{with index . "advertising_ids"}}<p class="mt-1 text-error text-sm">{{.}}</p>{{end}}{{end}}
+    <p class="mt-1 note">One per line, as label=id. Sent only to a broker that asks for one, at that broker's own address. Never put in a removal request, web form or the agent tools.</p>
+    {{template "ad-id-help" .}}
+    <p class="mt-1 note" translate="no" lang="en">You can paste just the ID, without a label. Some companies know only this ID. Once it is saved, the <a href="/forms#ad-id" class="underline">Forms page</a> lists the ones whose form takes it, and you copy it in yourself.</p>
+</div>
+{{end}}
+
+{{define "ad-id-help"}}
+<div class="mt-2 note" translate="no" lang="en">
+    <details class="mb-2">
+        <summary>Find it on an iPhone</summary>
+        <p class="mb-2">Open Settings, Privacy &amp; Security, Tracking, and look at “Allow Apps to Request to Track”.</p>
+        <p class="mb-2"><strong>If it is off,</strong> your iPhone has no such ID now. Leave this empty, and leave the setting off.</p>
+        <p class="mb-2"><strong>If it is on,</strong> your iPhone has one, but Apple doesn’t show it anywhere. Only an app can:</p>
+        <ol class="list-decimal mb-2 pl-5">
+            <li>Search the App Store for “IDFA viewer” and install one.</li>
+            <li>Open it and choose Allow when it asks to track you. Otherwise it only shows zeros.</li>
+            <li>Copy the ID and paste it here.</li>
+            <li>Delete the app. Once you have sent the forms, turn “Allow Apps to Request to Track” off.</li>
+        </ol>
+        <p>These apps come from small developers, and the ones we looked at say they use the ID to track you. If you don’t want that, skip this and just turn the setting off.</p>
+    </details>
+    <details class="mb-2">
+        <summary>Find it on an Android phone</summary>
+        <ol class="list-decimal mb-2 pl-5">
+            <li>Open Settings and search for “ads”. It is usually under Privacy, Ads or under Google, Ads. On a Samsung, look under Security and privacy, More privacy settings, Ads.</li>
+            <li>Look for “your advertising ID”, and type or paste it here.</li>
+            <li>Once you have sent the forms, choose “Delete advertising ID” on the phone.</li>
+        </ol>
+        <p>If there is no ID or only zeros, it was deleted already. Leave this empty.</p>
+    </details>
+</div>
+{{end}}

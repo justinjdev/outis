@@ -133,6 +133,46 @@ func TestSentFormIsRecordedAndWaits(t *testing.T) {
 	}
 }
 
+// The company may answer where Outis can't read it, so the person records it.
+func TestAnswerToASentForm(t *testing.T) {
+	s := formsServer(t)
+	answer := func(id, a string) int {
+		t.Helper()
+		return post(t, s, "/forms/"+id+"/answer", url.Values{"answer": {a}}).Code
+	}
+	if code := answer("spokeo", "deleted"); code != http.StatusConflict {
+		t.Errorf("before the form was sent: %d", code)
+	}
+	if strings.Contains(page(t, s, "/forms/spokeo"), `id="answer"`) {
+		t.Error("asks for an answer to a form nobody sent")
+	}
+	formAction(t, s, "spokeo", "sent")
+	if !strings.Contains(sectionOf(page(t, s, "/forms"), "sent"), `href="/forms/spokeo"`) {
+		t.Error("a sent form can't be opened")
+	}
+	if code := answer("spokeo", "maybe"); code != http.StatusBadRequest {
+		t.Errorf("unknown answer: %d", code)
+	}
+	for _, c := range []struct{ answer, home, note, sheet string }{
+		{"deleted", "gone", "Confirmed", `value="none"`},
+		{"none", "waiting", "You sent its form", `value="deleted"`},
+		{"nothing", "gone", "nothing on you", `value="none"`},
+	} {
+		if code := answer("spokeo", c.answer); code != http.StatusSeeOther {
+			t.Fatalf("%s: %d", c.answer, code)
+		}
+		if sec := sectionOf(page(t, s, "/"), c.home); !strings.Contains(sec, "Spokeo") || !strings.Contains(sec, c.note) {
+			t.Errorf("%s: Home, %s: %s", c.answer, c.home, sec)
+		}
+		if !strings.Contains(page(t, s, "/forms/spokeo"), c.sheet) {
+			t.Errorf("%s: the sheet lacks %s", c.answer, c.sheet)
+		}
+	}
+	if recs, err := s.historyStore.GetAllRequests("default"); err != nil || len(recs) != 1 {
+		t.Errorf("%d records, %v", len(recs), err)
+	}
+}
+
 func TestSkippedFormCanComeBack(t *testing.T) {
 	s := formsServer(t)
 	formAction(t, s, "acme", "leave")

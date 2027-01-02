@@ -110,7 +110,7 @@ func buildProfileFromForm(r *http.Request) (config.Profile, map[string]string) {
 		PreviousAddresses: formLines(r, "previous_addresses"),
 	}
 	var idsErr error
-	// only the edit form has this field; a form without it must not erase the IDs
+	// a form without this field must not erase the IDs
 	if _, ok := r.Form["advertising_ids"]; ok {
 		var ids []config.AdvertisingID
 		ids, idsErr = config.ParseAdvertisingIDs(r.FormValue("advertising_ids"), "\n")

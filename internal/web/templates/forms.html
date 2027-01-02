@@ -21,9 +21,10 @@
 
     {{if .Sent}}
     <section id="sent" class="mb-6" aria-labelledby="sent-title">
-        <h2 id="sent-title" class="emph mb-2">Sent</h2>
+        <h2 id="sent-title" class="emph">Sent</h2>
+        <p class="note mb-2">When a company answers, open it here and record what it said.</p>
         <ul class="ledger-rows">
-            {{range .Sent}}<li><span>{{.Name}}</span><span class="note">{{.Standing}}</span></li>{{end}}
+            {{range .Sent}}<li><a href="/forms/{{.ID}}"><span>{{.Name}}</span><span class="note">{{.Standing}}</span></a></li>{{end}}
         </ul>
     </section>
     {{end}}
@@ -53,7 +54,7 @@
         <ul class="ledger-rows">{{range .ByAdID}}{{template "forms-row" .}}{{end}}</ul>
         {{else}}
         <p class="note mb-2">They keep data under your phone's advertising ID, not your name. <a href="/settings/profiles/{{.ProfileID}}/edit#advertising_ids" class="underline">Add the ID to your profile</a> and Outis lists their forms here.</p>
-        <p class="note">On Android it is in Settings, Google, Ads. An iPhone only has one if you let apps track you, and a separate app has to show it.</p>
+        {{template "ad-id-help" .}}
         {{end}}
     </section>
     {{end}}
