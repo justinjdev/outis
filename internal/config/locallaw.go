@@ -153,6 +153,13 @@ func (c *Config) NeedsCountry(p Profile) bool {
 	return !known && !p.InUS() && !c.Options.NoLocalLaw && c.RequestTemplate(p) == "gdpr"
 }
 
+// NeedsState reports whether p is in the US without a state, so the letters
+// can't cite a state law. Picking another letter settles it.
+func (c *Config) NeedsState(p Profile) bool {
+	t := c.Options.Template
+	return p.InUS() && strings.TrimSpace(p.State) == "" && !c.Options.NoLocalLaw && (t == "" || t == "gdpr")
+}
+
 // FillCountry sets an empty country to the United States when the state has a
 // privacy law there, so that what goes by country agrees with InUS.
 func (p *Profile) FillCountry() bool {

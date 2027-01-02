@@ -1,0 +1,15 @@
+{{- /* Copyright the Delistd contributors. SPDX-License-Identifier: MIT */ -}}
+{{- /* Home's notice that the profile lacks a country or US state. */ -}}
+{{define "where-you-live"}}
+{{if .NoCountry}}
+<div class="alert alert-warning mb-6" translate="no" lang="en">
+    <p class="mb-3"><strong>Say where you live.</strong> Your profile doesn’t, so Outis can’t tell which privacy law your letters should cite. If you live in the US, adding your country and state also brings up the Letters and Forms pages.</p>
+    <a href="/settings/profiles/{{.ProfileID}}/edit#country" class="btn btn-primary">Add where I live</a>
+</div>
+{{else if .NoState}}
+<div class="alert alert-info mb-6" translate="no" lang="en">
+    <p class="mb-3"><strong>Add your state.</strong> Many states have their own privacy law, and your letters can then cite it.</p>
+    <a href="/settings/profiles/{{.ProfileID}}/edit#state" class="btn btn-secondary">Add my state</a>
+</div>
+{{end}}
+{{end}}

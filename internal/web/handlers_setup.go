@@ -31,13 +31,15 @@ func (s *Server) handleSetupProfile(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "POST" {
 		limitFormBody(w, r)
 		profile, errors := buildProfileFromForm(r)
+		askPlace(profile, errors)
 
 		if len(errors) > 0 {
 			data := map[string]interface{}{
-				"Title":   "Setup - Profile",
-				"Step":    "profile",
-				"Profile": profile,
-				"Errors":  errors,
+				"Title":    "Setup - Profile",
+				"Step":     "profile",
+				"AskPlace": true,
+				"Profile":  profile,
+				"Errors":   errors,
 			}
 			s.renderWithCSRF(w, r, "setup/profile.html", data)
 			return
@@ -73,9 +75,10 @@ func (s *Server) handleSetupProfile(w http.ResponseWriter, r *http.Request) {
 		profile = cfg.PrimaryProfile().Profile // re-running setup: start from what's saved
 	}
 	data := map[string]interface{}{
-		"Title":   "Setup - Profile",
-		"Step":    "profile",
-		"Profile": profile,
+		"Title":    "Setup - Profile",
+		"Step":     "profile",
+		"AskPlace": true,
+		"Profile":  profile,
 	}
 	s.renderWithCSRF(w, r, "setup/profile.html", data)
 }

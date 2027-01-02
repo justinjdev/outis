@@ -157,6 +157,7 @@ func (s *Server) homeData(p config.NamedProfile, now time.Time) (map[string]any,
 	}
 	label := fmt.Sprintf("An eye that goes dark as companies let you go. %d of %d have.", gone, total)
 	return map[string]any{
+		"ProfileID": p.ID, "NoState": s.act().Cfg.NeedsState(p.Profile),
 		"Title": "Home", "Headline": headline, "Lead": lead, "Left": left, "Eye": eye(counts), "EyeLabel": label,
 		"Groups":  groups,
 		"NeedYou": needYou, "OthersHref": moreYou, "Letters": o.Letters, "Unwritten": o.Unwritten, "Others": o.Elsewhere, "Forms": o.Forms, "Brokers": s.brokerTotal(),

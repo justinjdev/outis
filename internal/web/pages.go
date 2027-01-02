@@ -97,6 +97,9 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 
 	s.renderWithCSRF(w, r, "dashboard.html", map[string]interface{}{
 		"Title":         "Home",
+		"ProfileID":     active.ID,
+		"NoCountry":     s.act().Cfg.NeedsCountry(active.Profile),
+		"NoState":       s.act().Cfg.NeedsState(active.Profile),
 		"Profile":       active.Profile,
 		"RecentHistory": s.getRecentHistory(active.ID, 10),
 		"Stats":         stats,

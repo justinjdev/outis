@@ -133,7 +133,7 @@ func TestDraftsZipFailureNamesBrokerAndHowToProceed(t *testing.T) {
 func TestSetupProfileSessionCreationIsRateLimitedPerClient(t *testing.T) {
 	s := newTestServer(t, nil)
 	s.configPath = filepath.Join(t.TempDir(), "config.yaml")
-	form := url.Values{"first_name": {"Ada"}, "last_name": {"Lovelace"}, "email": {"ada@outlook.com"}, "country": {"United Kingdom"}}
+	form := url.Values{"first_name": {"Ada"}, "last_name": {"Lovelace"}, "email": {"ada@outlook.com"}, "country": {"United Kingdom"}, "city": {"London"}}
 	send := func(addr string) int {
 		req := loopbackRequest(http.MethodPost, "/setup/profile", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")

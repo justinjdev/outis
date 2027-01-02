@@ -36,9 +36,9 @@ func TestHandlersReportConfigSaveFailures(t *testing.T) {
 		want                 string
 	}{
 		{"new profile", http.MethodPost, "/settings/profiles/new",
-			url.Values{"first_name": {"Anna"}, "last_name": {"P"}, "email": {"anna@example.com"}}, "Failed to save configuration"},
+			url.Values{"first_name": {"Anna"}, "last_name": {"P"}, "email": {"anna@example.com"}, "country": {"DE"}, "city": {"Berlin"}}, "Failed to save configuration"},
 		{"edit profile", http.MethodPost, "/settings/profiles/spouse/edit",
-			url.Values{"first_name": {"Anna"}, "last_name": {"P"}, "email": {"anna@example.com"}}, "Failed to save configuration"},
+			url.Values{"first_name": {"Anna"}, "last_name": {"P"}, "email": {"anna@example.com"}, "country": {"DE"}, "city": {"Berlin"}}, "Failed to save configuration"},
 		{"delete profile", http.MethodPost, "/settings/profiles/spouse/delete", nil, "Failed to save configuration"},
 		{"exclude broker", http.MethodPost, "/api/brokers/spokeo/exclude", nil, "Failed to save configuration"},
 		{"inbox settings", http.MethodPost, "/settings/inbox",
