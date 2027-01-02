@@ -11,6 +11,10 @@ export PCT_STATE
 PCT_STATE=$(mktemp -d)
 export PATH=$PWD/scripts/proxmox-check/bin:$PATH
 export OUTIS_RELEASES=file://$PWD/dist/release OUTIS_BRIDGE=lxdbr0
+# A language the server has and the container does not. LXD's Debian has
+# en_US.UTF-8, the usual one, which Proxmox's own Debian lacks.
+export LANG=nl_NL.UTF-8
+unset LC_ALL
 script=$PWD/dist/release/proxmox.sh
 log=$PCT_STATE.log
 
@@ -18,6 +22,7 @@ fail() { echo "FAIL: $*" >&2; cat "$log" >&2 || true; exit 1; }
 ok() { echo "ok: $*"; }
 run() { OUTIS_YES=1 bash "$script" > "$log" 2>&1; }
 in_ct() { lxc exec -T ct105 -- "$@"; }
+no_language_warning() { ! grep -i "locale" "$log" > /dev/null || fail "warns about the language"; }
 page() { curl -sk -o /dev/null -w '%{http_code}' "$@"; }
 
 # Nobody to ask: nothing is made.
@@ -35,6 +40,7 @@ ok "refuses a damaged download"
 
 run || fail "install"
 cat "$log"
+no_language_warning
 url=$(grep -o 'https://[0-9][0-9.]*' "$log")
 code=$(sed -n 's/^One-time code.*: //p' "$log")
 [ -n "$url" ] || fail "no address"
@@ -90,9 +96,12 @@ ok "updates in place and keeps the password"
 in_ct systemctl -q disable --now avahi-daemon.socket avahi-daemon.service 2>/dev/null
 run || fail "update with the name off"
 if grep "works too" "$log" > /dev/null || in_ct systemctl -q is-active avahi-daemon.service; then fail "the update turned the name on again"; fi
-in_ct sh -c 'apt-get -qq purge -y avahi-daemon' > /dev/null 2>&1
+if in_ct locale -a | grep -i "^${LANG%%.*}" > /dev/null; then fail "the container has $LANG, so nothing would warn"; fi
+# Proxmox's own Debian has apt-listchanges, which complains about the language.
+in_ct sh -c 'apt-get -qq purge -y avahi-daemon && apt-get -qq install -y apt-listchanges' > /dev/null 2>&1
 run || fail "update of a container without the name"
 grep "https://$local_name works too" "$log" > /dev/null || fail "the update did not add the name"
+no_language_warning
 ok "an update adds the name, unless it was turned off"
 
 # Put it back the way version 0.2.0 left it, from before the rename.
@@ -175,6 +184,7 @@ ok "refuses to go on beside SSH settings it can't vouch for"
 
 run_key "$one" || fail "turning Claude on"
 cat "$log"
+no_language_warning
 ssh-keyscan -t ed25519 "$ct_ip" 2>/dev/null > "$keys/known"
 host_print=$(ssh-keygen -lf "$keys/known" | awk '{print $2}')
 grep -F "$host_print" "$log" > /dev/null || fail "printed another fingerprint than the container has"
