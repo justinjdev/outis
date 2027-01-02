@@ -30,7 +30,7 @@ One Go service that runs unattended in a Proxmox container. It began as a fork o
 
 ## Name and look
 
-The interface is called Outis. So are the command, the data folder and the code; changes from Delistd are no longer merged. The look is a Greek eye amulet: the ring counts every company in scope, at most 60 parts, and goes dark as they confirm. Yellow is used only for "this needs you". Home, Letters, Replies and Settings are the whole menu; the broker list, history and accounts sit under Settings.
+The interface is called Outis. So are the command, the data folder and the code; changes from Delistd are no longer merged. The look is a Greek eye amulet: the ring counts every company in scope, at most 60 parts, and goes dark as they confirm. Yellow is used only for "this needs you". Home, Letters, Forms, Replies and Settings are the whole menu; the broker list, history and accounts sit under Settings.
 
 ## Known gaps
 
