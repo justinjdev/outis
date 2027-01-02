@@ -238,19 +238,18 @@ func menuItems(title string, lettersOn, accountsOn bool) (menu, sub []navItem) {
 		sub = append(sub, navItem{"/accounts", "Accounts", accounts})
 	}
 	settings := slices.ContainsFunc(sub, func(n navItem) bool { return n.Active })
-	send := navItem{"/letters", "Letters", in("Letters", "Forms", "Form")}
+	send := []navItem{{"/letters", "Letters", title == "Letters"}, {"/forms", "Forms", in("Forms", "Form")}}
 	if !lettersOn { // the broker list is then how you send
-		send = navItem{"/brokers", "Brokers", brokers}
+		send = []navItem{{"/brokers", "Brokers", brokers}}
 		settings = settings && !brokers
 		sub = slices.DeleteFunc(sub, func(n navItem) bool { return n.Href == "/brokers" })
 	}
 	if !settings {
 		sub = nil
 	}
-	return []navItem{
-		{"/", "Home", title == "Home"},
-		send,
+	menu = append([]navItem{{"/", "Home", title == "Home"}}, send...)
+	return append(menu, []navItem{
 		{"/pipeline", "Replies", in("Replies", "Answers", "Review Response", "Action Needed", "Task Detail") || strings.HasPrefix(title, "CAPTCHA Task: ")},
 		{"/settings", "Settings", settings},
-	}, sub
+	}...), sub
 }

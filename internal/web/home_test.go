@@ -156,7 +156,7 @@ func TestHomeWhenEveryCompanyIsDone(t *testing.T) {
 	}
 }
 
-func TestMenuHasFourItems(t *testing.T) {
+func TestMenu(t *testing.T) {
 	link := regexp.MustCompile(`<a href="([^"]+)" class="nav-link( active)?"[^>]*>([^<]+)</a>`)
 	menu := func(s *Server, path string) (labels []string, active string) {
 		for _, m := range link.FindAllStringSubmatch(do(t, s, http.MethodGet, path, false).Body.String(), -1) {
@@ -168,9 +168,9 @@ func TestMenuHasFourItems(t *testing.T) {
 		return labels, active
 	}
 	s := lettersServer(t, smtptest.Start(t))
-	for path, want := range map[string]string{"/": "Home", "/letters": "Letters", "/pipeline": "Replies", "/tasks": "Replies", "/settings": "Settings", "/brokers": "Settings", "/history": "Settings"} {
+	for path, want := range map[string]string{"/": "Home", "/letters": "Letters", "/forms": "Forms", "/pipeline": "Replies", "/tasks": "Replies", "/settings": "Settings", "/brokers": "Settings", "/history": "Settings"} {
 		labels, active := menu(s, path)
-		if !slices.Equal(labels, []string{"Home", "Letters", "Replies", "Settings"}) {
+		if !slices.Equal(labels, []string{"Home", "Letters", "Forms", "Replies", "Settings"}) {
 			t.Errorf("%s: menu = %v", path, labels)
 		}
 		if active != want {
