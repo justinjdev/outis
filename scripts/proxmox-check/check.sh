@@ -95,9 +95,11 @@ ok "updates in place and keeps the password"
 in_ct systemctl -q disable --now avahi-daemon.socket avahi-daemon.service 2>/dev/null
 run || fail "update with the name off"
 if grep "works too" "$log" > /dev/null || in_ct systemctl -q is-active avahi-daemon.service; then fail "the update turned the name on again"; fi
-in_ct sh -c 'apt-get -qq purge -y avahi-daemon' > /dev/null 2>&1
+# Proxmox's own Debian has apt-listchanges, which complains about the language.
+in_ct sh -c 'apt-get -qq purge -y avahi-daemon && apt-get -qq install -y apt-listchanges' > /dev/null 2>&1
 run || fail "update of a container without the name"
 grep "https://$local_name works too" "$log" > /dev/null || fail "the update did not add the name"
+no_language_warning
 ok "an update adds the name, unless it was turned off"
 
 # Put it back the way version 0.2.0 left it, from before the rename.
