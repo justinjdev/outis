@@ -15,6 +15,9 @@
 # No grep -q behind a pipe: with pipefail it can end the pipe early and look like
 # "not found".
 set -euo pipefail
+# pct hands this on. A new container lacks the language of most servers, and its
+# tools warn about that at length.
+export LC_ALL=C.UTF-8
 
 RELEASES=${OUTIS_RELEASES:-https://github.com/justinjdev/outis/releases/latest/download}
 DISK_GB=4
