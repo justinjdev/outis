@@ -49,7 +49,7 @@ func newTestServer(t *testing.T, cfg *config.Config) *Server {
 func testConfig(profileIDs ...string) *config.Config {
 	if len(profileIDs) == 0 {
 		return &config.Config{
-			Profiles: []config.NamedProfile{{ID: config.DefaultProfileID, Profile: config.Profile{FirstName: "Test", LastName: "User", Email: "test@example.com"}}},
+			Profiles: []config.NamedProfile{{ID: config.DefaultProfileID, Profile: config.Profile{FirstName: "Test", LastName: "User", Email: "test@example.com", Country: "DE"}}},
 		}
 	}
 	cfg := &config.Config{}
@@ -60,6 +60,7 @@ func testConfig(profileIDs ...string) *config.Config {
 				FirstName: "Test",
 				LastName:  id,
 				Email:     id + "@example.com",
+				Country:   "DE",
 			},
 		})
 	}

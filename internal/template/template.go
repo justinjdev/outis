@@ -150,6 +150,8 @@ type EmailData struct {
 	Template     string
 	// Law is the US state law a us-<state> letter cites; empty in the others.
 	Law config.StateLaw
+	// InUS keeps EU law out of the generic letter for people it doesn't cover.
+	InUS bool
 }
 
 // Email is a rendered message.
@@ -458,8 +460,10 @@ func (e *Engine) renderOne(name string, profile config.Profile, b broker.Broker,
 		return nil, fmt.Errorf("template %s needs the date of the original request", name)
 	}
 
+	inUS := profile.InUS() // the state may be cut
 	profile = cutTo(details, profile)
 	data := newEmailData(name, profile, b, at)
+	data.InUS = inUS
 	if !original.IsZero() {
 		data.OriginalDate = original.Format("January 2, 2006")
 		if dayFirst(name) {

@@ -339,6 +339,11 @@ func TestRunNow(t *testing.T) {
 func TestLettersBlockAndLimits(t *testing.T) {
 	cfg := testEnv(t).Cfg
 	p := cfg.GetProfiles()[0]
+	p.Country = ""
+	if got := LettersBlock(cfg, p); got != "country" {
+		t.Errorf("no country: %q", got)
+	}
+	p.Country = "DE"
 	if got := LettersBlock(cfg, p); got != "email" {
 		t.Errorf("no account: %q", got)
 	}

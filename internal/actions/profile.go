@@ -46,6 +46,7 @@ func (e *Env) CheckProfile(p config.Profile) (config.Profile, map[string]string)
 			errs["country"] = "Choose a country from the list"
 		}
 	}
+	p.FillCountry()
 	for field, msg := range config.ValidateProfileFields(p, time.Now()) {
 		if _, taken := errs[field]; !taken {
 			errs[field] = msg

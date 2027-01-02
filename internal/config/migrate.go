@@ -53,7 +53,8 @@ func maskPasswords(doc []byte) []byte {
 
 // migrateFrom1x upgrades a 1.x config in memory and on disk: the pre-0.11
 // top-level profile: block becomes profiles: [{id: default}], and free-text
-// profile countries become ISO alpha-2 codes. Before the first rewrite the
+// profile countries become ISO alpha-2 codes, with an empty one filled in from
+// the US state. Before the first rewrite the
 // original file is kept as <path>.1x.bak. A country that doesn't resolve is
 // left alone and warned about. email.provider needs no step: it is no longer
 // read and drops out on the next save.
@@ -74,6 +75,7 @@ func migrateFrom1x(path string, orig []byte, cfg *Config, plaintextSecrets, pers
 	for i := range cfg.Profiles {
 		p := &cfg.Profiles[i]
 		if p.Country == "" {
+			changed = p.FillCountry() || changed
 			continue
 		}
 		code, ok := country.Code(p.Country)

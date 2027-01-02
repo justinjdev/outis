@@ -24,12 +24,17 @@ import (
 // sendTimeout bounds one letter.
 const sendTimeout = 30 * time.Second
 
+// CountryMissing is what to do when nothing says which law the letters go by.
+const CountryMissing = "Your profile doesn’t say where you live, so Outis can’t tell which law applies. Add your country, and your state in the US, under Settings."
+
 // CanSend is why no letter of p can go out now, or nil.
 func (e *Env) CanSend(p config.NamedProfile) error {
 	if e.Cfg == nil || !e.Cfg.HasProfile() {
 		return Refusal{Blocked, "Finish setup first."}
 	}
 	switch LettersBlock(e.Cfg, p) {
+	case "country":
+		return Refusal{Blocked, "Nothing was sent. " + CountryMissing}
 	case "law":
 		law, _ := e.Cfg.WrongStateLaw(p.Profile)
 		return Refusal{Blocked, "Nothing was sent. You live in " + law.State + ", but the letters cite another law."}

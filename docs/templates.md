@@ -13,7 +13,7 @@
 | `cpa` | Colorado Privacy Act, C.R.S. § 6-1-1306(1)(d), with the Colorado Attorney General's rules (4 CCR 904-3) | 45 days, extendable once by 45 |
 | `tdpsa` | Texas Data Privacy and Security Act, Tex. Bus. & Com. Code §§ 541.051 to 541.053 | 45 days, extendable once by 45 |
 | `us-al`, `us-ct`, `us-de`, `us-ia`, `us-in`, `us-ky`, `us-la`, `us-md`, `us-mn`, `us-mt`, `us-ne`, `us-nh`, `us-nj`, `us-nv`, `us-ok`, `us-or`, `us-ri`, `us-tn`, `us-ut`, `us-va` | The privacy law of that US state (table in `internal/config/statelaw.go`) | 45 days, extendable once by 45; Iowa 90 days plus 45; Nevada 60 days plus 30 |
-| `generic` | GDPR, CCPA/CPRA, VCDPA and CPA together; works anywhere | 30 days requested |
+| `generic` | CCPA/CPRA, VCDPA and CPA together, and the GDPR for anyone outside the US; works anywhere | 30 days requested |
 | `lgpd` | Brazil, LGPD art. 18 (Brazilian Portuguese) | 30 days requested |
 | `lfpdppp` | Mexico, LFPDPPP ARCO rights (Spanish) | 30 days requested |
 | `lpdp` | Argentina, Ley 25.326 art. 16 (Spanish) | 30 days requested |
@@ -41,7 +41,7 @@ The `cpa` letter asks for deletion, an opt-out of targeted advertising, sale and
 
 **Local-law letters.** With `template: gdpr` (the default), a profile whose country is the United Kingdom, Brazil, Mexico, Argentina, South Africa, Japan, South Korea, Turkey, Russia, mainland China, Taiwan, Hong Kong, Australia, Malaysia, Indonesia, Vietnam, Saudi Arabia, the United Arab Emirates, Egypt or Singapore sends its own law's letter instead. Set `no_local_law: true` (Settings, "Use my country's own law letter") to keep the GDPR letter. An explicit `ccpa`, `cpa`, `generic`, `custom` or local-law name is never replaced. Every local-law letter except the UK one asks for deletion "to the extent the law applies". None has been reviewed by a local lawyer. The UK letter is the full Article 17 request under UK GDPR.
 
-**US state letters.** With `template: gdpr` (the default), a profile in the US sends its own state's letter, or `generic` where no state privacy law with a letter is in force. Settings says which one that is. Notes:
+**US state letters.** With `template: gdpr` (the default), a profile in the US sends its own state's letter, or `generic` where no state privacy law with a letter is in force. Settings says which one that is. A profile with a state that has such a law counts as in the US, and its empty country is filled in. A profile with neither gets no letter at all when you press Send, ask Claude, or open one to send by hand: Outis asks where you live first. Automatic runs that are already on keep sending `gdpr` for it. Notes:
 
 - Louisiana and Oklahoma start on 1 January 2027 and Alabama on 1 May 2027. Until then those profiles send `generic`, even if the letter is chosen by name.
 - Iowa and Utah give a right to delete only what you gave the company yourself. The letter says so and asks for the rest too.

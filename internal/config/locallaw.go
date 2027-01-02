@@ -4,6 +4,7 @@
 package config
 
 import (
+	"strings"
 	"time"
 
 	"github.com/justinjdev/outis/internal/broker"
@@ -143,6 +144,23 @@ func (c *Config) RequestTemplate(p Profile) string {
 		return l
 	}
 	return "gdpr"
+}
+
+// NeedsCountry reports whether the letters for p would cite the GDPR only
+// because nothing says where p lives. Picking any other letter settles it.
+func (c *Config) NeedsCountry(p Profile) bool {
+	_, known := country.Code(p.Country)
+	return !known && !p.InUS() && !c.Options.NoLocalLaw && c.RequestTemplate(p) == "gdpr"
+}
+
+// FillCountry sets an empty country to the United States when the state has a
+// privacy law there, so that what goes by country agrees with InUS.
+func (p *Profile) FillCountry() bool {
+	if strings.TrimSpace(p.Country) != "" || !p.InUS() {
+		return false
+	}
+	p.Country = "US"
+	return true
 }
 
 // WrongStateLaw returns the law of p's own state when the letters set up for p

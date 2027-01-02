@@ -60,6 +60,9 @@ func (s *Server) handleBrokerEmail(w http.ResponseWriter, r *http.Request) {
 
 	s.renderWithCSRF(w, r, "brokers/email.html", map[string]interface{}{
 		"Title":     b.Name + " - removal email",
+		"ProfileID": active.ID,
+		"NoCountry": s.act().Cfg.NeedsCountry(active.Profile),
+		"NoState":   active.InUS() && strings.TrimSpace(active.State) == "",
 		"Broker":    b,
 		"From":      from,
 		"Subject":   email.Subject,

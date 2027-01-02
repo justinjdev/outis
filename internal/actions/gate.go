@@ -59,11 +59,13 @@ func InUS(p config.NamedProfile) bool {
 	return p.InUS()
 }
 
-// LettersBlock is why the letters cannot be sent now: "law", "manual", "email",
-// "dryrun", or empty.
+// LettersBlock is why the letters cannot be sent now: "country", "law", "manual",
+// "email", "dryrun", or empty.
 func LettersBlock(cfg *config.Config, p config.NamedProfile) string {
 	_, wrongLaw := cfg.WrongStateLaw(p.Profile)
 	switch {
+	case cfg.NeedsCountry(p.Profile):
+		return "country"
 	case wrongLaw:
 		return "law"
 	case cfg.IsManualSend():

@@ -102,7 +102,7 @@ type openPageOut struct {
 var overviewArea = toolArea{
 	outputs: map[string]any{"get_overview": overviewOut{}, "get_progress": progressOut{}, "open_page": openPageOut{}},
 	outputEnums: map[string]map[string][]string{
-		"get_overview": {"groups.items.id": groupIDs, "setup.items.id": {"profile", "unlock", "mail", "law", "manual", "dryrun", "mailbox"}, "setup.items.page": pageNames},
+		"get_overview": {"groups.items.id": groupIDs, "setup.items.id": {"profile", "unlock", "mail", "country", "law", "manual", "dryrun", "mailbox"}, "setup.items.page": pageNames},
 	},
 	inputEnums: map[string]map[string][]string{
 		"get_overview": {"group": groupIDs},

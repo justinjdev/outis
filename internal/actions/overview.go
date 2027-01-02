@@ -104,6 +104,9 @@ func (e *Env) SetupLeft(p config.NamedProfile) []SetupStep {
 	if e.Cfg == nil || !e.Cfg.IsManualSend() && !e.Cfg.EmailForProfile(p).Configured() {
 		left = append(left, SetupStep{ID: "mail", Text: "Connect the email account the letters are sent from.", Page: "mail"})
 	}
+	if e.Cfg != nil && p.FirstName != "" && e.Cfg.NeedsCountry(p.Profile) {
+		left = append(left, SetupStep{ID: "country", Text: "Say where you live, so the letters cite the right law.", Page: "settings"})
+	}
 	if e.Cfg != nil && p.FirstName != "" && LettersBlock(e.Cfg, p) == "law" {
 		left = append(left, SetupStep{ID: "law", Text: "Choose the letter for your state. The current one cites another state's law."})
 	}
