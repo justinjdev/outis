@@ -27,6 +27,22 @@ func TestNeedsCountry(t *testing.T) {
 	}
 }
 
+func TestNeedsState(t *testing.T) {
+	for _, c := range []struct {
+		country, state, template string
+		noLocal, want            bool
+	}{
+		{"US", "", "", false, true}, {"US", " ", "gdpr", false, true},
+		{"US", "Ohio", "", false, false}, {"", "Texas", "", false, false}, {"DE", "", "", false, false}, {"", "", "", false, false},
+		{"US", "", "custom", false, false}, {"US", "", "", true, false},
+	} {
+		cfg := &Config{Options: Options{Template: c.template, NoLocalLaw: c.noLocal}}
+		if got := cfg.NeedsState(Profile{Country: c.country, State: c.state}); got != c.want {
+			t.Errorf("%+v: %v", c, got)
+		}
+	}
+}
+
 func TestLoadFillsTheCountryFromTheState(t *testing.T) {
 	for state, want := range map[string]string{"Texas": "US", "tx": "US", "Bavaria": "", "": ""} {
 		path := filepath.Join(t.TempDir(), "config.yaml")

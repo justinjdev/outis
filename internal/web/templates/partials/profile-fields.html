@@ -1,8 +1,8 @@
 {{- /* Copyright the Delistd contributors. SPDX-License-Identifier: MIT */ -}}
 {{define "profile-fields"}}
-{{range profileForm .Profile .Errors}}
+{{range profileForm .Profile .Errors .AskPlace}}
 {{if .Class}}<div class="{{.Class}}">{{end}}
-    {{range .Intro}}<p class="{{.Class}}">{{.Text}}</p>{{end}}
+    {{range .Intro}}<p class="{{.Class}}"{{if .English}} translate="no" lang="en"{{end}}>{{.Text}}</p>{{end}}
     {{if .BodyClass}}<div class="{{.BodyClass}}">{{end}}
     {{range .Rows}}
         {{if .Class}}<div class="{{.Class}}">{{end}}

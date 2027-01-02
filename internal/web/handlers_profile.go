@@ -123,6 +123,21 @@ func buildProfileFromForm(r *http.Request) (config.Profile, map[string]string) {
 	return profile, errors
 }
 
+// askPlace adds to errs what a new profile lacks about where the person lives.
+// Editing an older one doesn't insist; Home asks for it instead.
+func askPlace(p config.Profile, errs map[string]string) {
+	missing := func(field, value, msg string) {
+		if _, taken := errs[field]; !taken && value == "" {
+			errs[field] = msg
+		}
+	}
+	missing("country", p.Country, "Choose your country")
+	missing("city", p.City, "City is required")
+	if p.InUS() {
+		missing("state", p.State, "State is required in the US")
+	}
+}
+
 // formLines splits a one-entry-per-line textarea, dropping blank lines. Lines,
 // not commas: previous addresses contain commas.
 func formLines(r *http.Request, name string) []string {
@@ -202,6 +217,7 @@ func (s *Server) handleSettingsProfileNew(w http.ResponseWriter, r *http.Request
 	if r.Method == "POST" {
 		limitFormBody(w, r)
 		profile, errors := buildProfileFromForm(r)
+		askPlace(profile, errors)
 		mail, mailView, mailErrors := buildMailOverrideFromForm(r, nil)
 		for k, v := range mailErrors {
 			errors[k] = v
@@ -209,10 +225,11 @@ func (s *Server) handleSettingsProfileNew(w http.ResponseWriter, r *http.Request
 
 		if len(errors) > 0 {
 			s.renderWithCSRF(w, r, "settings/profile-new.html", map[string]interface{}{
-				"Title":   "Add Profile",
-				"Profile": profile,
-				"Errors":  errors,
-				"Mail":    mailView,
+				"Title":    "Add Profile",
+				"AskPlace": true,
+				"Profile":  profile,
+				"Errors":   errors,
+				"Mail":     mailView,
 			})
 			return
 		}
@@ -228,10 +245,11 @@ func (s *Server) handleSettingsProfileNew(w http.ResponseWriter, r *http.Request
 		})
 		if err != nil {
 			s.renderWithCSRF(w, r, "settings/profile-new.html", map[string]interface{}{
-				"Title":   "Add Profile",
-				"Profile": profile,
-				"Errors":  map[string]string{"_": "Failed to save configuration: " + err.Error()},
-				"Mail":    mailView,
+				"Title":    "Add Profile",
+				"AskPlace": true,
+				"Profile":  profile,
+				"Errors":   map[string]string{"_": "Failed to save configuration: " + err.Error()},
+				"Mail":     mailView,
 			})
 			return
 		}
@@ -241,10 +259,11 @@ func (s *Server) handleSettingsProfileNew(w http.ResponseWriter, r *http.Request
 	}
 
 	s.renderWithCSRF(w, r, "settings/profile-new.html", map[string]interface{}{
-		"Title":   "Add Profile",
-		"Profile": config.Profile{},
-		"Errors":  map[string]string{},
-		"Mail":    mailOverrideView(nil),
+		"Title":    "Add Profile",
+		"AskPlace": true,
+		"Profile":  config.Profile{},
+		"Errors":   map[string]string{},
+		"Mail":     mailOverrideView(nil),
 	})
 }
 

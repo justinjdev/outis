@@ -3,7 +3,7 @@
 <div{{if .Span}} class="{{.Span}}"{{end}}>
     <label for="{{.Name}}" class="label">{{.Label}}{{if .Required}} <span class="text-error">*</span>{{end}}</label>
     {{if .Options -}}
-    <select name="{{.Name}}" id="{{.Name}}"{{if .Autocomplete}} autocomplete="{{.Autocomplete}}"{{end}} class="input">
+    <select name="{{.Name}}" id="{{.Name}}"{{if .Autocomplete}} autocomplete="{{.Autocomplete}}"{{end}}{{if .Required}} required{{end}} class="input{{if .Error}} border-error{{end}}"{{if .Error}} aria-invalid="true" aria-describedby="{{.Name}}-err"{{end}}>
         {{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
     </select>
     {{- else if gt .Rows 0 -}}

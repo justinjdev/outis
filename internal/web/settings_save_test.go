@@ -21,7 +21,7 @@ import (
 // A config.yaml with a typo still holds the person's details: no form may
 // replace it with what the server remembers.
 func TestFormsKeepABrokenConfigFile(t *testing.T) {
-	person := url.Values{"first_name": {"Anna"}, "last_name": {"P"}, "email": {"anna@example.com"}}
+	person := url.Values{"first_name": {"Anna"}, "last_name": {"P"}, "email": {"anna@example.com"}, "country": {"DE"}, "city": {"Berlin"}}
 	for name, c := range map[string]struct {
 		target string
 		form   url.Values

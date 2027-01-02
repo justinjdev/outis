@@ -49,6 +49,7 @@ func TestHandleSettingsProfileNewCreatesProfile(t *testing.T) {
 		"first_name":  {"Anna"},
 		"middle_name": {"Marija"},
 		"last_name":   {"Popena"},
+		"country":     {"DE"},
 		"email":       {"anna@example.com"},
 		"city":        {"Riga"},
 	}
@@ -191,6 +192,8 @@ func TestHandleSettingsProfileNewWithMailOverride(t *testing.T) {
 	form := url.Values{
 		"first_name":    {"Anna"},
 		"last_name":     {"Popena"},
+		"country":       {"DE"},
+		"city":          {"Berlin"},
 		"email":         {"anna@example.com"},
 		"mail_provider": {"gmail"},
 		"mail_address":  {"anna@gmail.com"},
@@ -397,6 +400,8 @@ func TestHandleSettingsProfileNewSESOverrideHasNoInbox(t *testing.T) {
 	form := url.Values{
 		"first_name":    {"Anna"},
 		"last_name":     {"Popena"},
+		"country":       {"DE"},
+		"city":          {"Berlin"},
 		"email":         {"anna@example.com"},
 		"mail_provider": {"ses"},
 		"mail_address":  {"anna@example.com"},

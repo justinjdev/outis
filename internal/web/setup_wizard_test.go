@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -79,6 +80,7 @@ func TestSetupWizardManualPath(t *testing.T) {
 	form := url.Values{
 		"first_name": {"Ada"},
 		"last_name":  {"Lovelace"},
+		"city":       {"Berlin"},
 		"email":      {"ada@example.com"},
 		"country":    {"United Kingdom"},
 
@@ -152,6 +154,59 @@ func TestSetupWizardProfileValidation(t *testing.T) {
 	}
 }
 
+// The country and state decide which law the letters cite. Nothing else about
+// the address is needed, except the city.
+func TestNewProfilesSayWhereTheyLive(t *testing.T) {
+	const country, city, state = "Choose your country", "City is required", "State is required in the US"
+	for _, tc := range []struct {
+		country, state, city string
+		want                 []string
+	}{
+		{"", "", "", []string{country, city}}, {"", "Ohio", "Akron", []string{country}}, {"US", "", "Austin", []string{state}},
+		{"", "Texas", "Austin", nil}, {"US", "Ohio", "Akron", nil}, {"DE", "", "Berlin", nil},
+	} {
+		form := url.Values{"first_name": {"Ada"}, "last_name": {"Lovelace"}, "email": {"ada@example.com"}, "country": {tc.country}, "state": {tc.state}, "city": {tc.city}}
+		c, _ := newWizardClient(t)
+		c.get("/setup/profile")
+		resp := c.post("/setup/profile", form)
+		s := newTestServer(t, testConfig())
+		s.configPath = filepath.Join(t.TempDir(), "config.yaml")
+		add := post(t, s, "/settings/profiles/new", form)
+		for page, got := range map[string]struct {
+			code int
+			body string
+		}{"setup": {resp.StatusCode, readBody(t, resp)}, "add": {add.Code, add.Body.String()}} {
+			if (got.code == http.StatusOK) != (tc.want != nil) {
+				t.Errorf("%s, %+v: got %d", page, tc, got.code)
+			}
+			for _, msg := range []string{country, city, state} {
+				if shown := strings.Contains(got.body, msg); shown != slices.Contains(tc.want, msg) {
+					t.Errorf("%s, %+v: %q shown %v", page, tc, msg, shown)
+				}
+			}
+		}
+	}
+}
+
+func TestHomeAsksWhereYouLive(t *testing.T) {
+	for _, tc := range []struct{ country, state, want string }{
+		{"", "", "Say where you live."}, {"US", "", "Add your state."}, {"US", "Texas", ""}, {"DE", "", ""},
+	} {
+		cfg := testConfig()
+		cfg.Profiles[0].Country, cfg.Profiles[0].State = tc.country, tc.state
+		s := newTestServer(t, cfg)
+		for _, list := range [][]broker.Broker{nil, {{ID: "spokeo", Name: "Spokeo", Email: "privacy@spokeo.com", Region: "us"}}} { // the general overview and the eye
+			s.brokers().Brokers = list
+			body := do(t, s, http.MethodGet, "/", false).Body.String()
+			for _, notice := range []string{"Say where you live.", "Add your state."} {
+				if got := strings.Contains(body, notice); got != (notice == tc.want) {
+					t.Errorf("%q, %q, %d companies: %q shown %v", tc.country, tc.state, len(list), notice, got)
+				}
+			}
+		}
+	}
+}
+
 func TestCSRFBlocksCrossOrigin(t *testing.T) {
 	c, _ := newWizardClient(t)
 	c.get("/setup/profile") // prime the session cookie
@@ -220,7 +275,7 @@ func TestSetupWizardRerunKeepsExistingConfig(t *testing.T) {
 		t.Fatal("profile step not prefilled from the saved primary profile")
 	}
 	// what the prefilled form posts back
-	c.post("/setup/profile", url.Values{"first_name": {"Ada"}, "last_name": {"Lovelace"}, "email": {"default@example.com"},
+	c.post("/setup/profile", url.Values{"first_name": {"Ada"}, "last_name": {"Lovelace"}, "email": {"default@example.com"}, "country": {"DE"}, "city": {"Berlin"},
 		"name_variants": {"Ada L."}, "previous_addresses": {"1 Old Rd"}, "date_of_birth": {"1915-12-10"}})
 	c.get("/setup/email")
 	resp := c.post("/setup/email", url.Values{
@@ -260,7 +315,7 @@ func TestSetupProfileStepHasNoEmptyMailSection(t *testing.T) {
 	if body := c.get("/setup/profile"); strings.Contains(body, `name="mail_provider"`) {
 		t.Error("setup profile step renders the dedicated mail-account section")
 	}
-	c.post("/setup/profile", url.Values{"first_name": {"Ada"}, "last_name": {"Lovelace"}, "email": {"ada@example.com"}})
+	c.post("/setup/profile", url.Values{"first_name": {"Ada"}, "last_name": {"Lovelace"}, "email": {"ada@example.com"}, "country": {"DE"}, "city": {"Berlin"}})
 	if body := c.get("/setup/email"); !strings.Contains(body, `<option value="fastmail"`) {
 		t.Error("setup email step lost its provider options")
 	}

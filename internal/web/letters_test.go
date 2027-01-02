@@ -284,7 +284,7 @@ func TestSetupPicksTheTexasLetter(t *testing.T) {
 		t.Run(tc.country+"/"+tc.state, func(t *testing.T) {
 			c, s := newWizardClient(t)
 			c.get("/setup/profile")
-			c.post("/setup/profile", url.Values{"first_name": {"Ada"}, "last_name": {"Lovelace"}, "email": {"ada@example.com"}, "country": {tc.country}, "state": {tc.state}})
+			c.post("/setup/profile", url.Values{"first_name": {"Ada"}, "last_name": {"Lovelace"}, "email": {"ada@example.com"}, "country": {tc.country}, "state": {tc.state}, "city": {"Austin"}})
 			c.post("/setup/email", url.Values{"manual": {"1"}})
 			done := c.get("/setup/complete")
 			saved, err := config.Load(s.configPath)

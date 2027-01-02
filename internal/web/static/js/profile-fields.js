@@ -2,6 +2,24 @@
 // SPDX-License-Identifier: MIT
 
 (() => {
+    // Sent back with a mistake: go to it, it may be far down the page.
+    document.querySelector('[aria-invalid="true"]')?.focus();
+
+    const country = document.getElementById('country');
+    const state = document.querySelector('#state[data-required-in]');
+    if (country && state) {
+        const star = document.createElement('span');
+        star.className = 'text-error';
+        star.textContent = ' *';
+        state.labels[0].append(star);
+        const sync = () => {
+            state.required = country.value === state.dataset.requiredIn;
+            star.hidden = !state.required;
+        };
+        country.addEventListener('change', sync);
+        sync();
+    }
+
     const dob = document.getElementById('date_of_birth');
     if (!dob) return;
     dob.max = new Date().toISOString().slice(0, 10);
