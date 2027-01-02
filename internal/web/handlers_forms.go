@@ -262,7 +262,7 @@ func (s *Server) handleFormSheet(w http.ResponseWriter, r *http.Request) {
 	company.Standing, sent = actions.FormStanding(requests[b.ID])
 	s.renderWithCSRF(w, r, "form-sheet.html", map[string]any{
 		"Person": person, "FullName": p.FullName(), "Expected": expected,
-		"Title": "Form", "Company": company, "Details": sheetDetails(p.Profile, b.Broker), "Sent": sent,
+		"Title": "Form", "CanAnswer": canAnswerForm(requests[b.ID]), "Answered": requests[b.ID] != nil && actions.Answered(requests[b.ID]), "Company": company, "Details": sheetDetails(p.Profile, b.Broker), "Sent": sent,
 		"NeedsAdID": b.Category == broker.DeviceIDCategory && len(p.AdvertisingIDs) == 0, "ProfileID": p.ID,
 	})
 }
@@ -297,6 +297,50 @@ func (s *Server) handleFormSent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/forms", http.StatusSeeOther)
+}
+
+// formAnswers are what a person can record about a form they sent, because the
+// company may answer where Outis can't read it.
+var formAnswers = map[string]history.PipelineStatus{
+	"deleted": history.PipelineConfirmed,
+	"nothing": history.PipelineNoData,
+	"none":    history.PipelineFormFilled, // takes a wrong click back
+}
+
+func (s *Server) handleFormAnswer(w http.ResponseWriter, r *http.Request) {
+	p, b, ok := s.formTarget(w, r)
+	if !ok {
+		return
+	}
+	stage, ok := formAnswers[r.FormValue("answer")]
+	if !ok {
+		http.Error(w, "No such answer", http.StatusBadRequest)
+		return
+	}
+	store := s.store(w, "Database not available")
+	if store == nil {
+		return
+	}
+	requests, err := s.latestRequests(p.ID)
+	if err != nil {
+		http.Error(w, "Could not read your history: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !canAnswerForm(requests[b.ID]) {
+		http.Error(w, "Say that you sent the form first.", http.StatusConflict)
+		return
+	}
+	if err := store.OverridePipelineStatus(p.ID, b.ID, stage); err != nil {
+		http.Error(w, "Could not save it: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/forms/"+url.PathEscape(b.ID)+"?"+url.Values{"profile": {p.ID}}.Encode(), http.StatusSeeOther)
+}
+
+// canAnswerForm reports whether req is a form that was sent, so that the person
+// may record what the company said to it.
+func canAnswerForm(req *history.Record) bool {
+	return req != nil && req.Template == history.MethodForm && formSettled(req)
 }
 
 func (s *Server) handleFormLeave(w http.ResponseWriter, r *http.Request)  { s.leaveForm(w, r, true) }

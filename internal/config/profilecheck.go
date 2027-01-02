@@ -85,6 +85,9 @@ func checkAdvertisingIDs(ids []AdvertisingID) string {
 		if !adIDRe.MatchString(a.ID) {
 			return fmt.Sprintf("%q: an advertising ID looks like 8-4-4-4-12 hex digits", a.Label)
 		}
+		if strings.Trim(a.ID, "0-") == "" { // what a phone shows without one
+			return fmt.Sprintf("%q: an ID of only zeros means the phone has none, so leave it out", a.Label)
+		}
 		if k := strings.ToLower(a.Label); seen[k] {
 			return fmt.Sprintf("%q is used twice", a.Label)
 		} else {
@@ -155,6 +158,12 @@ func ParseAdvertisingIDs(s, sep string) ([]AdvertisingID, error) {
 		label, id, ok := strings.Cut(part, "=")
 		if !ok {
 			label, id, ok = strings.Cut(part, ":")
+		}
+		if !ok && adIDRe.MatchString(part) { // just the ID, as copied from the phone
+			label, id, ok = "phone", part, true
+			if n := len(out); n > 0 {
+				label = fmt.Sprintf("phone %d", n+1)
+			}
 		}
 		if !ok {
 			return nil, fmt.Errorf("%q: write it as label=id, for example phone=6d9f1f2e-7c34-4b4e-9a53-0c1f2d3e4a5b", part)

@@ -73,12 +73,16 @@ func TestSetupWizardManualPath(t *testing.T) {
 	c, s := newWizardClient(t)
 
 	// Step 1: profile.
-	c.get("/setup/profile")
+	if first := c.get("/setup/profile"); !strings.Contains(first, `name="advertising_ids"`) || !strings.Contains(first, "Allow Apps to Request to Track") {
+		t.Error("setup doesn't ask for the phone's ID or say how to find it")
+	}
 	form := url.Values{
 		"first_name": {"Ada"},
 		"last_name":  {"Lovelace"},
 		"email":      {"ada@example.com"},
 		"country":    {"United Kingdom"},
+
+		"advertising_ids": {testAdID},
 	}
 	resp := c.post("/setup/profile", form)
 	body := readBody(t, resp)
@@ -112,6 +116,9 @@ func TestSetupWizardManualPath(t *testing.T) {
 	}
 	if p := saved.PrimaryProfile(); p.ID != config.DefaultProfileID || p.FirstName != "Ada" || p.Email != "ada@example.com" || len(saved.Profiles) != 1 {
 		t.Errorf("saved profiles wrong: %+v", saved.Profiles)
+	}
+	if ids := saved.PrimaryProfile().AdvertisingIDs; len(ids) != 1 || ids[0].ID != testAdID {
+		t.Errorf("the phone's ID was not saved: %v", ids)
 	}
 	if !saved.IsManualSend() {
 		t.Errorf("expected manual send mode, got %q", saved.Options.SendMode)
