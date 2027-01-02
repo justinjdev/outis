@@ -67,10 +67,8 @@ func TestStartWithHTTPS(t *testing.T) {
 	s := smokeServer(t)
 	s.dataDir = t.TempDir()
 	s.ListenHost, s.HTTPS = "0.0.0.0", true
-	s.port, s.RedirectPort = freePort(t), freePort(t)
 	connsEnded := connsEnd(t, s)
-	done := make(chan error, 1)
-	go func() { done <- s.Start() }()
+	done := startOnFreePorts(t, s, &s.port, &s.RedirectPort)
 
 	client := &http.Client{
 		Transport:     &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, //nolint:gosec // the test server's own certificate
@@ -122,7 +120,7 @@ func TestStartRefusesTheNetworkWithoutAWorkingLogin(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(s.dataDir, loginFile), []byte("junk"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s.port, s.ListenHost = freePort(t), "0.0.0.0"
+	s.ListenHost = "0.0.0.0" // it refuses before it listens, so any port will do
 	if err := s.Start(); err == nil || !strings.Contains(err.Error(), loginFile) {
 		t.Errorf("Start = %v", err)
 	}

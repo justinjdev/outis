@@ -75,7 +75,8 @@ type Server struct {
 	redirecter    *http.Server
 	stopScheduler context.CancelFunc
 	shutDown      bool
-	connState     func(net.Conn, http.ConnState) // tests wait with it until every connection ended
+	connState     func(net.Conn, http.ConnState)                   // tests wait with it until every connection ended
+	listen        func(network, addr string) (net.Listener, error) // net.Listen, unless a test hands over open ports
 
 	// The in-app scheduler (scheduler.go). The OS hooks are fields so tests
 	// never touch the real launchd or systemd.
@@ -205,14 +206,18 @@ func (s *Server) Start() error {
 	s.lifeMu.Unlock()
 
 	// Listen before opening the browser, so there is a server to load.
-	ln, err := net.Listen("tcp", srv.Addr)
+	listen := s.listen
+	if listen == nil {
+		listen = net.Listen
+	}
+	ln, err := listen("tcp", srv.Addr)
 	if err != nil {
 		stopSched()
 		return fmt.Errorf("server error: %w", err)
 	}
 
 	if redirecter != nil {
-		plain, err := net.Listen("tcp", redirecter.Addr)
+		plain, err := listen("tcp", redirecter.Addr)
 		if err != nil {
 			stopSched()
 			_ = ln.Close()
