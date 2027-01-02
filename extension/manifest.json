@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Outis form helper",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Fills in data brokers' opt-out forms with your details from your own Outis. You check each form and send it yourself.",
   "homepage_url": "https://github.com/justinjdev/outis",
   "icons": { "48": "icon.svg", "96": "icon.svg" },

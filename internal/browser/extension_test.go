@@ -1044,10 +1044,12 @@ func TestPluginPackage(t *testing.T) {
 		t.Skip("no zip here")
 	}
 	dir := t.TempDir()
-	if out, err := exec.Command("../../scripts/extension.sh", dir).CombinedOutput(); err != nil { //nolint:gosec // our own script
+	out, err := exec.Command("../../scripts/extension.sh", dir).CombinedOutput() //nolint:gosec // our own script
+	if err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	z, err := zip.OpenReader(filepath.Join(dir, "outis-forms-0.1.0.zip"))
+	packed := strings.TrimSpace(string(out))
+	z, err := zip.OpenReader(packed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1071,6 +1073,7 @@ func TestPluginPackage(t *testing.T) {
 
 	// More access, a connection or code from elsewhere is a decision, not a detail.
 	var m struct {
+		Version             string
 		Permissions         []string
 		OptionalPermissions []string `json:"optional_permissions"`
 		HostPermissions     []string `json:"host_permissions"`
@@ -1084,6 +1087,9 @@ func TestPluginPackage(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(files["manifest.json"]), &m); err != nil {
 		t.Fatal(err)
+	}
+	if want := "outis-forms-" + m.Version + ".zip"; filepath.Base(packed) != want {
+		t.Errorf("packed as %s, want %s", filepath.Base(packed), want)
 	}
 	// An installed plugin looks for updates here for good, so it has to be the branch that gets them.
 	if want := "https://raw.githubusercontent.com/justinjdev/outis/main/extension/updates.json"; m.Settings.Gecko.UpdateURL != want {
