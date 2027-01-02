@@ -2001,6 +2001,13 @@ brokers:
       opt_out_url: https://www.enformion.com/do-not-sell/
       region: us
       category: marketing
+      notes: Its request form says it covers Enformion and its affiliated websites, including Tracers.com and Endato.com (read 2027-01-01).
+      sources:
+        - https://www.enformion.com/opt-out/
+      researched: "2027-01-01"
+      also_covers:
+        - tracers.com
+        - endato.com
     - id: enigma-technologies
       name: ENIGMA TECHNOLOGIES Inc
       email: privacy@enigma.com
@@ -2547,13 +2554,13 @@ brokers:
       name: I360, LLC
       email: ""
       website: https://www.i-360.com/
-      opt_out_url: https://privacyportal.onetrust.com/webform/77dff651-9f08-40cd-99fe-a7c487b2504d/fd25e566-5931-4987-ae94-13ffd3306913
+      opt_out_url: https://privacyportal.onetrust.com/webform/94afa614-d9cb-419b-99f1-20c87afaca7f/7527122f-48fe-46ad-bd59-6d69a33ac4db
       region: us
       category: marketing
-      notes: 'Checked 2026-12-23: https://www.i-360.com/privacy-policy/ takes requests by a web portal or post and names no email for them. No email is sent.'
+      notes: 'Checked 2027-01-01: https://www.i-360.com/privacy-policy/ takes requests by a web portal or post and names no email for them. No email is sent. Its old form is gone; the new one, linked from that page, lists Texas.'
       sources:
         - https://www.i-360.com/privacy-policy/
-      researched: "2026-12-23"
+      researched: "2027-01-01"
     - id: id5-technology
       name: ID5 Technology
       email: ""
@@ -3618,13 +3625,13 @@ brokers:
       name: National Opinion Institute, LLC
       email: ""
       website: https://www.nationalopinioninstitute.com/
-      opt_out_url: https://privacyportal.onetrust.com/webform/77dff651-9f08-40cd-99fe-a7c487b2504d/afcce4ab-fd72-4990-a972-58e24d9110a7
+      opt_out_url: https://privacyportal.onetrust.com/webform/94afa614-d9cb-419b-99f1-20c87afaca7f/57df90cc-8c52-4288-b242-70d990714c74
       region: us
       category: marketing
-      notes: 'Checked 2026-12-23: https://nationalopinioninstitute.com/privacy/ takes requests by a web portal or post and names no email for them. No email is sent.'
+      notes: 'Checked 2027-01-01: https://nationalopinioninstitute.com/privacy/ takes requests by a web portal or post and names no email for them. No email is sent.'
       sources:
         - https://nationalopinioninstitute.com/privacy/
-      researched: "2026-12-23"
+      researched: "2027-01-01"
     - id: national-student-clearinghouse
       name: NATIONAL STUDENT CLEARINGHOUSE
       email: legal@studentclearinghouse.org
@@ -11035,14 +11042,17 @@ brokers:
       name: Tracers
       email: ""
       website: https://tracers.com
-      opt_out_url: https://www.tracers.com/do-not-sell/
+      opt_out_url: https://www.enformion.com/opt-out/
       region: us
       category: background-check
-      notes: No email found on the broker's pages; opt_out_url returned HTTP 200 (form/page only).
+      notes: No email found on the broker's pages. Its privacy policy says Enformion, LLC operates Tracers.com, and its do-not-sell page links to Enformion's form, which covers both (read 2027-01-01).
+      parent: Enformion, LLC
       sources:
         - https://www.tracers.com/do-not-sell/
+        - https://www.tracers.com/privacy/
+        - https://www.enformion.com/opt-out/
         - https://github.com/cvs0/data-brokers-list
-      researched: "2026-12-05"
+      researched: "2027-01-01"
     - id: oracle-data-cloud
       name: Oracle Data Cloud (BlueKai / Datalogix)
       email: ""
@@ -11521,13 +11531,13 @@ brokers:
       name: MerchantCircle
       email: ""
       website: https://www.merchantcircle.com
-      opt_out_url: https://privacyportal.onetrust.com/webform/27aa5d67-8136-4a08-ae4b-9860992e2375/a419e1e1-4937-4e26-8573-
+      opt_out_url: https://privacyportal.onetrust.com/webform/27aa5d67-8136-4a08-ae4b-9860992e2375/a419e1e1-4937-4e26-8573-1f2d7fe677c8
       region: us
       category: marketing
-      notes: Business directory; OneTrust privacy-request form linked from its site (URL truncated in the fetch; re-open from the site footer).
+      notes: Business directory; OneTrust privacy-request form linked from its home page.
       sources:
         - https://www.merchantcircle.com
-      researched: "2026-12-05"
+      researched: "2027-01-01"
     - id: leadgenius
       name: LeadGenius
       email: privacy@leadgenius.com
