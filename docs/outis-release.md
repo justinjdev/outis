@@ -28,11 +28,11 @@ Nothing is signed with a certificate from Apple or Microsoft. The Apple silicon 
 
 It has its own version number, in `extension/manifest.json`, and its own releases. Most Outis releases don't change it. Only someone with the Mozilla developer account can release it, because Firefox installs only what Mozilla signed. Keep two-step login on for that account: whoever holds it can send a new version to everyone who has the plugin.
 
-1. Raise `version`, try the plugin in Firefox ([extension/README.md](../extension/README.md#try-it)) and merge it.
+1. Raise `version`, try the plugin in Firefox ([extension/README.md](../extension/README.md#try-it-from-this-folder)) and merge it.
 2. Pack it: `scripts/extension.sh dist`.
 3. Upload the zip at [addons.mozilla.org](https://addons.mozilla.org/developers/) to be distributed "On your own". Say in the notes for the reviewer why it can ask for access to all websites ([design](superpowers/specs/2027-01-01-form-plugin-design.md#filling-in-as-the-form-opens)). Then download the signed `.xpi`.
 4. Publish it: `gh release create forms-plugin-vVERSION outis-forms-VERSION.xpi --latest=false`. Without `--latest=false` the Proxmox line in the README finds the plugin instead of Outis. Check that `gh release view` still shows an Outis release.
-5. Add the version to `extension/updates.json` by pull request into `main`. Firefox looks there for updates, so merging it is what sends the new version to everyone:
+5. Add the version to `extension/updates.json` by pull request into `main`. Change the version in the links in README.md and extension/README.md in the same one. Firefox looks there for updates, so merging it is what sends the new version to everyone:
 
 ```json
 {"addons": {"forms@outis.justinjdev.github.io": {"updates": [
