@@ -1,8 +1,12 @@
 # The Outis form helper for Firefox
 
-Experimental, and not signed or released yet. It types your details from Outis into a data broker's opt-out form. You check the form, do the CAPTCHA and press the site's own send button. What it may read, and when, is in [docs/security.md](../docs/security.md#the-firefox-plugin).
+Experimental. It types your details from Outis into a data broker's opt-out form. You check the form, do the CAPTCHA and press the site's own send button. What it may read, and when, is in [docs/security.md](../docs/security.md#the-firefox-plugin).
 
-## Try it
+## Install it
+
+In Firefox 140 or later on a computer, open `outis-forms-0.1.1.xpi` from its [release](https://github.com/justinjdev/outis/releases/tag/forms-plugin-v0.1.1). Mozilla signed it, so it stays installed, and Firefox finds later versions by itself. It needs Outis 0.5.0, which is not out yet, or an Outis built from `main`.
+
+## Try it from this folder
 
 1. In Firefox 140 or later, open `about:debugging#/runtime/this-firefox`, press **Load Temporary Add-on** and choose `manifest.json` in this folder. It is gone when Firefox closes.
 2. Open the **Forms** page in Outis, press the plugin's button in the toolbar (it may be under the puzzle piece) and then **Connect**. Firefox asks about that one address. The page's note about the plugin goes away once it is connected.
