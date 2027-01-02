@@ -129,6 +129,7 @@ func (s *Server) pageRoutes() []route {
 		{mPost, "/tasks/{taskID}/complete", s.handleTaskComplete},
 		{mPost, "/tasks/{taskID}/skip", s.handleTaskSkip},
 		{mGet, "/forms", s.handleForms},
+		{mGet, "/forms/", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/forms", http.StatusFound) }},
 		{mGet, "/forms/{brokerID}", s.handleFormSheet},
 		{mPost, "/forms/{brokerID}/sent", s.handleFormSent},
 		{mPost, "/forms/{brokerID}/leave", s.handleFormLeave},

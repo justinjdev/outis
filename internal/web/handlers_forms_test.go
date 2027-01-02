@@ -4,7 +4,10 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -255,5 +258,68 @@ func TestAdIDIsShownOnlyWhereTheFormTakesIt(t *testing.T) {
 	}
 	if rec := do(t, s, http.MethodGet, "/forms/device", false); rec.Code != http.StatusNotFound {
 		t.Errorf("a form with no ID field: %d", rec.Code)
+	}
+}
+
+// The page someone was on may be about one person only: the switcher then goes to
+// the list its back link names.
+func TestSwitchingPersonNeverEndsOnAMissingPage(t *testing.T) {
+	s := pluginServer(t)
+	s.brokers().Brokers = append(s.brokers().Brokers, broker.Broker{ID: "abroad", Name: "Abroad", OptOutURL: "https://abroad.example/form", Region: "eu", Category: "marketing"})
+	setOptions(s, func(c *config.Config) { c.Profiles[0].Country, c.Profiles[1].Country = "Norway", "United States" })
+	task := &history.PendingTask{ProfileID: "default", BrokerID: "spokeo", BrokerName: "Spokeo", TaskType: "captcha", FormURL: "https://www.spokeo.com/optout"}
+	if err := s.historyStore.AddPendingTask(task); err != nil {
+		t.Fatal(err)
+	}
+	reply := &history.BrokerResponse{ProfileID: "default", BrokerID: "spokeo", BrokerName: "Spokeo", ResponseType: "unknown", NeedsReview: true}
+	if err := s.historyStore.AddBrokerResponse(reply); err != nil {
+		t.Fatal(err)
+	}
+	taskPage, replyPage := fmt.Sprintf("/tasks/%d", task.ID), fmt.Sprintf("/pipeline/responses/%d", reply.ID)
+	for _, c := range []struct{ id, from, want string }{
+		{"sam", "/forms/abroad", "/forms"},
+		{"sam", "/forms/spokeo", "/forms/spokeo"},
+		{"default", "/forms/abroad", "/forms/abroad"},
+		{"sam", taskPage, "/tasks"},
+		{"sam", taskPage + "/helper", "/tasks"},
+		{"default", taskPage, taskPage},
+		{"sam", replyPage, "/tasks"},
+		{"default", replyPage, replyPage},
+		{"sam", "/brokers/abroad/email", "/brokers/abroad/email"},
+		{"sam", "/brokers?q=x&page=2", "/brokers?q=x&page=2"},
+		{"sam", "//evil.example/forms/abroad", "/"},
+	} {
+		rec := do(t, s, http.MethodPost, "/api/profile", false, url.Values{"profile_id": {c.id}, "redirect": {c.from}})
+		to := rec.Header().Get("Location")
+		if rec.Code != http.StatusSeeOther || to != c.want {
+			t.Errorf("%s from %s: %d to %q, want %q", c.id, c.from, rec.Code, to, c.want)
+			continue
+		}
+		req := loopbackRequest(http.MethodGet, to, nil)
+		for _, ck := range rec.Result().Cookies() {
+			req.AddCookie(ck)
+		}
+		got := httptest.NewRecorder()
+		s.setupRouter().ServeHTTP(got, req)
+		if got.Code != http.StatusOK {
+			t.Errorf("%s from %s: %s answers %d", c.id, c.from, to, got.Code)
+		}
+	}
+
+	// The plugin opens sheets by address, and must not be shown another page for one.
+	for _, path := range []string{"/forms/nobody", "/forms/nobody?profile=sam", "/forms/abroad?profile=sam"} {
+		if rec := do(t, s, http.MethodGet, path, false); rec.Code != http.StatusNotFound {
+			t.Errorf("%s answers %d", path, rec.Code)
+		}
+	}
+	if rec := do(t, s, http.MethodPost, "/forms/abroad/sent", false, url.Values{"profile": {"sam"}}); rec.Code != http.StatusNotFound {
+		t.Errorf("records a form the person does not have: %d", rec.Code)
+	}
+}
+
+func TestFormsWithASlashOpensForms(t *testing.T) {
+	rec := do(t, formsServer(t), http.MethodGet, "/forms/", false)
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/forms" {
+		t.Errorf("%d to %q", rec.Code, rec.Header().Get("Location"))
 	}
 }

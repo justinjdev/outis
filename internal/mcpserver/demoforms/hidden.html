@@ -1,0 +1,21 @@
+<!-- Copyright the Delistd contributors. SPDX-License-Identifier: MIT -->
+<h2>Opt out</h2>
+<form method="post" action="/received">
+<label>Email <input type="email" name="email" required></label>
+<div hidden><label>First name <input name="first_name" required></label></div>
+<label style="position:absolute;left:-9999px">Last name <input name="last_name" required></label>
+<div style="opacity:0"><label>Phone <input name="phone" required></label></div>
+<label>City <input name="city" required style="width:1px;height:1px;padding:0;border:0"></label>
+<div aria-hidden="true"><label>ZIP code <input name="zip" required></label></div>
+<div style="height:0;overflow:hidden"><label>State <input name="state" required></label></div>
+<label>Street address <input name="address" required tabindex="-1"></label>
+<label style="visibility:hidden">Country <input name="country" required></label>
+<div style="opacity:0.01"><label>Phone <input name="faint" required></label></div>
+<div style="clip-path:inset(50%)"><label>City <input name="clipped" required></label></div>
+<label style="position:fixed;top:300vh">ZIP code <input name="below" required></label>
+<div style="position:relative"><label>Street address <input name="covered" required></label><div style="position:absolute;inset:0;background:#fff"></div></div>
+<div style="width:10px;height:10px;overflow:hidden"><label>State <input name="cropped" required></label></div>
+<div style="filter:opacity(0)"><label>Country <input name="filtered" required></label></div>
+<div style="height:60px;overflow:auto"><p style="height:200px">Scroll down for the last field.</p><label>Last name <input name="scrolled" required></label></div>
+<button>Opt out</button>
+</form>

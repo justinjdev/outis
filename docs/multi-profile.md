@@ -61,7 +61,7 @@ During automatic runs, Outis splits each email account's limit evenly among the 
 
 - The active profile is a plain cookie, `outis_profile`, not the `SessionStore`, which exists only for the setup wizard. `Server.activeProfile(r)` validates it against the configured profiles and falls back to the first.
 - `POST /api/profile` (`handleAPISwitchProfile`) validates `profile_id`, sets the cookie and redirects to a same-origin `redirect` value.
-- Every page's template data carries `Profiles`, `ActiveProfile` and `CurrentPath`, so the nav can render the switcher (an auto-submitting `<select>`, shown only with more than one profile) without each handler wiring it.
+- Every page's template data carries `Profiles`, `ActiveProfile` and `CurrentPath`, so the nav can render the switcher (an auto-submitting `<select>`, shown only with more than one profile) without each handler wiring it. Switching returns to the same page. A page for one person's task, reply or form that the other person doesn't have gives way to its list (`pageFor`); add a new page of that kind there.
 - Send jobs carry `ProfileID`, and `JobManager.GetActive(profileID)` and `CreateIfNoActive(total, profileID)` are profile-scoped, so two profiles can send at the same time without a "job already active" clash.
 
 ## Adding a per-profile data path

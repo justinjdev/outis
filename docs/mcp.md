@@ -213,11 +213,13 @@ Ask Codex:
 > multiple-step form as a batch, and show me the fake profile and destinations.
 > After I approve, complete them and record the evidence.
 
-The demo includes a simple form, multiple steps, required-field validation,
+The demo's tasks include a simple form, multiple steps, required-field validation,
 simulated human verification, a confirmation link, and a rejected submission.
 It uses a fictional Norwegian profile and a private temporary directory. No
 real SMTP, IMAP, or broker connections occur. The only HTTP destination allowed
-for the fixtures is the demo's own loopback listener.
+for the fixtures is the demo's own loopback listener. Outis
+also has a fictional American there, whose Forms page has more local forms for the
+Firefox plugin.
 
 `get_status` returns `demo_config_path`. To view the same results in Outis, run:
 

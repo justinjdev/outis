@@ -1,0 +1,7 @@
+<!-- Copyright the Delistd contributors. SPDX-License-Identifier: MIT -->
+<h2>Opt out</h2>
+<form method="post" action="/received">
+<label>First name <input name="first_name" required oninput="const e=this;setTimeout(()=>{const n=e.cloneNode();n.value='';e.replaceWith(n)},50)"></label>
+<label>Email <input type="email" name="email" required></label>
+<button>Opt out</button>
+</form>

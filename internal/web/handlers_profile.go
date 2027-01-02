@@ -6,7 +6,9 @@ package web
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -17,7 +19,8 @@ import (
 // handleAPISwitchProfile sets the active-profile cookie (after validating
 // the requested ID is actually configured) and redirects back to the page
 // the switcher was submitted from, so every profile-scoped page picks up
-// the new selection on next render.
+// the new selection on next render. A page that person doesn't have gives way to
+// its list (pageFor).
 func (s *Server) handleAPISwitchProfile(w http.ResponseWriter, r *http.Request) {
 	limitFormBody(w, r)
 	if err := r.ParseForm(); err != nil {
@@ -26,9 +29,11 @@ func (s *Server) handleAPISwitchProfile(w http.ResponseWriter, r *http.Request) 
 	}
 
 	id := r.FormValue("profile_id")
+	person := s.activeProfile(r)
 	if cfg := s.getConfig(); cfg != nil {
 		for _, p := range cfg.GetProfiles() {
 			if p.ID == id {
+				person = p
 				http.SetCookie(w, &http.Cookie{ //nolint:gosec // carries no secret, see activeProfileCookie
 					Name:     activeProfileCookie,
 					Value:    id,
@@ -46,7 +51,39 @@ func (s *Server) handleAPISwitchProfile(w http.ResponseWriter, r *http.Request) 
 	if redirect == "" {
 		redirect = "/"
 	}
-	http.Redirect(w, r, redirect, http.StatusSeeOther)
+	http.Redirect(w, r, s.pageFor(person, redirect), http.StatusSeeOther)
+}
+
+// pageFor is path, or the list it belongs to when path is about a task, a reply
+// or a company's form that p doesn't have.
+func (s *Server) pageFor(p config.NamedProfile, path string) string {
+	u, err := url.Parse(path)
+	if err != nil {
+		return path
+	}
+	if id, ok := strings.CutPrefix(u.Path, "/forms/"); ok {
+		if _, ok := s.formFor(p, id); !ok {
+			return "/forms"
+		}
+	}
+	if s.historyStore == nil {
+		return path
+	}
+	if rest, ok := strings.CutPrefix(u.Path, "/tasks/"); ok {
+		part, _, _ := strings.Cut(rest, "/")
+		id, _ := strconv.ParseInt(part, 10, 64)
+		if task, _ := s.historyStore.GetPendingTaskByID(id, p.ID); task == nil {
+			return "/tasks"
+		}
+	}
+	if rest, ok := strings.CutPrefix(u.Path, "/pipeline/responses/"); ok {
+		part, _, _ := strings.Cut(rest, "/")
+		id, _ := strconv.ParseInt(part, 10, 64)
+		if reply, _ := s.historyStore.GetBrokerResponseByID(id, p.ID); reply == nil {
+			return "/tasks" // where its back link leads
+		}
+	}
+	return path
 }
 
 // buildProfileFromForm parses and validates the profile fields shared by the
