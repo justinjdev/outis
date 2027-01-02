@@ -28,7 +28,7 @@ type firstForm struct{ ID, Why, Expect string }
 const (
 	needsListing = "It asks for the link to your listing, so find yourself on the site first."
 	unread       = "We could not read this page ourselves, so follow what it says there."
-	pickDelete   = "Choose deletion or “do not sell” if it offers several requests."
+	pickDelete   = "If it offers several requests, choose deletion. “Do not sell” is worth sending as a second one."
 )
 
 var firstForms = []firstForm{
@@ -42,7 +42,7 @@ var firstForms = []firstForm{
 	{"publicrecords-info", "Public records search.", "The removal covers only this site."},
 	{"spy-dialer", "Looks up who owns a phone number.", "Have your phone number ready."},
 	{"searchbug", "People and phone search for businesses.", "It may ask you to prove who you are."},
-	{"tracers", "Background data for investigators and companies.", pickDelete},
+	{"tracers", "Background data for investigators and companies.", "Its form is on the site of Enformion, which runs Tracers, and covers both. " + pickDelete + " If it emails you a link, open it within 24 hours."},
 	{"liveramp", "Links people’s details across a great many advertisers.", "Its privacy page leads to the form. It may ask you to prove who you are."},
 	{"epsilon", "One of the biggest marketing databases. It also answers for Lotame.", pickDelete},
 	{"oracle-data-cloud", "Collected marketing data under the names BlueKai and Datalogix.", "Look for the form among the privacy choices."},
