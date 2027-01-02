@@ -52,12 +52,10 @@ func TestIsLoopbackListen(t *testing.T) {
 func TestStartOnAllInterfaces(t *testing.T) {
 	opened := stubOpenBrowser(t)
 	s := smokeServer(t)
-	s.port = freePort(t)
 	s.ListenHost = "0.0.0.0"
 	s.dataDir = t.TempDir()
 	connsEnded := connsEnd(t, s)
-	done := make(chan error, 1)
-	go func() { done <- s.Start() }()
+	done := startOnFreePorts(t, s, &s.port)
 
 	base := "http://127.0.0.1:" + strconv.Itoa(s.port) + "/"
 	deadline := time.Now().Add(10 * time.Second)

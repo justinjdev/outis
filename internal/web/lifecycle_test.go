@@ -5,6 +5,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"strconv"
@@ -57,23 +58,47 @@ func connsEnd(t *testing.T, s *Server) (wait func()) {
 	}
 }
 
-func freePort(t *testing.T) int {
+// startOnFreePorts starts s on ports that were free and sets the fields ports
+// point to. They stay open from the moment they are picked: closing one for
+// Start to open again lets another program take it in between. A failed start
+// fails the test with its reason, and closes them so that no request hangs.
+func startOnFreePorts(t *testing.T, s *Server, ports ...*int) (done <-chan error) {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	held := map[string]net.Listener{}
+	for _, port := range ports {
+		ln, err := net.Listen("tcp", listenAddr(s.ListenHost, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = ln.Close() })
+		*port = ln.Addr().(*net.TCPAddr).Port
+		held[listenAddr(s.ListenHost, *port)] = ln
 	}
-	defer func() { _ = ln.Close() }()
-	return ln.Addr().(*net.TCPAddr).Port
+	s.listen = func(network, addr string) (net.Listener, error) {
+		if ln := held[addr]; ln != nil && network == "tcp" {
+			return ln, nil
+		}
+		return nil, fmt.Errorf("listens on %s %s, which the test did not pick", network, addr)
+	}
+	ended := make(chan error, 1)
+	go func() {
+		err := s.Start()
+		if err != nil {
+			t.Errorf("the server did not start: %v", err)
+			for _, ln := range held {
+				_ = ln.Close()
+			}
+		}
+		ended <- err
+	}()
+	return ended
 }
 
 func TestStartServesAndShutsDown(t *testing.T) {
 	opened := stubOpenBrowser(t)
 	s := smokeServer(t)
-	s.port = freePort(t)
 	connsEnded := connsEnd(t, s)
-	done := make(chan error, 1)
-	go func() { done <- s.Start() }()
+	done := startOnFreePorts(t, s, &s.port)
 
 	url := "http://127.0.0.1:" + strconv.Itoa(s.port) + "/"
 	deadline := time.Now().Add(10 * time.Second)
